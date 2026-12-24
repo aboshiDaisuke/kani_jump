@@ -101,7 +101,7 @@ export function shotsOf(scene, index, last, { calm = false } = {}) {
     else if (friendly && !shot.things.length) Object.assign(shot, { things: friends, move: wait, cam: shot.cam.map(([b, c]) => [b, { ...c, ...(line.act === 'jump' ? { w: 5.6, tall: 5.6, el: 8, y: 1.35, up: 0.15 } : { w: 5.2, el: 11, y: 0.75, up: 0 }), fov: 42 }]) });
     if (calm) {
       const { move, hold = 0, cam: keys } = shot;
-      Object.assign(shot, { still: true, acts: [], yaw: undefined, cheer: false, cam: keys.map(([b]) => [b, keys.at(-1)[1]]), move: move && ((t, props) => move(hold, props)) });
+      Object.assign(shot, { still: true, acts: [], yaw: undefined, wind: 0, cheer: false, cam: keys.map(([b]) => [b, keys.at(-1)[1]]), move: move && ((t, props) => move(hold, props)) });
     }
     return shot;
   });
