@@ -27,7 +27,7 @@ const PATHS = {
   lock: '<path fill="currentColor" d="M7 10V8a5 5 0 0 1 10 0v2h1.500A1.500 1.500 0 0 1 20 11.500v8a1.500 1.500 0 0 1-1.500 1.500h-13A1.500 1.500 0 0 1 4 19.500v-8A1.500 1.500 0 0 1 5.500 10zm2.400 0h5.200V8a2.600 2.600 0 0 0-5.200 0z"/>',
   magnet: '<path fill="#d8232a" d="M3.500 4h5.600v8a2.900 2.900 0 0 0 5.800 0V4h5.600v8a8.500 8.500 0 0 1-17 0z"/><path fill="#efe6da" d="M3.500 3.300h5.600v4.200H3.500zM14.900 3.300h5.600v4.200h-5.600z"/>',
   bubble: '<circle cx="12" cy="12" r="9.800" fill="#5fa9d8"/><circle cx="12" cy="12" r="8" fill="#c6ecff"/><path d="M7.300 10.600A5.600 5.600 0 0 1 11 6.900" fill="none" stroke="#fff" stroke-width="2.400" stroke-linecap="round"/>',
-  double: '<circle cx="12" cy="12" r="10" fill="#7a4bd1"/><text x="12" y="16.600" text-anchor="middle" font-family="Mochiy Pop One" font-size="12.500" fill="#fff">×2</text>',
+  double: '<circle cx="12" cy="12" r="10" fill="#7a4bd1"/><text x="12" y="16.600" text-anchor="middle" font-family="M PLUS Rounded 1c" font-weight="900" font-size="12.500" fill="#fff">×2</text>',
   fever: '<path d="M12 1.900c.6 0 1.100.3 1.400.9l2.300 4.900 5.300.7c1.300.2 1.800 1.700.9 2.600L18 14.700l1 5.300c.2 1.300-1.100 2.200-2.200 1.600L12 19l-4.800 2.600C6.100 22.200 4.800 21.300 5 20l1-5.300L2.100 11c-.9-.9-.4-2.400.9-2.600l5.300-.7 2.300-4.900c.3-.6.800-.9 1.400-.9z" fill="#f5b81f"/><path d="M12 4.600l2 4.600 4.700.6-3.500 3.300z" fill="#ffe591"/>',
 };
 

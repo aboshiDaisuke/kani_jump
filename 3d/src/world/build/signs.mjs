@@ -11,7 +11,7 @@ const { size, cells } = JSON.parse(readFileSync(path.join(here, '../sign_cells.j
 const [goodsDir, out, decalOut] = process.argv.slice(2);
 const b64 = (p, type) => `data:${type};base64,${readFileSync(p).toString('base64')}`;
 const goods = (n) => `url(${b64(path.join(goodsDir, `${n}.png`), 'image/png')})`;
-const mochiy = b64(path.join(here, '../../fonts/mochiy-pop-one.woff2'), 'font/woff2');
+const mochiy = b64(path.join(here, 'mochiy-pop-one.woff2'), 'font/woff2');
 
 const MARU = "'Hiragino Maru Gothic ProN'";
 const GOTHIC = "'Hiragino Sans','Hiragino Kaku Gothic ProN'";

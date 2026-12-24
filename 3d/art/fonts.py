@@ -17,7 +17,7 @@ OUT = ROOT / "src" / "fonts"
 OUT.mkdir(parents=True, exist_ok=True)
 
 FONTS = [
-    ("Mochiy Pop One", 400, "mochiy-pop-one.woff2"),
+    ("M PLUS Rounded 1c", 900, "m-plus-rounded-1c-900.woff2"),
     ("Zen Maru Gothic", 500, "zen-maru-gothic-500.woff2"),
     ("Zen Maru Gothic", 900, "zen-maru-gothic-900.woff2"),
 ]

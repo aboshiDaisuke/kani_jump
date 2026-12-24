@@ -68,4 +68,4 @@ npm run fonts         # 画面で使う文字だけのフォント。画面の�
 - みくちゃんのお手本は `art/reference_pompom_3colors.png`
 - 世界のテクスチャは `src/world/build/README.md`、権利は `src/world/CREDITS.md`
 - 音の作り方と権利は `audio/CREDITS.md`
-- フォントは Mochiy Pop One と Zen Maru Gothic（Google Fonts・OFL）
+- フォントは M PLUS Rounded 1c と Zen Maru Gothic。ロゴは Cherry Bomb One の形を `art/logo.py` で書き出したもの（どれも Google Fonts・OFL）

@@ -949,7 +949,7 @@ function framePhoto(shot) {
   paintLogo(g, W / 2, 1222, 640);
   g.fillStyle = '#4a2b26';
   g.textAlign = 'center';
-  g.font = '400 44px "Mochiy Pop One", sans-serif';
+  g.font = '900 44px "M PLUS Rounded 1c", sans-serif';
   g.fillText('みくちゃんの だいぼうけん', W / 2, 1281);
   return c;
 }
@@ -1158,7 +1158,7 @@ document.addEventListener('gesturestart', (e) => e.preventDefault());
 async function boot() {
   try {
     // 旗の文字は絵として描くので、先に文字の形がいる
-    await Promise.all(['400 20px "Mochiy Pop One"', '500 16px "Zen Maru Gothic"', '900 16px "Zen Maru Gothic"'].map((f) => document.fonts.load(f, 'みくちゃん'))).catch(() => {});
+    await Promise.all(['900 20px "M PLUS Rounded 1c"', '500 16px "Zen Maru Gothic"', '900 16px "Zen Maru Gothic"'].map((f) => document.fonts.load(f, 'みくちゃん'))).catch(() => {});
     view = await createView({ canvas, look: save.data, onProgress: ui.progress });
   } catch (err) {
     const webgl = document.createElement('canvas').getContext('webgl2');

@@ -119,7 +119,7 @@ function makeBestFlag() {
     g.fillStyle = '#4a2b26';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.font = '400 92px "Mochiy Pop One", sans-serif';
+    g.font = '900 92px "M PLUS Rounded 1c", sans-serif';
     g.fillText('いちばん', w / 2, h * 0.36);
     g.fillText('とおく', w / 2, h * 0.7);
   });

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
-import { logoHtml } from './src/logo-html.js';
+import { logoSvg } from './src/logo-html.js';
 
 /** index.html の data-logo の所に、ロゴを書きこむ。プログラムが届く前から、読みこみ画面に出る */
 const logo = {
@@ -11,7 +11,7 @@ const logo = {
     handler(html) {
       const glyphs = JSON.parse(readFileSync(new URL('./src/logo.json', import.meta.url), 'utf8'));
       let key = 0;
-      return html.replace(/(<h1 class="logo[^>]*) data-logo([^>]*>)/g, (_, a, b) => a + b + logoHtml(glyphs, './src/img/felt.webp', key++));
+      return html.replace(/(<h1 class="logo[^>]*) data-logo([^>]*>)/g, (_, a, b) => a + b + logoSvg(glyphs, key++));
     },
   },
 };

@@ -35,7 +35,7 @@ python3 $B/pack_sky.py $W/sky src/world/tex beach town festival snow
 
 - 看板の位置は `../sign_cells.json`、地面の絵は `../decal_cells.json`、葉は `../foliage_cells.json`。JS と Blender が同じ物を読む
 - 配置は `../layout/<世界>.js`、光と空気の色は `../looks.js`
-- `signs.mjs` は `src/fonts/mochiy-pop-one.woff2`（使う文字だけのサブセット）を読む。バッジの文字を変えたら、先にフォントを作り直す
+- `signs.mjs` は同じフォルダの `mochiy-pop-one.woff2`（使う文字だけのサブセット。画面のフォントとは別）を読む。バッジの文字を変えたら、先に Google Fonts から取り直す
 
 ## 見た目の確認
 

@@ -36,7 +36,7 @@ const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const one = q.has('w');
 document.body.className = one ? 'one' : 'scan';
 
-while (!frame.contentDocument?.documentElement.dataset.ready) await sleep(100);
+while (!frame.contentDocument?.documentElement?.dataset.ready) await sleep(100);
 const win = frame.contentWindow;
 const doc = win.document;
 const $ = (id) => doc.getElementById(id);
@@ -229,7 +229,7 @@ function inspect() {
   const pieces = [...doc.querySelectorAll(PIECES)].filter((e) => inScope(e) && seen(e)).map((e) => ({ e, label: show(e), r: visibleRect(e) }));
   for (const box of doc.querySelectorAll('.title-logo, .loading')) { // ロゴは、文字と赤いリボンで 1 つの物
     if (!inScope(box) || !seen(box)) continue;
-    const rs = [...box.querySelectorAll('.letter svg, .ribbon')].map((x) => x.getBoundingClientRect());
+    const rs = [...box.querySelectorAll('.logo svg, .ribbon')].map((x) => x.getBoundingClientRect());
     pieces.push({ e: box.querySelector('.logo'), label: 'ロゴ', r: { left: Math.min(...rs.map((r) => r.left)), top: Math.min(...rs.map((r) => r.top)), right: Math.max(...rs.map((r) => r.right)), bottom: Math.max(...rs.map((r) => r.bottom)) } });
   }
   for (let i = 0; i < pieces.length; i++) {
