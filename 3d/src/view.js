@@ -1,0 +1,899 @@
+// 3D の絵。ルール (sim.js / playground.js / movie.js) の状態を受けとって描くだけで、何も決めない。
+//
+// 景色は -z を向いて見るように作ってあるので、カメラはいつも -z の側を向く。
+// 走るときのみくちゃんは向こうを向く (yaw = π、dir = 1)。ムービーで顔を見せるときは、
+// 道の流れを逆にして、こちらへ走ってくる (yaw = 0、dir = -1)。物は手前からカメラの横をかすめて来る。
+
+import * as THREE from 'three';
+import { loadMikuchan, createMikuchan } from './mikuchan.js';
+import { loadWorld, createWorld, createObstacle, createItem } from './world.js';
+import { createFx, DUST as dust } from './fx.js';
+import { placeCamera, whip } from './movie.js';
+import { WORLDS, OBSTACLES, ITEMS, LETTERS, HATS } from './config.js';
+import { paceOf } from './sim.js';
+
+const damp = (a, b, rate, dt) => a + (b - a) * (1 - Math.exp(-rate * dt));
+const { clamp, lerp, smoothstep } = THREE.MathUtils;
+const VIEW_AHEAD = 118;
+export const KNOCK_BACK = 1.15; // ぶつかったあと、物にめりこんで見えないよう手前へはね返る (m)。きょりは変わらない
+const FEVER_SCALE = 1.85;
+const ROAD_START = 900; // 景色の道のりの、はじめの値 (逆向きに流しても 0 より下がらないように)
+const YARN = { pink: ['#ffc2cf', '#f58ea5', '#ffffff'], yellow: ['#ffe98f', '#f6c62f', '#ffffff'], red: ['#f0554e', '#b51519', '#ffd9d0'] };
+const CHUNK = 30; // 景色の 1 区切り (m)。世界の門は、この境目に立つ
+const GLIDE = 0.95; // 場面が変わったとき、カメラが次の場所へ着くまでの秒数
+const easeInOut = (k) => (k < 0.5 ? 4 * k ** 3 : 1 - (2 - 2 * k) ** 3 / 2);
+
+/**
+ * 画質の段。自動のときは、重ければ下の段へ移る。
+ * 重さはほぼ「描く点の数」で決まる (M4 で約 400 万点から 60fps を割る) ので、画面が大きくても pixels を超えないようにする
+ */
+const LEVELS = [
+  { quality: 'high', ratio: 2, pixels: 3.0e6 },
+  { quality: 'high', ratio: 1.6, pixels: 2.1e6 },
+  { quality: 'high', ratio: 1.3, pixels: 1.4e6 },
+  { quality: 'low', ratio: 1.3, pixels: 1.4e6 },
+  { quality: 'low', ratio: 1, pixels: 0.9e6 },
+];
+const LOW = 3; // 設定で「かるい」を選んだときの段
+
+function canvasTexture(w, h, draw) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function makeBlob() {
+  const map = canvasTexture(128, 128, (g) => {
+    const grad = g.createRadialGradient(64, 64, 6, 64, 64, 64);
+    grad.addColorStop(0, 'rgba(0,0,0,0.62)');
+    grad.addColorStop(0.5, 'rgba(0,0,0,0.3)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 128, 128);
+  });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.y = 0.02;
+  mesh.renderOrder = 1;
+  return mesh;
+}
+
+function makeBeachBall(r) {
+  const colors = ['#fdfdf8', '#e8483c', '#fdfdf8', '#ffc928', '#fdfdf8', '#2f8fdd'];
+  const map = canvasTexture(768, 256, (g, w, h) => {
+    colors.forEach((c, i) => {
+      g.fillStyle = c;
+      g.fillRect((i * w) / 6, 0, w / 6 + 1, h);
+      g.fillStyle = 'rgba(70,50,40,0.22)'; // 継ぎ目
+      g.fillRect((i * w) / 6 - 1.5, 0, 3, h);
+    });
+    g.fillStyle = '#fdfdf8';
+    g.fillRect(0, 0, w, 12);
+    g.fillRect(0, h - 12, w, 12);
+  });
+  return new THREE.Mesh(new THREE.SphereGeometry(r, 40, 28), new THREE.MeshPhysicalMaterial({ map, roughness: 0.32, clearcoat: 0.5, clearcoatRoughness: 0.25 }));
+}
+
+function makeYarnBall(r) {
+  const draw = (base, dark, light) => (g, w, h) => {
+    g.fillStyle = base;
+    g.fillRect(0, 0, w, h);
+    g.lineWidth = 7;
+    // 何度も向きを変えて巻いた毛糸
+    for (let turn = 0; turn < 7; turn++) {
+      const slope = (turn - 3) * 0.42;
+      for (let i = -40; i < 80; i += 1) {
+        if ((i * 7 + turn * 13) % 11 > 6) continue;
+        for (const [c, o] of [[dark, 0], [light, 3]]) {
+          g.strokeStyle = c;
+          g.lineWidth = o ? 4 : 8;
+          g.beginPath();
+          g.moveTo(0, i * 13 + o);
+          g.bezierCurveTo(w * 0.3, i * 13 + slope * 120 + o, w * 0.7, i * 13 - slope * 120 + o, w, i * 13 + o);
+          g.stroke();
+        }
+      }
+    }
+  };
+  const map = canvasTexture(512, 256, draw('#4aa6a0', '#2f7f7b', '#7fd0c8'));
+  const bumpMap = canvasTexture(512, 256, draw('#777', '#222', '#eee'));
+  bumpMap.colorSpace = THREE.NoColorSpace;
+  return new THREE.Mesh(new THREE.SphereGeometry(r, 32, 22), new THREE.MeshStandardMaterial({ map, bumpMap, bumpScale: 3, roughness: 0.95 }));
+}
+
+/** いちばん遠くまで走った所に立つ旗 */
+function makeBestFlag() {
+  const group = new THREE.Group();
+  const pole = new THREE.MeshStandardMaterial({ color: 0xf5efe2, roughness: 0.5 });
+  const cloth = canvasTexture(512, 256, (g, w, h) => {
+    g.fillStyle = '#ffd23f';
+    g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#4a2b26';
+    g.lineWidth = 18;
+    g.strokeRect(9, 9, w - 18, h - 18);
+    g.fillStyle = '#4a2b26';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = '400 92px "Mochiy Pop One", sans-serif';
+    g.fillText('いちばん', w / 2, h * 0.36);
+    g.fillText('とおく', w / 2, h * 0.7);
+  });
+  const flagGeo = new THREE.PlaneGeometry(1.9, 0.95, 12, 1);
+  const flagMat = new THREE.MeshStandardMaterial({ map: cloth, side: THREE.DoubleSide, roughness: 0.9 });
+  const flags = [-1, 1].map((side) => {
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 3.4, 10), pole);
+    p.position.set(side * 3.95, 1.7, 0);
+    p.castShadow = true;
+    const f = new THREE.Mesh(flagGeo.clone(), flagMat);
+    f.position.set(side * 3.95 + 1, 2.75, 0);
+    f.castShadow = true;
+    group.add(p, f);
+    return f;
+  });
+  const line = new THREE.Mesh(
+    new THREE.PlaneGeometry(7.4, 0.7),
+    new THREE.MeshStandardMaterial({
+      map: canvasTexture(352, 32, (g) => {
+        for (let x = 0; x < 22; x++) for (let y = 0; y < 2; y++) {
+          g.fillStyle = (x + y) % 2 ? '#2b2320' : '#fffdf5';
+          g.fillRect(x * 16, y * 16, 16, 16);
+        }
+      }),
+      roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -1,
+    }),
+  );
+  line.rotation.x = -Math.PI / 2;
+  line.position.y = 0.012;
+  line.receiveShadow = true;
+  group.add(line);
+  group.visible = false;
+  return {
+    group,
+    wave(t) {
+      for (const f of flags) {
+        const a = f.geometry.attributes.position;
+        for (let i = 0; i < a.count; i++) {
+          const x = a.getX(i) + 0.95;
+          a.setZ(i, Math.sin(x * 3.2 - t * 7) * 0.13 * x);
+        }
+        a.needsUpdate = true;
+      }
+    },
+  };
+}
+
+function makeBubble() {
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { time: { value: 0 }, power: { value: 1 } },
+    transparent: true,
+    depthWrite: false,
+    vertexShader: `
+      varying vec3 vN; varying vec3 vV; varying vec3 vP; uniform float time;
+      void main() {
+        vec3 p = position * (1.0 + 0.018 * sin(time * 5.0 + position.y * 5.0));
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); vP = position;
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `
+      varying vec3 vN; varying vec3 vV; varying vec3 vP; uniform float time; uniform float power;
+      void main() {
+        float rim = pow(1.0 - abs(dot(vN, vV)), 2.2);
+        vec3 film = 0.5 + 0.5 * cos(6.283 * (vec3(0.0, 0.33, 0.66) + rim * 1.4 + vP.y * 0.35 + time * 0.12));
+        float glint = smoothstep(0.93, 0.98, dot(vN, normalize(vec3(-0.45, 0.62, 0.64))));
+        gl_FragColor = vec4(mix(vec3(0.75, 0.93, 1.0), film, 0.45) + glint, (rim * 0.75 + 0.06 + glint * 0.8) * power);
+        #include <colorspace_fragment>
+      }`,
+  });
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(1.12, 40, 28), mat);
+  mesh.position.y = 0.72;
+  mesh.renderOrder = 3;
+  mesh.visible = false;
+  return mesh;
+}
+
+function makeMagnetRings() {
+  const group = new THREE.Group();
+  const geo = new THREE.TorusGeometry(1, 0.028, 8, 48);
+  const rings = [0, 1, 2].map(() => {
+    const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xff6a5a, transparent: true, depthWrite: false }));
+    mesh.rotation.x = -Math.PI / 2;
+    group.add(mesh);
+    return mesh;
+  });
+  group.visible = false;
+  return {
+    group,
+    update(t) {
+      rings.forEach((r, i) => {
+        const k = (t * 0.9 + i / 3) % 1;
+        r.scale.setScalar(2.5 - k * 1.7);
+        r.position.y = 0.15 + k * 0.5;
+        r.material.opacity = Math.sin(k * Math.PI) * 0.65;
+      });
+    },
+  };
+}
+
+export async function createView({ canvas, look, onProgress }) {
+  // 葉や毛糸のふちは半分だけ描かれるので、すけるキャンバスだと後ろのページの色が白くにじむ。
+  // three.js は alpha: false と言っても すけるキャンバスを作るので、描く先はここで用意する
+  const context = canvas.getContext('webgl2', { alpha: false, antialias: true, depth: true, stencil: false, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ canvas, context, antialias: true });
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.toneMapping = THREE.NeutralToneMapping;
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 600);
+
+  const progress = [0, 0];
+  const report = (i) => (v) => {
+    progress[i] = v;
+    onProgress(progress[0] * 0.4 + progress[1] * 0.55);
+  };
+  await Promise.all([loadMikuchan(report(0)), loadWorld(report(1))]);
+
+  let level = 0;
+  let quality = LEVELS[0].quality;
+  const world = createWorld({ scene, renderer, camera, quality });
+  let worldId = WORLDS[0].id;
+  world.setWorld(worldId, { instant: true });
+
+  const miku = createMikuchan({ color: look.color, hat: look.hat, quality });
+  const holder = new THREE.Group(); // 位置・傾き・大きさ。向き (yaw) は miku.root が持つ
+  holder.add(miku.root);
+  scene.add(holder);
+  const blob = makeBlob();
+  scene.add(blob);
+  const bubble = makeBubble();
+  const magnet = makeMagnetRings();
+  holder.add(bubble, magnet.group);
+  const flag = makeBestFlag();
+  scene.add(flag.group);
+  const fx = createFx(scene);
+
+  const balls = { beach: makeBeachBall(0.42), yarn: makeYarnBall(0.27) };
+  for (const b of Object.values(balls)) {
+    b.castShadow = b.receiveShadow = true;
+    scene.add(b);
+  }
+
+  // ---- 使い回し ----
+  const pool = new Map();
+  function acquire(key, make) {
+    const v = pool.get(key)?.pop() ?? Object.assign(make(), { key });
+    v.root.visible = true;
+    scene.add(v.root);
+    return v;
+  }
+  function release(v) {
+    scene.remove(v.root);
+    v.root.rotation.set(0, 0, 0);
+    v.root.scale.setScalar(1);
+    if (!pool.has(v.key)) pool.set(v.key, []);
+    pool.get(v.key).push(v);
+  }
+  const obstacleView = (kind, id) => acquire(`${id}:${kind}`, () => createObstacle(kind, id));
+  const itemView = (kind, letter) => acquire(`${kind}:${letter ?? ''}`, () => createItem(kind, { letter }));
+
+  const live = new Map(); // sim の id → 絵
+  const leaving = []; // はじきとばされた物・踏まれた物
+
+  function clearThings() {
+    for (const v of live.values()) release(v);
+    live.clear();
+    for (const l of leaving.splice(0)) release(l.v);
+  }
+
+  /** 走りだす前に、全部の世界の物を 1 度ずつ描いて材質を用意しておく (途中のひっかかりを防ぐ) */
+  async function warmUp() {
+    const all = [];
+    for (const { id } of WORLDS) for (const kind of Object.keys(OBSTACLES)) all.push(obstacleView(kind, id));
+    for (const kind of Object.keys(ITEMS)) if (kind !== 'letter') all.push(itemView(kind));
+    for (const letter of LETTERS) all.push(itemView('letter', letter));
+    all.forEach((v, i) => v.root.position.set(((i % 9) - 4) * 1.6, 0, -8 - Math.floor(i / 9) * 5));
+    bubble.visible = magnet.group.visible = flag.group.visible = true;
+    camera.position.set(0, 8, 12);
+    camera.lookAt(0, 0, -12);
+    await renderer.compileAsync(scene, camera);
+    renderer.render(scene, camera);
+    bubble.visible = magnet.group.visible = flag.group.visible = false;
+    all.forEach(release);
+    hatThumbs(look.hat); // お店を初めて開くときに止まらないように
+  }
+
+  // ---- ぼうしの見本 (お店のボタンに出す小さな絵) ----
+  const booth = new THREE.Scene();
+  booth.background = new THREE.Color('#cdeafd');
+  const boothSun = new THREE.DirectionalLight(0xfff2df, 2.6);
+  boothSun.position.set(2, 4, 5);
+  booth.add(boothSun, new THREE.HemisphereLight(0xffffff, 0xd9b48a, 1.6));
+  const boothCam = new THREE.PerspectiveCamera(26, 84 / 76, 0.1, 20);
+  boothCam.position.set(1.3, 2, 4.6);
+  boothCam.lookAt(0, 1.02, 0);
+
+  function hatThumbs(hat) {
+    const w = 168;
+    const h = 152;
+    const facing = miku.root.rotation.y;
+    const lift = miku.root.position.clone();
+    booth.add(miku.root);
+    miku.root.rotation.y = 0;
+    miku.root.position.set(0, 0, 0);
+    for (let i = 0; i < 20; i++) { // 前にいた所の ゆれが残らないよう、落ち着くまで待つ
+      booth.updateMatrixWorld(true);
+      miku.update(0.05);
+    }
+    renderer.setPixelRatio(1);
+    renderer.setSize(w, h, false);
+    renderer.render(booth, boothCam); // 最初の 1 枚は、腕の置き場所がまだ前のままなので捨てる
+    const out = {};
+    for (const { id } of HATS) {
+      miku.setHat(id);
+      miku.update(0);
+      renderer.render(booth, boothCam);
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      c.getContext('2d').drawImage(renderer.domElement, 0, 0);
+      out[id] = c;
+    }
+    miku.setHat(hat);
+    miku.root.rotation.y = facing;
+    miku.root.position.copy(lift);
+    holder.add(miku.root);
+    resize();
+    return out;
+  }
+
+  // ---- 画面の大きさ・画質 ----
+  let width = 1;
+  let height = 1;
+  function resize() {
+    width = window.innerWidth;
+    height = window.innerHeight;
+    const { ratio, pixels } = LEVELS[level];
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, ratio, Math.sqrt(pixels / (width * height))));
+    renderer.setSize(width, height, false);
+    camera.aspect = width / height;
+  }
+  function setLevel(next) {
+    level = clamp(next, 0, LEVELS.length - 1);
+    resize();
+    if (LEVELS[level].quality === quality) return;
+    quality = LEVELS[level].quality;
+    miku.setQuality(quality);
+    world.setQuality(quality);
+    // 画質が変わると材質が作り直される。世界が変わる所で ひっかからないよう、全部の世界を先に 1 度ずつ描いておく
+    for (const { id } of [...WORLDS, { id: worldId }]) {
+      world.setWorld(id, { instant: true });
+      world.update(0, road, clock);
+      renderer.render(scene, camera);
+    }
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // 自動画質: 1 秒ごとに見て、おくれたコマが多ければ 1 段下げる。
+  // いちばん下でも速くならなければ、端末が 30fps に決めている (省電力など) ので、きれいな段へ戻してやめる。
+  const auto = { on: true };
+  const watchAgain = (settled = false) => Object.assign(auto, { settled, waiting: false, frames: 0, late: 0, time: -0.4, first: 0 }); // 切りかえ直後の 0.4 秒は数えない
+  watchAgain();
+  function watchSpeed(dt) {
+    if (!auto.on || auto.settled || auto.waiting || document.hidden) return;
+    auto.time += dt;
+    if (auto.time < 0) return;
+    auto.frames += 1;
+    if (dt > 0.02) auto.late += 1;
+    if (auto.time < 1) return;
+    const { first, frames, time } = auto;
+    const slow = auto.late > frames * 0.2;
+    const ms = (time / frames) * 1000;
+    const next = LEVELS[level + 1];
+    Object.assign(auto, { frames: 0, late: 0, time: 0 });
+    if (!slow) return;
+    if (!next) {
+      const capped = first && ms > first * 0.92;
+      watchAgain(true);
+      if (capped) setLevel(1);
+      return;
+    }
+    auto.first = first || ms;
+    if (next.quality === quality) lowerLevel();
+    else auto.waiting = true; // 材質の作り直しは一瞬止まるので、場面かカットの切れ目まで待つ
+  }
+  function lowerLevel() {
+    setLevel(level + 1);
+    Object.assign(auto, { waiting: false, frames: 0, late: 0, time: -0.4 });
+  }
+
+  // ---- カメラ ----
+  const cam = { x: 0, y: 1.6, z: 8, tx: 0, ty: 0.9, tz: 0, fov: 50, ox: 0, oy: 0, roll: 0 };
+  let glide = null; // 場面が変わったあと、前のカメラから次のカメラへ移っている途中 { from, t }
+  let shake = 0;
+  let calm = false;
+  let free = { left: 0, top: 0, right: 0, bottom: 0 }; // パネルなどでかくれる幅 (px)
+
+  /** みくちゃんを (w × h m) の箱ごと、かくれていない所の真ん中に入れる */
+  function frameSubject({ x = 0, w, h, y = 0, lift = 0, fov = 34 }) {
+    const fw = Math.max(80, width - free.left - free.right);
+    const fh = Math.max(80, height - free.top - free.bottom);
+    const metersPerPixel = Math.max(w / fw, h / fh);
+    const distance = (metersPerPixel * height) / (2 * Math.tan((fov * Math.PI) / 360));
+    const cx = free.left + fw / 2 - width / 2;
+    const cy = free.top + fh / 2 - height / 2;
+    return { x, y: y + h / 2 + lift, z: distance, tx: x, ty: y + h / 2, tz: 0, fov, ox: -cx, oy: -cy, roll: 0, halfWidth: (metersPerPixel * fw) / 2 };
+  }
+
+  function runCamera(p, speed) {
+    const portrait = smoothstep(1.35 - camera.aspect, 0, 0.9); // 1 = 縦長
+    const rush = smoothstep(paceOf(speed), 0, 1);
+    const lift = Math.max(0, p.y - 1.4) * 0.3 + (p.scale > 1 ? 0.7 : 0);
+    const x = p.x * lerp(0.42, 0.76, portrait);
+    return {
+      x, y: lerp(3.7, 5, portrait) + lift, z: lerp(6.8, 8.4, portrait) + (p.scale > 1 ? 1.3 : 0),
+      tx: x * 0.9, ty: lerp(1, 0.8, portrait) + lift * 0.7, tz: lerp(-7.5, -8, portrait),
+      fov: lerp(50, 55, portrait) + rush * (calm ? 3 : 9), ox: 0, oy: 0, roll: 0,
+    };
+  }
+
+  function moveCamera(goal, dt, rate) {
+    if (glide) {
+      glide.t = Math.min(1, glide.t + dt / GLIDE);
+      const k = easeInOut(glide.t);
+      for (const key of Object.keys(cam)) cam[key] = lerp(glide.from[key], goal[key], k);
+      if (current === 'run' && !calm) { // みくちゃんの後ろへ、弧をかいて回りこむ
+        const swing = Math.sin(k * Math.PI);
+        cam.x += swing * 2.4;
+        cam.roll -= swing * 0.07;
+        // 回りこむ間は みくちゃんを見つづけて、うしろに着くころに前を向く
+        const catching = smoothstep(glide.t, 0, 0.2);
+        const leaving = smoothstep(glide.t, 0.35, 1);
+        for (const [key, at] of [['tx', body.x], ['ty', body.y + 0.8], ['tz', 0]]) cam[key] = lerp(lerp(glide.from[key], at, catching), goal[key], leaving);
+      }
+      if (glide.t >= 1) glide = null;
+    } else {
+      for (const key of Object.keys(cam)) cam[key] = rate === Infinity ? goal[key] : damp(cam[key], goal[key], rate, dt);
+    }
+    shake = Math.max(0, shake - dt * 2.6);
+    const amp = calm ? 0 : shake * shake * 0.35;
+    camera.position.set(cam.x + (Math.random() - 0.5) * amp, cam.y + (Math.random() - 0.5) * amp, cam.z);
+    camera.lookAt(cam.tx, cam.ty, cam.tz);
+    if (cam.roll) camera.rotateZ(cam.roll);
+    camera.fov = cam.fov;
+    camera.setViewOffset(width, height, cam.ox, cam.oy, width, height);
+    fx.setHeight(renderer.domElement.height, cam.fov);
+  }
+
+  // ---- みくちゃん ----
+  const body = { squash: 0, squashV: 0, yaw: 0, spin: 0, spinning: false, lean: 0, scale: 1, x: 0, z: 0, y: 0, tumble: 0, gait: 1, cheer: 0 };
+  let spinDrag = 0; // きせかえで指で回した角度
+  let gaze = 0;
+  let spins = true; // ムービーのこのカットで、ひねりジャンプをするか (顔が見えなくなるので、決めた所だけ)
+  let dir = 1; // 走る向き (1 = 向こうへ, -1 = カメラへ)
+  let road = ROAD_START; // 景色の道のり。走った距離のぶんだけ動かすので、回が替わっても景色はつながる
+  let drift = 0; // 走りだすとき、門が本当の境目に立つように景色をずらす残り (m)
+  const walked = { run: null, travel: 0 };
+  let coast = 0; // ムービーを止めたあと、景色が流れて止まるまでの速さ
+  const carry = { x: 0, y: 0 }; // 場面が変わったときの位置のずれ。すぐ 0 になる
+
+  function poseMiku(dt, { x, y, mode, yaw, running, speed = 0, gliding = false, scale = 1, cheer = 0, down = false, back = 0, blink = false }) {
+    carry.x = damp(carry.x, 0, 7, dt);
+    carry.y = damp(carry.y, 0, 9, dt);
+    x += carry.x;
+    y += carry.y;
+    const vx = dt > 0 ? (x - body.x) / dt : 0;
+    const vy = dt > 0 ? (y - body.y) / dt : 0;
+    body.x = x;
+    body.y = y;
+
+    // つぶれ・のび (ばね)。すべっている間は平たく
+    const rest = mode === 'slide' ? 1 : mode === 'air' ? clamp(-Math.abs(vy) * 0.016, -0.24, 0) : 0;
+    body.squashV += ((rest - body.squash) * 520 - body.squashV * 26) * dt;
+    body.squash = clamp(body.squash + body.squashV * dt, -0.3, 1);
+
+    // ひねりジャンプ: 1 回転する間、こちらを向いた所で少しゆっくりになる
+    let twirl = 0;
+    if (body.spinning) {
+      body.spin = Math.min(1, body.spin + dt / 0.66);
+      const t = body.spin;
+      twirl = (t - Math.sin(t * Math.PI * 4) * 0.055) * Math.PI * 2;
+      if (body.spin >= 1) body.spinning = false;
+    }
+    const toYaw = yaw - Math.round((yaw - body.yaw) / (Math.PI * 2)) * Math.PI * 2;
+    body.yaw = damp(body.yaw, toYaw, 9, dt);
+    const facing = body.yaw + twirl;
+    miku.root.rotation.set(0, facing, 0);
+
+    body.lean = damp(body.lean, clamp(-vx * 0.017, -0.42, 0.42), 18, dt);
+    body.tumble = damp(body.tumble, down ? 1 : 0, down ? 9 : 14, dt);
+    body.scale = damp(body.scale, scale, 7, dt);
+    body.cheer = damp(body.cheer, cheer, 12, dt);
+    body.z = damp(body.z, back, 10, dt);
+    holder.position.set(x, y, body.z);
+    holder.rotation.set(body.tumble * 0.5, 0, body.lean * (calm ? 0.4 : 1));
+    holder.scale.setScalar(body.scale);
+    holder.visible = !blink;
+
+    miku.update(dt, {
+      vx: vx * Math.cos(facing), vy, airborne: mode === 'air' && !gliding, running: running && mode === 'run', squash: calm ? body.squash * 0.7 : body.squash,
+      gait: 0.75 + speed / 22, cheer: gliding ? 1 : body.cheer,
+    });
+
+    const s = (2.1 * body.scale) / (1 + y * 0.28);
+    blob.position.set(x, 0.02, body.z);
+    blob.scale.set(s, s * 0.72, 1);
+    blob.material.opacity = 0.85 / (1 + y * 0.55);
+  }
+
+  // ---- 物 ----
+  let clock = 0;
+
+  /** くぐったあとの物が みくちゃんをかくさないよう、カメラとの間に来たぶんだけ上へ逃がす高さ */
+  const outOfSight = (z, bottom) => Math.max(0, 1.05 + (z * (cam.y - 0.6)) / Math.max(1, cam.z) - bottom) * smoothstep(z, 0.1, 0.8);
+
+  /** ムービーで、貝がらが みくちゃんや画面をふさがないよう、カメラに近い物ほど小さくする */
+  function clearLens(root) {
+    if (current !== 'movie') return 1;
+    const far = Math.hypot(cam.x - cam.tx, cam.y - cam.ty, cam.z - cam.tz); // みくちゃんまでの長さ
+    return Math.max(0.01, smoothstep(root.position.distanceTo(camera.position) / far, 0.4, 0.95));
+  }
+
+  function syncRun(run, dt) {
+    const s = run.state;
+    const travel = s.travel + s.speed * run.lead;
+    const fallen = s.phase === 'down' || s.phase === 'offer';
+    for (const o of s.obstacles) {
+      if (o.d - travel > VIEW_AHEAD) continue;
+      if (fallen && travel - o.d > -0.4) continue; // 倒れたみくちゃんの手前に立つ物は片づける
+      let v = live.get(o.id);
+      if (!v) live.set(o.id, (v = obstacleView(o.kind, o.world)));
+      const z = dir * (travel - o.d);
+      const spec = OBSTACLES[o.kind];
+      v.root.position.set(o.x, o.y + (spec.bottom > 0 && dir > 0 ? outOfSight(z, spec.bottom) : 0), z);
+      v.root.rotation.y = dir < 0 && spec.approach ? Math.PI : 0; // 迫ってくる物は、進む向きに顔を向ける
+      v.stamp = clock;
+      v.update(dt, clock);
+    }
+    for (const it of s.items) {
+      if (it.d - travel > VIEW_AHEAD || (fallen && travel - it.d > -0.4)) continue;
+      let v = live.get(it.id);
+      if (!v) live.set(it.id, (v = itemView(it.kind, it.letter)));
+      v.root.position.set(it.x, it.y, dir * (travel - it.d));
+      v.root.scale.setScalar(it.prop ? 1 : clearLens(v.root));
+      v.stamp = clock;
+      v.update(dt, clock);
+    }
+    for (const [id, v] of live) {
+      if (v.stamp === clock) continue;
+      live.delete(id);
+      release(v);
+    }
+    const best = s.bestDist > 80 ? s.bestDist + s.origin - travel : -99;
+    flag.group.visible = current === 'run' && s.phase !== 'tutorial' && best > -8 && best < VIEW_AHEAD;
+    if (flag.group.visible) {
+      flag.group.position.z = -best;
+      flag.wave(clock);
+    }
+    if (walked.run === run) road += dir * (travel - walked.travel);
+    Object.assign(walked, { run, travel });
+  }
+
+  function syncPlay(pg, dt) {
+    for (const b of pg.state.balls) {
+      const mesh = balls[b.id];
+      mesh.position.set(b.x, b.y, b.z);
+      mesh.rotateOnWorldAxis(AXIS_Z, (-b.vx / b.r) * dt);
+      mesh.rotateOnWorldAxis(AXIS_X, (b.vz / b.r) * dt);
+    }
+    for (const it of pg.state.shells) {
+      const id = `play${it.id}`;
+      let v = live.get(id);
+      if (!v) live.set(id, (v = itemView('shell')));
+      v.root.position.set(it.x, it.y, 0);
+      v.root.scale.setScalar(Math.min(1, it.life * 2));
+      v.stamp = clock;
+      v.update(dt, clock);
+      v.root.children[0].rotation.y = Math.sin(clock * 1.7 + it.id) * 0.6; // 貝の形が分かるよう、こちらを向いて首をふる
+    }
+    for (const [id, v] of live) {
+      if (v.stamp === clock) continue;
+      live.delete(id);
+      release(v);
+    }
+  }
+
+  function updateLeaving(dt, flow) {
+    for (let i = leaving.length - 1; i >= 0; i--) {
+      const l = leaving[i];
+      l.age += dt;
+      const { root } = l.v;
+      if (l.kind === 'flung') {
+        l.vy -= 24 * dt;
+        root.position.x += l.vx * dt;
+        root.position.y += l.vy * dt;
+        root.position.z += l.vz * dt;
+        root.rotation.x += l.rx * dt;
+        root.rotation.z += l.rz * dt;
+        if (l.shell) root.scale.setScalar(clearLens(root));
+      } else if (l.kind === 'gone') {
+        root.position.z += flow * dt;
+        root.scale.setScalar(Math.max(0.01, 1 - (l.age / 0.3) ** 2));
+      } else {
+        root.position.z += flow * dt;
+        const k = Math.min(1, l.age / 0.09);
+        root.scale.set(1 + k * 0.28, 1 - k * 0.86, 1 + k * 0.28);
+        if (l.age > 0.3) root.scale.multiplyScalar(Math.max(0.01, 1 - (l.age - 0.3) / 0.12));
+      }
+      if (l.age > LEAVE_TIME[l.kind]) {
+        release(l.v);
+        leaving.splice(i, 1);
+      }
+    }
+  }
+
+  const LEAVE_TIME = { flung: 1.1, flat: 0.42, gone: 0.3 };
+  const AXIS_X = new THREE.Vector3(1, 0, 0);
+  const AXIS_Z = new THREE.Vector3(0, 0, 1);
+  const point = new THREE.Vector3();
+  const ray = new THREE.Raycaster();
+  let cheerLeft = 0;
+  let lineStrength = 0;
+  let flowNow = 0; // いま景色が流れている速さ
+  let current = null; // いまの場面
+
+  await warmUp();
+  onProgress(1);
+
+  const api = {
+    fx,
+    miku,
+    get level() { return level; },
+    get info() { return { ...renderer.info.render, ratio: renderer.getPixelRatio(), quality }; },
+    get worldId() { return worldId; },
+    /** 道のりの差 (手前が +) → 画面の奥行き z */
+    zOf: (gap) => dir * gap,
+    get size() { return { width, height }; },
+
+    setCalm(v) {
+      calm = v;
+      fx.setCalm(v);
+    },
+    /** mode: 'auto' | 'high' | 'low' */
+    setQuality(mode) {
+      auto.on = mode === 'auto';
+      watchAgain();
+      setLevel(mode === 'low' ? LOW : 0);
+    },
+    setWorld(id, instant = false) {
+      worldId = id;
+      if (instant) world.setWorld(id, { instant });
+    },
+    /** つぎの世界の門を、ahead m 先に立てる */
+    nextWorld(id, ahead) {
+      world.setWorld(id, { at: road + drift + ahead });
+    },
+    /** パネルなどでかくれている幅 (px) */
+    setFree(insets) {
+      free = insets;
+    },
+
+    // ---- 出来事への反応 ----
+    squash(amount) {
+      body.squashV += amount * 30;
+    },
+    twirl() {
+      if (calm || (current === 'movie' && !spins)) return;
+      Object.assign(body, { spinning: true, spin: 0 });
+    },
+    cheer(seconds) {
+      cheerLeft = seconds;
+    },
+    kickCamera(amount) {
+      shake = Math.min(1.2, Math.max(shake, amount));
+    },
+    fling(id, x) {
+      const v = live.get(id);
+      if (!v) return;
+      live.delete(id);
+      const side = Math.sign(v.root.position.x - x) || (Math.random() < 0.5 ? -1 : 1);
+      leaving.push({ v, kind: 'flung', age: 0, vx: side * (6 + Math.random() * 5), vy: 9 + Math.random() * 4, vz: -dir * (dir > 0 ? 16 : 7) - Math.random() * 10 * dir, rx: -6 - Math.random() * 5, rz: -side * 6 });
+    },
+    flatten(id) {
+      const v = live.get(id);
+      if (!v) return;
+      live.delete(id);
+      leaving.push({ v, kind: 'flat', age: 0 });
+    },
+    /** 貝がらを、まわりへ はじけとばす */
+    burstShells(x, y, n) {
+      for (let i = 0; i < n; i++) {
+        const v = itemView('shell');
+        const a = ((i + Math.random() * 0.6) / n) * Math.PI * 2;
+        const out = 5 + Math.random() * 5;
+        v.root.position.set(x + Math.cos(a) * 0.9, y + Math.sin(a) * 0.9, 0.2);
+        leaving.push({ v, kind: 'flung', shell: true, age: 0, vx: Math.cos(a) * out, vy: 4 + Math.sin(a) * out, vz: Math.random() * 6, rx: 5 + Math.random() * 6, rz: (Math.random() - 0.5) * 10 });
+      }
+    },
+
+    /** 場面を切りかえる。cut: カメラをつなげず、すぐ切りかえる */
+    enter(name, { cut = false, startDist = 0 } = {}) {
+      if (current === name) return;
+      if (auto.waiting && name !== 'run') lowerLevel();
+      current = name;
+      glide = cut || name === 'movie' ? null : { from: { ...cam }, t: 0 };
+      flag.group.visible = false;
+      if (cut) clearThings();
+      else for (const [id, v] of live) { // 残っている物は、しゅっと小さくして片づける
+        live.delete(id);
+        leaving.push({ v, kind: 'gone', age: 0 });
+      }
+      for (const b of Object.values(balls)) b.visible = name === 'title';
+      spinDrag = 0;
+      if (name !== 'movie') coast = cut ? 0 : dir * flowNow;
+      if (name === 'run') {
+        dir = 1;
+        // 景色の区切りを、走る距離の区切りに合わせる。こちら向きに流れていた続きに見えるよう、おもに後ろへずらす
+        const off = (((startDist - road) % CHUNK) + CHUNK) % CHUNK;
+        drift = off > 10 ? off - CHUNK : off;
+        if (cut) road += drift;
+        if (cut) drift = 0;
+      }
+      // 走りだすときは真ん中のレーンから。いまいる所からなめらかにつなぐ
+      Object.assign(carry, name === 'run' && !cut ? { x: body.x, y: body.y } : { x: 0, y: 0 });
+      if (cut) body.yaw = name === 'run' ? Math.PI : 0;
+    },
+    /** ムービーの新しいカットへ。前のカットの物は残さない */
+    cut(take) {
+      if (auto.waiting) lowerLevel();
+      clearThings();
+      fx.clear();
+      dir = take.shot.dir;
+      spins = Boolean(take.shot.spin);
+      shake = 0;
+      const p = take.run.state.player;
+      Object.assign(body, { x: p.x, y: p.y, z: 0, yaw: dir > 0 ? Math.PI : 0, lean: 0, spinning: false, tumble: 0, scale: p.scale > 1 ? FEVER_SCALE : 1 });
+      api.setWorld(take.shot.world, true);
+    },
+    resetThings: clearThings,
+    /** 毛糸をまきちらして、くるっと回りながら色が替わる */
+    changeColor(id) {
+      const tints = YARN[id];
+      miku.setColor(id);
+      body.squashV -= 18;
+      api.twirl();
+      const { x, y } = body;
+      fx.puff(x, y + 0.7, 0.3, tints);
+      fx.ring(x, y + 0.7, 0.2, { size: 2.2, flat: false, color: tints[0] });
+    },
+    hatThumbs,
+
+    dragSpin(radians) {
+      spinDrag += radians;
+    },
+    lookAt(x) {
+      gaze = clamp(x, -1, 1);
+    },
+
+    /** タイトルで動ける幅の半分 (m) */
+    playWidth() {
+      return clamp(frameSubject(TITLE_FRAME()).halfWidth - 0.9, 0.6, 2.4);
+    },
+
+    /** 3D の点 → 画面の px */
+    project(x, y, z) {
+      point.set(x, y, z).project(camera);
+      return { x: ((point.x + 1) / 2) * width, y: ((1 - point.y) / 2) * height };
+    },
+    /** 画面の px → みくちゃんのいる面 (z = 0) の x、つついたかどうか */
+    pick(px, py) {
+      const ndc = new THREE.Vector2((px / width) * 2 - 1, 1 - (py / height) * 2);
+      ray.setFromCamera(ndc, camera);
+      const t = -ray.ray.origin.z / ray.ray.direction.z;
+      const at = ray.ray.at(t, point);
+      const dx = at.x - holder.position.x;
+      const dy = at.y - holder.position.y;
+      const onEyes = Math.abs(dx) < 0.45 && dy > 1.08 && dy < 1.72;
+      return { x: at.x, part: onEyes ? 'eyes' : Math.abs(dx) < 1 && dy > -0.05 && dy < 1.35 ? 'body' : null };
+    },
+
+    /** 毎フレーム。場面は enter() で決まる: 'movie' | 'title' | 'run' | 'result' | 'shop' */
+    frame(real, { run, playground, take, moving = 1 }) {
+      const dt = current === 'movie' ? real * take.rate : real; // ムービーの見せ場では、時間がゆっくりになる
+      clock += dt;
+      cheerLeft = Math.max(0, cheerLeft - dt);
+      const cheer = cheerLeft > 0 ? 1 : 0;
+      let flow = 0;
+      let speed = 0;
+      if (current === 'movie') {
+        const s = take.run.state;
+        const p = s.player;
+        speed = s.speed;
+        flow = dir * speed;
+        syncRun(take.run, dt);
+        const y = Math.max(0, p.y + (p.mode === 'air' ? p.vy * take.run.lead : 0));
+        poseMiku(dt, {
+          x: p.x, y, mode: p.mode, yaw: (dir > 0 ? Math.PI : 0) + take.yaw, running: speed > 0.5, speed, gliding: p.gliding,
+          scale: p.scale > 1 ? FEVER_SCALE : 1, cheer: s.powers.fever || take.shot.burst || take.shot.cheer ? 1 : cheer,
+        });
+        if (s.powers.fever) fx.trail(p.x, p.y + 1, 0.4, clock);
+        if (speed > 0.5 && p.mode !== 'air' && Math.random() < dt * (p.mode === 'slide' ? 60 : 26)) fx.dust(p.x, 1, 0, dust[worldId]);
+        fx.wind(dt, { world: worldId, near: cam.z, flow, gust: take.shot.wind });
+        const shot = placeCamera(take.camera, { x: body.x, y }, { width, height, free });
+        shot.ox += whip(take) * width * (take.side ?? 1);
+        moveCamera({ tz: 0, ...shot }, real, Infinity);
+      } else if (current === 'title') {
+        const p = playground.state.player;
+        syncPlay(playground, dt);
+        poseMiku(dt, { x: p.x, y: p.y, mode: p.mode, yaw: clamp(p.vx * 0.16, -0.8, 0.8) + gaze * 0.35, running: Math.abs(p.vx) > 0.6, speed: Math.abs(p.vx) * 2.4, gliding: p.gliding, cheer });
+        const frame = frameSubject(TITLE_FRAME());
+        if (!calm) frame.x += Math.sin(clock * 0.45) * 0.5; // ゆっくり ただよう
+        moveCamera(frame, dt, 8);
+      } else if (current === 'run') {
+        const s = run.state;
+        const p = s.player;
+        const down = s.phase === 'down' || s.phase === 'offer';
+        speed = s.speed * moving;
+        flow = speed;
+        syncRun(run, dt);
+        const lead = moving ? run.lead : 0;
+        poseMiku(dt, {
+          x: p.x, y: Math.max(0, p.y + (p.mode === 'air' ? p.vy * lead : 0)), mode: p.mode, yaw: down ? Math.PI * 2 : Math.PI, running: speed > 0.5, speed, gliding: p.gliding,
+          scale: p.scale > 1 ? FEVER_SCALE : 1, cheer, down: s.phase === 'down', back: down ? KNOCK_BACK : 0, blink: s.safe > 0 && !down && !calm && Math.sin(clock * 42) > 0.45,
+        });
+        bubble.visible = Boolean(s.powers.bubble) && !down;
+        bubble.material.uniforms.time.value = clock;
+        bubble.material.uniforms.power.value = s.powers.bubble?.left < 1.5 ? 0.5 + 0.5 * Math.sin(clock * 20) : 1;
+        magnet.group.visible = Boolean(s.powers.magnet) && !down;
+        magnet.update(clock);
+        if (s.powers.fever && !calm) fx.trail(p.x, p.y + 1, 0.4, clock);
+        moveCamera(down ? { ...frameSubject({ x: p.x, w: 4.2, h: 3.4, y: -0.5, lift: 0.7, fov: 40 }) } : runCamera(p, speed), dt, down ? 5 : 11);
+      } else {
+        // きせかえ・結果: こちらを向いて立つ
+        const shop = current === 'shop';
+        poseMiku(dt, { x: damp(body.x, 0, 8, dt), y: damp(body.y, 0, 12, dt), mode: 'run', yaw: shop ? spinDrag : Math.sin(clock * 0.8) * 0.25, running: false, cheer });
+        moveCamera(frameSubject({ w: 2.6, h: height > 600 && camera.aspect > 1 ? 3.3 : 2.5, y: -0.1, lift: 0.35, fov: 30 }), dt, 7);
+      }
+      if (current !== 'run') bubble.visible = magnet.group.visible = false;
+
+      if (current !== 'run' && current !== 'movie') {
+        coast = damp(coast, 0, 5, dt);
+        flow = coast;
+        road += flow * dt;
+      }
+      if (drift) {
+        const step = drift * (1 - Math.exp(-5 * dt));
+        road += step;
+        drift = Math.abs(drift - step) < 0.01 ? 0 : drift - step;
+      }
+      const fever = (current === 'movie' ? take.run : run)?.state.powers.fever;
+      const strength = current === 'run' ? clamp((speed - 19) / 14, 0, 1) * 0.3 + (fever ? 0.25 : 0) : current === 'movie' && speed > 0.5 ? (0.5 + (fever ? 0.2 : 0)) * take.rate : 0;
+      flowNow = Math.abs(flow);
+      lineStrength = damp(lineStrength, strength, 6, dt);
+      updateLeaving(dt, flow);
+      fx.update(dt, { speed, lineStrength, flow, eye: cam.y, close: current === 'movie' });
+      world.update(dt, road, clock);
+      renderer.render(scene, camera);
+      watchSpeed(real);
+    },
+
+    /** いまの絵をそのまま写しとる (写真用) */
+    snapshot() {
+      renderer.render(scene, camera);
+      const c = document.createElement('canvas');
+      c.width = renderer.domElement.width;
+      c.height = renderer.domElement.height;
+      c.getContext('2d').drawImage(renderer.domElement, 0, 0);
+      return c;
+    },
+  };
+
+  const TITLE_FRAME = () => ({ w: camera.aspect > 1 ? 4.6 : 3.6, h: 2.9, lift: -0.35, fov: 40 });
+  return api;
+}

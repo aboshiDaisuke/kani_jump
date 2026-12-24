@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>はみ出し点検</title>
+<!--
+  開くだけで、全部の画面を いろいろな大きさの窓にして、文字と部品を調べる (数分)。記録にはさわらない。
+  調べること: 見切れ・画面の外・札からのはみ出し・ことばの途中での折り返し・部品どうしの重なり・
+              大きなボタンが見えているか・字の大きさ・「…」での省略
+  例: ?only=title,shop        その画面だけ
+      ?w=700&h=700&only=title その大きさで 1 枚だけ表示 (目で見る用)。&t=47&b=34&l=0&r=0 で切り欠き
+-->
+<style>
+  body { margin: 0; font: 14px/1.6 ui-monospace, monospace; background: #222; color: #eee; }
+  #log { padding: 14px; white-space: pre-wrap; }
+  iframe { border: 0; background: #000; transform-origin: 0 0; }
+  body.scan iframe { position: fixed; right: 0; bottom: 0; transform-origin: 100% 100%; transform: scale(0.25); }
+  body.one iframe { position: fixed; left: 0; top: 0; }
+  body.one #log { display: none; }
+</style>
+</head>
+<body>
+<div id="log">よみこみ中</div>
+<iframe id="game" src="../index.html#temp" width="1280" height="800"></iframe>
+<script type="module">
+import { MISSIONS } from '/src/missions.js';
+import { COLORS, DIFFICULTIES, HINTS, WORLDS } from '/src/config.js';
+import { SCENES } from '/src/story.js';
+
+const q = new URLSearchParams(location.search);
+const frame = document.getElementById('game');
+const log = document.getElementById('log');
+const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const one = q.has('w');
+document.body.className = one ? 'one' : 'scan';
+
+while (!frame.contentDocument?.documentElement.dataset.ready) await sleep(100);
+const win = frame.contentWindow;
+const doc = win.document;
+const $ = (id) => doc.getElementById(id);
+const K = win.__kani;
+const { ui } = K;
+await doc.fonts.ready;
+K.manual(true);
+if (!one) {
+  const style = doc.createElement('style');
+  style.textContent = '*, *::before, *::after { animation: none !important; transition: none !important; } #scene { display: none !important; }';
+  doc.head.append(style);
+}
+const twoFrames = () => new Promise((ok) => win.requestAnimationFrame(() => win.requestAnimationFrame(ok)));
+
+// ---------------------------------------------------------------------------
+// いちばん長くなる中身を入れた、すべての画面
+// ---------------------------------------------------------------------------
+
+const BIG = 1234567;
+const DAY = new Date(2026, 11, 24).getTime();
+const list = MISSIONS.map((m, i) => ({ id: m.id, progress: i % 4 ? m.goal * 0.6 : m.goal, done: i % 4 === 0 }));
+const longest = [...list].sort((a, b) => MISSIONS.find((m) => m.id === b.id).text.length - MISSIONS.find((m) => m.id === a.id).text.length);
+const shop = (shells) => ({ shells, hats: ['none', 'ribbon', 'straw'], hat: 'straw', upgrades: { magnet: 2, bubble: 0, double: 3, fever: 4 } });
+const canvas = Object.assign(document.createElement('canvas'), { width: 900, height: 1200 });
+canvas.getContext('2d').fillRect(0, 0, 900, 1200);
+const photo = canvas.toDataURL('image/png');
+const click = (s) => doc.querySelector(s).click();
+
+const clean = () => {
+  ui.cancelDialog?.();
+  $('toast').hidden = true;
+  $('banner').replaceChildren();
+  ui.tag(null);
+  ui.count('');
+  ui.coach();
+  ui.skippable(false);
+};
+const fill = () => {
+  ui.wallet(99999);
+  ui.mode('normal', BIG);
+  ui.look({ color: 'pink' });
+  ui.found(3);
+  ui.news({ shop: true, missions: true });
+  ui.missions(longest.slice(0, 3), 1234);
+  ui.settings({ music: true, sfx: true, vibration: true, buttons: false, quality: 'auto' });
+};
+const hud = ({ score = BIG, combo = 5, buttons = false, rings = true, dist = 12345, shells = 12345 } = {}) => {
+  ui.show('run');
+  ui.startHud(buttons);
+  ui.hud({ score, dist, stats: { shells }, letters: 2, combo: { multiplier: combo, left: 1 }, powers: rings ? Object.fromEntries(['magnet', 'bubble', 'double', 'fever'].map((k) => [k, { left: 6, total: 9 }])) : {} });
+};
+const center = () => ({ x: win.innerWidth / 2, y: win.innerHeight * 0.35 });
+const title = (color, hint, mode) => () => { ui.show('title'); ui.look({ color }); ui.hint(hint); ui.mode(mode, BIG); };
+const top = Array.from({ length: 10 }, (_, i) => ({ score: BIG - i, dist: 12345, color: COLORS[i % 3].id, at: DAY - i }));
+
+const lines = SCENES.flatMap((s) => s.beats);
+const longestLine = (mine) => lines.filter((l) => (l.speaker === 'miku') === mine).sort((a, b) => b.text.length - a.text.length)[0];
+
+const STATES = {
+  loading: () => ui.show('loading'),
+  'title-pink': title('pink', 'ボールを おとさず なんかい つづく？', 'easy'),
+  'title-yellow': title('yellow', '← → ↑ ↓ で うごかして あそべるよ', 'normal'),
+  'title-red': title('red', 'ジャンプちゅうに もう1回 ジャンプ！', 'hard'),
+  'title-goal': title('pink', 'つぎの もじは ゆきの くにに あるよ', 'normal'),
+  'title-plain': () => { ui.show('title'); ui.wallet(0); ui.mode('easy', 0); ui.hint('さわって あそべるよ'); },
+  'shop-hats': () => { ui.show('shop'); click('#tab-hats'); ui.hats(shop(7), {}, 'crown'); ui.shopHint('ドラッグで くるくる まわせるよ'); ui.shopMain('かう', 2500); ui.look({ color: 'red' }); },
+  'shop-buy': () => { ui.show('shop'); click('#tab-hats'); ui.hats(shop(99999), {}, 'santa'); ui.shopMain('かう', 1200); ui.look({ color: 'yellow' }); ui.toast('あと 2,493まいで かえるよ'); },
+  'shop-powers': () => { ui.show('shop'); click('#tab-powers'); ui.powers(shop(7), 'double'); ui.shopMain('つよくする', 2000); },
+  'shop-powers-rich': () => { ui.show('shop'); click('#tab-powers'); ui.powers(shop(99999), 'bubble'); ui.shopMain('できた！'); ui.toast('あと 1,993まいで つよくなるよ'); },
+  missions: () => { ui.show('missions'); ui.missions(list, 1234); },
+  records: () => { ui.show('records'); ui.records('hard', { top, bestDist: 12345 }, DAY); },
+  'records-empty': () => { ui.show('records'); ui.records('easy', { top: [], bestDist: 0 }, 0); },
+  'album-new': () => { ui.show('album'); ui.found(0); ui.album(0); },
+  'album-all': () => { ui.show('album'); ui.found(5); ui.album(5); },
+  'story-told': () => { ui.show('story'); ui.line({ ...longestLine(false), tag: 5 }); },
+  'story-mine': () => { ui.show('story'); ui.line({ ...longestLine(true), tag: 4 }); },
+  settings: () => ui.show('settings'),
+  'settings-toast': () => { ui.show('settings'); ui.toast('さいしょから になったよ'); },
+  pause: () => { hud(); ui.show('pause'); },
+  offer: () => { hud(); ui.show('offer'); ui.offer(100, 99999); },
+  over: () => { ui.show('over'); ui.missions(longest.slice(0, 3), 1234); ui.mode('hard', BIG); ui.result({ mode: 'hard', best: BIG, score: BIG, dist: 12345, shells: 12345, stomps: 123, badge: 'さいこう きろく！', rank: 1 }); },
+  'over-far': () => { ui.show('over'); ui.result({ mode: 'normal', best: 1234, score: 987, dist: 12345, shells: 30, stomps: 0, badge: 'いちばん とおくまで はしった！', rank: 10 }); ui.toast('コピーしたよ。\u200bはりつけて みせてね'); },
+  'ask-reset': () => { ui.show('settings'); ui.ask({ title: 'ほんとうに けす？', text: '貝がら・ぼうし・きろくが ぜんぶ なくなるよ。もとには もどせないよ。', buttons: [{ label: 'ぜんぶ けす', kind: 'small danger' }, { label: 'やめる', kind: 'primary' }] }); },
+  'ask-mode': () => { ui.show('title'); ui.ask({ title: 'どれで あそぶ？', text: 'あとで いつでも かえられるよ', buttons: DIFFICULTIES.map((d) => ({ label: d.name, text: d.text, kind: 'choice' })), focus: 0 }); },
+  'ask-photo': () => { ui.show('shop'); ui.ask({ title: 'とれたよ！', image: photo, buttons: [{ label: 'とじる' }, { label: 'みせる・ほぞん', kind: 'primary' }] }); },
+  run: () => hud(),
+  'run-buttons': () => { hud({ score: 12345, buttons: true }); ui.count('ゴー！', true); },
+  'run-early': () => { hud({ score: 87, combo: 2, rings: false }); ui.tag('くるよ！ ジャンプ！', { x: 0, y: 0 }); },
+  ...Object.fromEntries(WORLDS.map((w, i) => [`run-${w.id}`, () => { hud({ score: 98765 }); ui.worldName(w); ui.tag(Object.values(HINTS)[i + 2], { x: i % 2 ? win.innerWidth : 0, y: 0 }); }])),
+  'run-mission': () => { hud({ score: 98765 }); ui.missionDone(longest[0].id, 400); ui.word('みくちゃん かんせい！', 'gold'); ui.tag(HINTS.bar, center()); },
+  ...Object.fromEntries([1, 2, 3, 4, 5].map((i) => [`run-found-${i}`, () => { hud({ score: 98765 }); ui.foundLetter(i - 1, SCENES[i].line); }])),
+  'run-pops': () => {
+    hud({ score: 98765 });
+    for (const [text, kind] of [['むれを とびこえた！\n+1,234', 'gold big'], ['ギリギリ！ 5れんぞく！\n+100', 'gold big'], ['ぜんぶ とった！ +12', 'gold'], ['スピードアップ！', 'big']]) ui.pop(text, { x: win.innerWidth, y: 200 }, kind);
+  },
+  'coach-touch': () => { hud({ score: 0, dist: 0, shells: 0, combo: 1, rings: false }); ui.coach('move', 'よこに スワイプして よけよう！', true); ui.skippable(true); },
+  'coach-keys': () => { hud({ score: 0, dist: 0, shells: 0, combo: 1, rings: false }); ui.coach('slide', 'スペースキーで ジャンプ！', true); ui.skippable(true); },
+  'coach-buttons': () => { hud({ score: 0, dist: 0, shells: 0, combo: 1, rings: false, buttons: true }); ui.coach('slide', 'したむきの ボタンで すべろう！', true); ui.skippable(true); },
+  'coach-stomp': () => { hud({ score: 0, dist: 0, shells: 0, combo: 1, rings: false }); ui.coach('stomp', 'ジャンプして うえから ふもう！', false); ui.skippable(true); },
+};
+
+// ---------------------------------------------------------------------------
+// 調べる
+// ---------------------------------------------------------------------------
+
+const PLATES = '.btn, .icon-btn, .tile, .pill, .panel, .score-card, .combo, .look, .hint, .toast, .ribbon, .letters span, .coach-card, .tag, .badge, .banner > *, .hat, .power, .tab, .toggle, .segments button, .modes, .modes button, .tabs, .mode-name, .mission, .row, .records li, .stats > div, .price, .error, .nametag span, .caption, .speaker, .chapter';
+const PIECES = '.btn, .icon-btn, .tile, .pill, .panel, .score-card, .combo, .letters, .ring, .color, .look, .look-name, .hint, .toast, .coach-card, .tag, .badge, .banner > *, .ctl, .hat, .hat .name, .hat .state, .hat .price, .power, .power b, .power .text, .power .cost, .tab, .toggle, .segments button, .segments, .modes, .modes button, .mode-name, .mission, .mission > *, .row, .row > span, .records li, .records li > *, .stats > div, .stats dt, .stats dd, .final, .note, h2, .photo, .load-text, .loading .yarn, #offer-time, .colors, .tabs, .nametag, .nametag span, .caption, .next-line, .chapter';
+const SMALL = 'svg, .icon-btn, .pill small, .ribbon, .hat .state, .tile.new, .mini'; // 12px からでよい、小さな名札
+
+const seen = (e) => {
+  for (let x = e; x && x.nodeType === 1; x = x.parentElement) {
+    const s = win.getComputedStyle(x);
+    if (s.display === 'none' || s.visibility === 'hidden') return false;
+  }
+  return true;
+};
+const name = (e) => (e.id && `#${e.id}`) || `.${[...e.classList].join('.')}` || e.tagName;
+const show = (e) => `${name(e)}「${(e.textContent || '').trim().slice(0, 9)}」`;
+
+/** 送れる箱 (.scroll) の中にあるなら、見えている部分だけにする */
+function visibleRect(e, r = e.getBoundingClientRect()) {
+  let { left, top, right, bottom } = r;
+  for (let x = e.parentElement; x; x = x.parentElement) {
+    if (!x.classList.contains('scroll')) continue;
+    const b = x.getBoundingClientRect();
+    top = Math.max(top, b.top); bottom = Math.min(bottom, b.bottom);
+  }
+  return { left, top, right, bottom };
+}
+
+function inspect() {
+  const out = new Set();
+  const W = win.innerWidth;
+  const H = win.innerHeight;
+  const app = $('app');
+  const modal = [...doc.querySelectorAll('.screen.dim')].filter((s) => !s.hidden).at(-1); // 上に重なる画面があれば、その中だけ
+  const inScope = (e) => !modal || modal.contains(e);
+  const scroller = (e) => e.closest('.scroll');
+
+  const walker = doc.createTreeWalker(app, win.NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const text = n.textContent;
+    const e = n.parentElement;
+    if (!text.trim() || !inScope(e) || e.closest('.pops') || !seen(e)) continue;
+    const range = doc.createRange();
+    range.selectNodeContents(n);
+    const c = range.getBoundingClientRect();
+    if (!c.width) continue;
+    const say = (why) => out.add(`${why}: ${text.trim().slice(0, 14)}`);
+    if (c.left < -0.5 || c.right > W + 0.5) say('画面の外 (横)');
+    if (!scroller(e) && (c.top < -0.5 || c.bottom > H + 0.5)) say('画面の外 (縦)');
+    for (let x = e; x && x !== app; x = x.parentElement) {
+      const s = win.getComputedStyle(x);
+      const b = x.getBoundingClientRect();
+      if (/hidden|clip|auto|scroll/.test(s.overflowX) && (c.right > b.right + 1 || c.left < b.left - 1)) say(`${name(x)} で見切れ`);
+      if (/hidden|clip/.test(s.overflowY) && (c.bottom > b.bottom + 1 || c.top < b.top - 1)) say(`${name(x)} で見切れ (縦)`);
+      if (s.textOverflow === 'ellipsis') say('… で省略');
+    }
+    for (let p = e.closest(PLATES); p && p !== app; p = p.parentElement?.closest(PLATES)) {
+      const b = p.getBoundingClientRect();
+      if (c.left < b.left - 0.5 || c.right > b.right + 0.5 || (!(p.classList.contains('panel') && scroller(e)) && (c.top < b.top - 3 || c.bottom > b.bottom + 3))) say(`${name(p)} からはみ出し`);
+      if (p.matches('.combo, .speaker')) break; // 札の角に、わざと少しはみ出してつけた札
+    }
+    for (const m of text.matchAll(/[^\s\u200b\u3000。、・！？（）]+[。、・！？）]*/g)) {
+      range.setStart(n, m.index);
+      range.setEnd(n, m.index + m[0].length);
+      const rects = [...range.getClientRects()].filter((r) => r.width > 0.5);
+      if (rects.length > 1 && Math.max(...rects.map((r) => r.top)) - Math.min(...rects.map((r) => r.top)) > 4) say('ことばの途中で折れた');
+    }
+    const size = parseFloat(win.getComputedStyle(e).fontSize);
+    if (size < 12 || (size < 16 && !e.closest(SMALL) && !e.closest('.score'))) say(`字が小さい ${size}px`);
+  }
+
+  // 大きなボタンは、いつも丸ごと見えている
+  for (const b of doc.querySelectorAll('.btn.primary, .icon-btn, .skip, .ctl')) {
+    if (!inScope(b) || !seen(b)) continue;
+    const r = b.getBoundingClientRect();
+    if (r.left < 0 || r.top < 0 || r.right > W || r.bottom > H + 0.5) out.add(`ボタンが画面の外: ${show(b)}`);
+    const p = b.closest('.panel')?.getBoundingClientRect();
+    if (p && (r.bottom > p.bottom || r.top < p.top)) out.add(`ボタンがパネルの外: ${show(b)}`);
+  }
+  for (const s of doc.querySelectorAll('.scroll')) {
+    if (!inScope(s) || !seen(s)) continue;
+    if (s.clientHeight < Math.min(48, s.scrollHeight)) out.add(`送れる所が低すぎる ${s.clientHeight}px: ${name(s)}`);
+    if (s.scrollWidth > s.clientWidth + 1) out.add(`横にはみ出し: ${name(s)}`);
+  }
+  for (const p of doc.querySelectorAll('.pop')) if (p.textContent && p.offsetWidth > W - 16) out.add(`画面より長い: ${p.textContent.slice(0, 12)}`);
+
+  // 部品どうしの重なり
+  const pieces = [...doc.querySelectorAll(PIECES)].filter((e) => inScope(e) && seen(e)).map((e) => ({ e, label: show(e), r: visibleRect(e) }));
+  for (const box of doc.querySelectorAll('.title-logo, .loading')) { // ロゴは、文字と赤いリボンで 1 つの物
+    if (!inScope(box) || !seen(box)) continue;
+    const rs = [...box.querySelectorAll('.letter svg, .ribbon')].map((x) => x.getBoundingClientRect());
+    pieces.push({ e: box.querySelector('.logo'), label: 'ロゴ', r: { left: Math.min(...rs.map((r) => r.left)), top: Math.min(...rs.map((r) => r.top)), right: Math.max(...rs.map((r) => r.right)), bottom: Math.max(...rs.map((r) => r.bottom)) } });
+  }
+  for (let i = 0; i < pieces.length; i++) {
+    const a = pieces[i];
+    if (a.label === 'ロゴ' && (a.r.left < 0 || a.r.right > W || a.r.top < 0)) out.add('ロゴが画面の外');
+    if (a.r.bottom - a.r.top <= 0) continue;
+    for (let j = i + 1; j < pieces.length; j++) {
+      const b = pieces[j];
+      if (a.e.contains(b.e) || b.e.contains(a.e)) continue;
+      const x = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
+      const y = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
+      if (x > 1.5 && y > 1.5) out.add(`重なり ${Math.round(x)}×${Math.round(y)}: ${a.label} と ${b.label}`);
+    }
+  }
+  return [...out];
+}
+
+// ---------------------------------------------------------------------------
+// 大きさを変えて、くりかえす
+// ---------------------------------------------------------------------------
+
+async function resize(w, h, notch = [0, 0, 0, 0]) {
+  frame.width = w;
+  frame.height = h;
+  ['t', 'r', 'b', 'l'].forEach((k, i) => doc.documentElement.style.setProperty(`--safe-${k}`, `${notch[i]}px`));
+  await twoFrames();
+}
+const only = q.get('only')?.split(',');
+const names = Object.keys(STATES).filter((n) => !only || only.some((o) => n.startsWith(o)));
+
+if (one) {
+  await resize(+q.get('w'), +q.get('h'), ['t', 'r', 'b', 'l'].map((k) => +(q.get(k) ?? 0)));
+  clean();
+  fill();
+  if (/^(run|pause|offer|coach)/.test(names[0])) { K.start({ seed: 4, startDist: 60 }); K.step(1); }
+  STATES[names[0]]();
+  K.step(0.01);
+  await twoFrames();
+  window.problems = inspect();
+  document.title = `${names[0]}: ${window.problems.length}`;
+} else {
+  const sizes = [];
+  for (let w = 280; w <= 2560; w += 20) for (const h of [375, 700, 900]) sizes.push([w, h]);
+  // 実際の端末と窓
+  sizes.push([280, 653], [320, 568], [360, 640], [390, 844], [430, 932], [500, 800], [600, 800], [700, 700], [768, 1024], [820, 600], [900, 500], [1000, 700], [1100, 500], [1280, 800], [1600, 900], [1920, 1080], [667, 375], [844, 390], [2560, 1080]);
+  // ブラウザを 200% に拡大 (使える大きさが半分になる)
+  sizes.push([512, 384], [640, 400], [683, 384], [720, 450], [800, 450], [960, 540]);
+  // 切り欠きのある iPhone (上 右 下 左)
+  sizes.push([390, 844, [47, 0, 34, 0]], [844, 390, [0, 47, 21, 47]], [430, 932, [59, 0, 34, 0]], [932, 430, [0, 59, 21, 59]], [375, 812, [44, 0, 34, 0]], [812, 375, [0, 44, 21, 44]]);
+  const found = new Map();
+  let checks = 0;
+  for (const [i, [w, h, notch]] of sizes.entries()) {
+    await resize(w, h, notch);
+    for (const state of names) {
+      clean();
+      fill();
+      STATES[state]();
+      if (/^(run|pause|offer|coach)/.test(state)) { await twoFrames(); if (/^run-/.test(state)) { clean(); STATES[state](); } }
+      checks += 1;
+      for (const p of inspect()) {
+        const key = `${state}  ${p.replace(/\d+×\d+/, '')}`;
+        if (!found.has(key)) found.set(key, []);
+        found.get(key).push(`${w}x${h}${notch ? '+切り欠き' : ''}`);
+      }
+    }
+    if (i % 5 === 0) log.textContent = `${i + 1} / ${sizes.length} の大きさ … 見つかった物 ${found.size}`;
+  }
+  const lines = [...found].map(([key, at]) => `${key}\n    ${at.length} か所: ${at.slice(0, 8).join(' ')}${at.length > 8 ? ' …' : ''}`);
+  window.result = { sizes: sizes.length, states: names.length, checks, found: lines };
+  log.textContent = `${sizes.length} の大きさ × ${names.length} の画面 = ${checks} 回。問題 ${found.size} 件\n\n${lines.join('\n')}`;
+  document.title = found.size ? `NG ${found.size}` : 'OK';
+}
+</script>
+</body>
+</html>

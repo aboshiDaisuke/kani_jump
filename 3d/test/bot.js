@@ -1,0 +1,181 @@
+// 人間なみの制限をかけた自動プレイヤー。コースが「避けられる」ことの証明に使う。
+//
+// - 決めてから手が動くまで reaction 秒かかる (その間に見えた物には反応できない)
+// - 操作は 1 つずつ。次の操作まで GAP 秒あける
+// - 見えるのは SIGHT m 先まで
+// 甘い判定 (coyote・横からのはじかれ) には頼らず、前後に余裕 (MARGINS 秒) を足した
+// きびしい当たり判定で先を読む。余裕の大きい通り方から探す。
+//
+// clumsy を渡すと、わざとへたになる。{ late: 手がおくれる秒数のばらつき, miss: 押しそこねる割合,
+// wrong: ちがう操作をする割合, random: () => 0〜1 }。難しさの差をくらべるために使う。
+
+import {
+  createPlayer, pressVertical, movePlayerVertical, movePlayerLane, bounceOff, crosses, moverPosition, speedAt,
+} from '../src/sim.js';
+import { PLAYER, OBSTACLES, COLORS, LANES } from '../src/config.js';
+
+export const REACTION = 0.25;
+export const GAP = 0.25;
+const SIGHT = 75;
+const HORIZON = 9; // 何手先まで読むか
+const FPS = 60;
+const DT = 1 / FPS;
+const MARGINS = [0.13, 0.09, 0.05];
+
+const clone = (p) => ({ ...p });
+
+/** 1 手ぶん (GAP 秒) 進める。ぶつかったら false */
+function advance(sim, action, ability, seconds, hold) {
+  const p = sim.p;
+  const out = [];
+  if (action === 'left' || action === 'right') {
+    p.fromLane = p.lane;
+    p.lane = Math.min(LANES.length - 1, Math.max(0, p.lane + (action === 'left' ? -1 : 1)));
+  } else if (action) {
+    pressVertical(p, action, ability, out);
+  }
+  for (let frame = 0; frame < Math.round(seconds * FPS); frame++) {
+    const speed = speedAt(sim.dist, sim.difficulty);
+    sim.travel += speed * DT;
+    sim.dist += speed * DT;
+    movePlayerLane(p, DT);
+    movePlayerVertical(p, DT, ability, hold, out);
+    sim.safe -= DT;
+    if (sim.safe > 0) continue;
+    for (const o of sim.obstacles) {
+      if (sim.stomped.includes(o.id)) continue;
+      const spec = OBSTACLES[o.kind];
+      const d = moverPosition(o, sim.travel, speed);
+      // 上から踏むつもりのときは、実際に触れるところの高さで判断する (着地直後のおまけには頼らない)
+      const stomping = spec.stomp && p.mode === 'air' && p.vy < 0;
+      if (Math.abs(d - sim.travel) >= spec.halfZ + PLAYER.halfZ + (stomping ? 0 : speed * sim.margin)) continue;
+      // 2 段ジャンプで壁や鳥の群れを越える大技には頼らない
+      const y = o.kind === 'wall' ? 0 : o.kind === 'flock' ? Math.min(p.y, 2) : p.y;
+      if (!crosses({ ...p, y }, o)) continue;
+      if (stomping && p.y > 0.3) {
+        bounceOff(p, o, sim.obstacles, sim.travel, speed);
+        sim.stomped = [...sim.stomped, o.id];
+        continue;
+      }
+      return false;
+    }
+  }
+  return true;
+}
+
+/** ぶつからずに済む次の 1 手を探す。見つからなければ null */
+function plan(start, ability, prefer) {
+  const failed = new Set();
+  function search(sim, depth) {
+    if (depth === HORIZON) return [];
+    const p = sim.p;
+    const key = `${depth}|${p.lane}|${p.mode}|${p.y.toFixed(1)}|${p.vy.toFixed(0)}|${p.slideLeft.toFixed(1)}|${p.doubled}|${sim.stomped.length}`;
+    if (failed.has(key)) return null;
+    const options = [null];
+    if (p.lane > 0) options.push('left');
+    if (p.lane < 2) options.push('right');
+    if (p.mode !== 'air' || (ability === 'doubleJump' && !p.doubled)) options.push('jump');
+    options.push('down');
+    if (depth === 0) options.sort((a, b) => prefer(a) - prefer(b));
+    for (const action of options) {
+      const next = { ...sim, p: clone(p) };
+      if (!advance(next, action, ability, GAP, false)) continue;
+      const rest = search(next, depth + 1);
+      if (rest) return [action, ...rest];
+    }
+    failed.add(key);
+    return null;
+  }
+  return search(start, 0);
+}
+
+/** 余裕の大きい順に探す */
+function firstPlan(sim, ability, prefer) {
+  for (const margin of MARGINS) {
+    const path = plan({ ...sim, margin }, ability, prefer);
+    if (!path) continue;
+    // 人は最後の瞬間まで待たない。もうすぐ要る操作は、いまして平気なら先にする
+    const soon = path[0] ? null : path.slice(1, 3).find(Boolean);
+    if (!soon) return path;
+    const early = plan({ ...sim, margin }, ability, (a) => (a === soon ? 0 : a === null ? 1 : 2));
+    return early[0] === soon ? early : path;
+  }
+  return null;
+}
+
+/**
+ * 1 コマ (1/60 秒) ごとに actions(state) を呼ぶと、そのコマで押す操作が返る。
+ * greedy: 何もしなくてよいときは、貝がらのあるレーンへ寄る。文字が見えたら、そちらが先
+ */
+export function createBot({ color = 'pink', greedy = false, reaction = REACTION, clumsy = null } = {}) {
+  const ability = COLORS.find((c) => c.id === color).ability;
+  const queue = []; // 決めたけれど、まだ手が動いていない操作 { at, action }
+  let frame = 0;
+  let nextDecision = 0;
+
+  function decide(s, actions) {
+    // いま見えている物だけを材料に、reaction 秒後にする操作を決める
+    const sim = {
+      p: { ...clone(s.player), scale: 1 }, travel: s.travel, dist: s.dist, difficulty: s.difficulty, stomped: [],
+      margin: 0, safe: Math.max(s.safe, s.powers.fever ? s.powers.fever.left + 1 : 0),
+      obstacles: s.obstacles.filter((o) => o.state === 'on' && !o.passed && o.d - s.travel < SIGHT && o.d > s.travel - 3),
+    };
+    for (const a of actions) advance(sim, a, ability, 0, false);
+    // もう決めてあって、まだ手が動いていない操作も計算に入れる
+    let now = frame;
+    for (const { at, action } of queue) {
+      if (!advance(sim, null, ability, (at - now) / FPS, false)) return null;
+      advance(sim, action, ability, 0, false);
+      now = at;
+    }
+    if (!advance(sim, null, ability, reaction - (now - frame) / FPS, false)) return null;
+    const near = (from, to) => (i) => i.d - s.travel > from && i.d - s.travel < to;
+    const target = greedy ? (s.items.filter((i) => i.kind === 'letter').find(near(0, 40)) ?? s.items.find(near(6, 22)))?.lane : undefined;
+    const prefer = (a) => {
+      if (target === undefined || target === sim.p.lane) return a === null ? 0 : 1;
+      const want = target < sim.p.lane ? 'left' : 'right';
+      return a === want ? 0 : a === null ? 1 : 2;
+    };
+    return firstPlan(sim, ability, prefer)?.[0] ?? null;
+  }
+
+  /** 決めた操作を、手が動く時刻つきで並べる */
+  function press(action) {
+    let at = frame + reaction * FPS;
+    if (clumsy) {
+      const { late, miss, wrong, random } = clumsy;
+      const spread = Math.sqrt(-2 * Math.log(1 - random())) * Math.abs(Math.cos(2 * Math.PI * random()));
+      at += Math.round(spread * late * FPS);
+      if (action && random() < miss) return;
+      if (action && random() < wrong) action = ['jump', 'down', 'left', 'right'][Math.floor(random() * 4)];
+    }
+    queue.push({ at, action });
+  }
+
+  return {
+    actions(s) {
+      const actions = [];
+      while (queue.length && queue[0].at <= frame) {
+        const { action } = queue.shift();
+        if (action) actions.push(action);
+      }
+      if (s.phase === 'run' && frame >= nextDecision && !(clumsy && queue.length)) {
+        press(decide(s, actions));
+        nextDecision = frame + GAP * FPS;
+      }
+      frame += 1;
+      return actions;
+    },
+  };
+}
+
+/** run を goal m まで走らせる。{ ok, dist, hitBy, counts, stats } を返す */
+export function playRun(run, { goal = 3000, ...hand } = {}) {
+  const bot = createBot(hand);
+  const s = run.state;
+  const counts = {};
+  while (s.dist < goal && s.phase !== 'down' && s.phase !== 'offer' && s.time < 600) {
+    for (const e of run.step(DT, { actions: bot.actions(s) })) counts[e.type] = (counts[e.type] ?? 0) + 1;
+  }
+  return { ok: s.dist >= goal, dist: Math.round(s.dist), hitBy: s.hitBy, seconds: s.time, counts, stats: s.stats };
+}

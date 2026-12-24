@@ -1,0 +1,42 @@
+# 世界の素材の作り方
+
+ゲームが読むのは `../tex/` の画像と `../../models/{beach,town,festival,snow,flock,items}.glb` だけ。
+ここにあるのは、それを作り直すための道具。`3d/` で実行する。`$W` は作業用のフォルダ（リポジトリの外に置く）。
+
+## 形だけ直すとき
+
+```sh
+blender -b --factory-startup -P blender/build_assets.py -- src/models            # 全部 (30 秒ほど)
+blender -b --factory-startup -P blender/build_assets.py -- src/models town       # 1 つだけ
+```
+
+- `props_<世界>.py` … 小物・障害物の形。名前は `<世界>_<種類>` が障害物、`<頭文字>_…` が背景の小物、`gate_<世界>` が入口の門
+- `props_flock.py` … 鳥のむれ（胴と左右の羽を別々に作り、羽ばたきは JS で回す）
+- `props_items.py` … 拾える物
+- `shapes.py` … 箱・筒・布などの部品 ／ `kit.py` … 陰を頂点に焼いて glb に書き出す
+
+部品は 1.3m 以上・0.62m 以上・それ未満の 3 段に自動で分かれ、遠くのチャンクと影の絵では小さい部品を省く。
+小さくても遠くまで見せたい部品には `.keep = True` を付ける。
+
+## テクスチャから作り直すとき
+
+Blender 5.2・Python 3（numpy・Pillow）・cwebp・Playwright が要る。
+
+```sh
+B=src/world/build
+python3 $B/fetch.py $W/dl                                                              # CC0 素材を取ってくる (一覧は manifest.py)
+blender -b --factory-startup --disable-autoexec -P $B/foliage.py -- $W/dl $W/foliage   # 葉の絵
+blender -b --factory-startup -P $B/goods.py -- $W/goods                                # 店先の棚の絵
+node $B/signs.mjs $W/goods $W/signs.png $W/decals.png                                  # 看板と地面の絵 (playwright の入ったフォルダで実行)
+python3 $B/pack.py $W/dl src/world/tex $W                                              # 縮めて束ねる
+blender -b --factory-startup -P $B/sky.py -- $W/dl $W/sky                              # 空と遠景 (1 世界 2 分ほど)
+python3 $B/pack_sky.py $W/sky src/world/tex beach town festival snow
+```
+
+- 看板の位置は `../sign_cells.json`、地面の絵は `../decal_cells.json`、葉は `../foliage_cells.json`。JS と Blender が同じ物を読む
+- 配置は `../layout/<世界>.js`、光と空気の色は `../looks.js`
+- `signs.mjs` は `src/fonts/mochiy-pop-one.woff2`（使う文字だけのサブセット）を読む。バッジの文字を変えたら、先にフォントを作り直す
+
+## 見た目の確認
+
+`npm run dev` で `/dev/world.html` を開く。`?world=town&showcase=obstacles&quality=low&stats` のように指定する（一覧はページの先頭のコメント）。

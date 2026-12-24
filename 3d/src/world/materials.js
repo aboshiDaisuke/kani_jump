@@ -1,0 +1,464 @@
+// 世界を塗るシェーダー。材質はここで 1 回だけ作り、すべての景色・障害物・道具で使い回す。
+//
+//   solid   … 小物すべて (テクスチャ配列 + 看板アトラス)
+//   leaf    … 葉の板
+//   ground  … 地面 (世界ごと)
+//   decal   … 地面に置く透過の絵
+//   glow    … 明かりのにじみ
+//   sky / water
+import * as THREE from 'three';
+import { textures, layers, foliageCells } from './assets.js';
+
+/** 世界の見た目が切り替わるときに動く値。全部の材質が同じ物を参照する */
+export const uniforms = {
+  uTime: { value: 0 },
+  uDist: { value: 0 },
+  uFog: { value: new THREE.Color() },
+  uFogSun: { value: new THREE.Color() }, // 太陽の側の、もやの色
+  uFogDensity: { value: 0.01 },
+  uGlow: { value: 1 }, // 明かりのついた面の強さ
+  uLocal: { value: 1 }, // ちょうちんなど、頂点に焼いた明かりの強さ
+  uSunDir: { value: new THREE.Vector3(0, 1, 0) },
+  uSunColor: { value: new THREE.Color() },
+  uWind: { value: 1 },
+  uSkyA: { value: null },
+  uSkyB: { value: null },
+  uSkyMix: { value: 0 },
+  uSkyGain: { value: 1 },
+  uMoon: { value: 0 },
+  uShade: { value: new THREE.Color() }, // 足もとの陰の色 (雪の上では青い)
+};
+
+// 遠くの物を空の色にとかす。トーンマッピングの前に混ぜるので、空との境目が出ない
+const FOG_PARS = /* glsl */ `
+uniform vec3 uFog;
+uniform vec3 uFogSun;
+uniform float uFogDensity;
+uniform vec3 uSunDir;
+varying vec3 vWorld;
+vec3 applyHaze(vec3 c) {
+  vec3 ray = vWorld - cameraPosition;
+  float d = length(ray);
+  float f = 1.0 - exp(-pow(d * uFogDensity, 1.7));
+  f *= mix(1.0, 0.72, smoothstep(2.0, 26.0, vWorld.y));
+  vec3 flatSun = normalize(vec3(uSunDir.x, 0.0, uSunDir.z) + 1e-4);
+  float toSun = max(dot(ray / d, flatSun), 0.0);
+  return mix(c, mix(uFog, uFogSun, toSun * toSun), f);
+}`;
+
+const NORMAL_PARS = /* glsl */ `
+vec3 perturb(vec3 n, vec2 uv, vec2 nm, float k, float face) {
+  vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition);
+  vec2 s0 = dFdx(uv), s1 = dFdy(uv);
+  vec3 q1p = cross(q1, n), q0p = cross(n, q0);
+  vec3 t = q1p * s0.x + q0p * s1.x;
+  vec3 b = q1p * s0.y + q0p * s1.y;
+  float det = max(dot(t, t), dot(b, b));
+  float inv = det == 0.0 ? 0.0 : inversesqrt(det);
+  return normalize(t * inv * nm.x * k * face + b * inv * nm.y * k * face + n);
+}`;
+
+const world = (shader) => {
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\nvarying vec3 vWorld;')
+    .replace('#include <project_vertex>', /* glsl */ `#include <project_vertex>
+      vec4 hazePos = vec4(transformed, 1.0);
+      #ifdef USE_INSTANCING
+        hazePos = instanceMatrix * hazePos;
+      #endif
+      vWorld = (modelMatrix * hazePos).xyz;`);
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', `#include <common>\n${FOG_PARS}`)
+    .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.rgb = applyHaze(gl_FragColor.rgb);');
+};
+
+function patch(material, key, edit) {
+  material.fog = false;
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+    world(shader);
+    edit(shader);
+  };
+  material.customProgramCacheKey = () => `kani-${key}-${material.userData.low ? 'low' : 'high'}`;
+  return material;
+}
+
+let made = null;
+
+export function materials() {
+  if (made) return made;
+  const tex = textures();
+  const signLayer = '254.5';
+
+  const solid = patch(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1 }), 'solid', (sh) => {
+    sh.uniforms.uLayers = { value: tex.layersC };
+    sh.uniforms.uLayersN = { value: tex.layersN };
+    sh.uniforms.uSigns = { value: tex.signs };
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>
+        attribute vec2 aUv; attribute vec4 aTint; attribute vec4 aSurf; attribute vec4 aLight;
+        varying vec2 vUvM; varying vec4 vTint; varying vec3 vLocal; flat varying vec4 vSurf;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vUvM = aUv / 1024.0; vTint = vec4(aTint.rgb * aTint.rgb, aTint.a);
+        vSurf = vec4(aSurf.x, aSurf.yzw / 255.0); vLocal = aLight.rgb * aLight.rgb;`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        uniform highp sampler2DArray uLayers; uniform highp sampler2DArray uLayersN; uniform sampler2D uSigns;
+        uniform float uGlow; uniform float uLocal;
+        varying vec2 vUvM; varying vec4 vTint; varying vec3 vLocal; flat varying vec4 vSurf;`)
+      .replace('#include <normal_pars_fragment>', `#include <normal_pars_fragment>\n${NORMAL_PARS}`)
+      .replace('#include <map_fragment>', /* glsl */ `
+        vec2 gx = dFdx(vUvM), gy = dFdy(vUvM);
+        bool sign_ = vSurf.x > ${signLayer};
+        vec3 nr = vec3(0.5, 0.5, 0.5);
+        if (sign_) {
+          vec4 s = textureGrad(uSigns, vUvM / 32.0, gx / 32.0, gy / 32.0);
+          if (s.a < 0.4) discard;
+          diffuseColor.rgb = s.rgb * vTint.rgb;
+        } else {
+          diffuseColor.rgb = textureGrad(uLayers, vec3(vUvM, vSurf.x), gx, gy).rgb * vTint.rgb;
+          #ifndef LOWQ
+          nr = textureGrad(uLayersN, vec3(vUvM, vSurf.x), gx, gy).rgb;
+          #endif
+        }
+        float ao = vTint.a;
+        diffuseColor.rgb *= mix(0.72, 1.0, ao);`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(vSurf.y * mix(1.0, nr.z * 2.0, 0.55), 0.05, 1.0);')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSurf.z;')
+      .replace('#include <normal_fragment_maps>', `
+        #ifndef LOWQ
+        if (!sign_) normal = perturb(normal, vUvM, nr.xy * 2.0 - 1.0, 0.9, 1.0);
+        #endif`)
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * (vSurf.w * uGlow + vLocal * uLocal * mix(0.5, 1.0, ao));')
+      .replace('#include <aomap_fragment>', `
+        reflectedLight.indirectDiffuse *= ao;
+        reflectedLight.indirectSpecular *= ao * ao;
+        reflectedLight.directSpecular *= smoothstep(0.1, 0.7, ao);`);
+  });
+
+  const leaf = patch(new THREE.MeshStandardMaterial({
+    map: tex.foliage, roughness: 1, metalness: 0, side: THREE.DoubleSide, alphaTest: 0.42, alphaToCoverage: true,
+  }), 'leaf', (sh) => {
+    sh.vertexShader = leafVertex(sh.vertexShader);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec4 aLight; varying vec3 vTint; varying vec3 vLocal;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTint = aTint.rgb * aTint.rgb; vLocal = aLight.rgb * aLight.rgb;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTint; varying vec3 vLocal; uniform float uLocal; uniform vec3 uSunColor;')
+      .replace('#include <map_fragment>', /* glsl */ `#include <map_fragment>
+        vec2 px = vMapUv * ${foliageCells.size}.0;
+        vec2 px1 = dFdx(px), px2 = dFdy(px);
+        float lod = max(0.0, 0.5 * log2(max(dot(px1, px1), dot(px2, px2))));
+        diffuseColor.a *= 1.0 + lod * 0.32; // 縮小しても葉がやせて消えないように
+        // 真横から見た板は、縦じまに見えるので消す
+        vec3 plate_ = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
+        // 立った板 (木) は交差した相手の板が見えているので、早めに消してよい
+        float stand_ = step(abs(dot(plate_, viewMatrix[1].xyz)), 0.2);
+        diffuseColor.a *= smoothstep(0.10 + stand_ * 0.18, 0.38 + stand_ * 0.24, abs(dot(plate_, normalize(vViewPosition))));
+        diffuseColor.rgb *= vTint;`)
+      // 葉の板は丸い木の一部なので、裏から見ても法線を裏返さない
+      .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
+      .replace('#include <emissivemap_fragment>', `
+        vec3 toSun = normalize((viewMatrix * vec4(uSunDir, 0.0)).xyz);
+        float through = pow(max(dot(normalize(vViewPosition), -toSun), 0.0), 3.0) * 0.55 + max(-dot(normal, toSun), 0.0) * 0.16;
+        totalEmissiveRadiance += diffuseColor.rgb * (uSunColor * through * 0.32 + vLocal * uLocal);`);
+  });
+  const leafDepth = new THREE.MeshDepthMaterial({ map: tex.foliage, alphaTest: 0.42, side: THREE.DoubleSide });
+  leafDepth.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, uniforms);
+    sh.vertexShader = leafVertex(sh.vertexShader);
+  };
+
+  const decal = patch(new THREE.MeshStandardMaterial({
+    map: tex.decals, roughness: 0.92, metalness: 0, transparent: true, depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+  }), 'decal', (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec4 aTint; attribute vec4 aLight; varying vec4 vTint; varying vec3 vLocal;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTint = vec4(aTint.rgb * aTint.rgb, aTint.a); vLocal = aLight.rgb * aLight.rgb;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec4 vTint; varying vec3 vLocal; uniform float uLocal; uniform vec3 uShade;')
+      .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor *= vTint;\ndiffuseColor.rgb += uShade * (1.0 - step(0.004, dot(diffuseColor.rgb, vec3(1.0))));')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vLocal * uLocal;');
+  });
+
+  const glow = new THREE.ShaderMaterial({
+    uniforms: { ...uniforms },
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: /* glsl */ `
+      attribute vec4 aTint; attribute vec3 aCorner; varying vec2 vC; varying vec3 vCol; uniform float uGlow; uniform float uFogDensity;
+      void main() {
+        vec4 lp = vec4(position, 1.0);
+        #ifdef USE_INSTANCING
+          lp = instanceMatrix * lp;
+        #endif
+        vec4 mv = modelViewMatrix * lp;
+        mv.xy += aCorner.xy * aCorner.z;
+        mv.z += aCorner.z * 0.35;
+        vC = aCorner.xy * 0.5 + 0.5;
+        float d = length(mv.xyz);
+        vCol = aTint.rgb * aTint.rgb * uGlow * exp(-pow(d * uFogDensity, 1.7)) * smoothstep(0.6, 3.0, d);
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: /* glsl */ `
+      varying vec2 vC; varying vec3 vCol;
+      void main() {
+        float r = length(vC * 2.0 - 1.0);
+        if (r > 1.0) discard;
+        float a = (1.0 - r) * (1.0 - r);
+        gl_FragColor = vec4(vCol * (a * a * 0.72 + a * 0.15), 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+
+  made = { solid, leaf, leafDepth, decal, glow, ground: {}, sky: skyMaterial(), water: waterMaterial(tex) };
+  for (const w of ['beach', 'town', 'festival', 'snow']) made.ground[w] = groundMaterial(tex, w);
+  return made;
+}
+
+const leafVertex = (v) => v
+  .replace('#include <common>', '#include <common>\nattribute vec4 aTint; uniform float uTime; uniform float uDist; uniform float uWind;')
+  .replace('#include <begin_vertex>', /* glsl */ `#include <begin_vertex>
+    {
+      // 道のりを混ぜた位相。景色が流れても、同じ木は同じ揺れ方をする
+      vec4 w0 = modelMatrix * vec4(position, 1.0);
+      float ph = w0.x * 0.35 + (uDist - w0.z) * 0.22;
+      float gust = 0.6 + 0.4 * sin(uTime * 0.7 + ph * 0.3);
+      vec2 sway = vec2(sin(uTime * 1.9 + ph), 0.6 * sin(uTime * 1.4 + ph * 1.7)) * gust;
+      sway += 0.25 * vec2(sin(uTime * 5.3 + position.x * 3.0), sin(uTime * 4.7 + position.y * 3.0));
+      transformed.xz += sway * aTint.a * uWind * 0.13;
+      transformed.y += sway.x * aTint.a * uWind * 0.05;
+    }`);
+
+// --- 地面 --------------------------------------------------------------------
+
+/** 波打ちぎわ。x = 岸の線、t に合わせて寄せては返す。地面と海の両方が使う */
+const SHORE = /* glsl */ `
+float shoreLine(float p) { return 7.4 + 0.9 * sin(p * 0.2094395) + 0.5 * sin(p * 0.4188790 + 1.7); }
+/** 砂浜の高さ。海へ向かってゆるく下る (chunks の地面と同じ式) */
+float sandY(float x) { return -0.07 * max(0.0, x - 4.4); }
+float runUp(float p, float t) {
+  float a = sin(t * 0.62 + p * 0.2094395 * 0.5) * 0.5 + 0.5;
+  float b = sin(t * 0.62 * 1.37 + p * 0.4188790 + 2.0) * 0.5 + 0.5;
+  return pow(a, 1.6) * 1.5 + b * 0.55;
+}`;
+
+function groundMaterial(tex, id) {
+  const m = layers.ground[id].map((k) => 30 / Math.round(30 / k)); // チャンク (30m) の継ぎ目で模様がつながるように丸める
+  const beach = id === 'beach';
+  const gain = { beach: 1.06, town: 1.7, festival: 1.25, snow: 1 }[id]; // 写真の明るさをゲームの見た目に合わせる
+  return patch(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }), `ground-${id}`, (sh) => {
+    sh.uniforms.uMapC = { value: tex.groundC[id] };
+    sh.uniforms.uMapN = { value: tex.groundN[id] };
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec4 aMix; attribute vec4 aLight; varying vec4 vMix; varying vec3 vLocal; varying vec2 vP;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMix = aMix; vLocal = aLight.rgb * aLight.rgb; vP = vec2(position.x, -position.z);');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        uniform highp sampler2DArray uMapC; uniform highp sampler2DArray uMapN; uniform float uLocal; uniform float uTime; uniform float uDist;
+        varying vec4 vMix; varying vec3 vLocal; varying vec2 vP;
+        vec3 colr; vec3 nrmr;
+        void lay(float i, float k, float w, vec2 dx, vec2 dy) {
+          if (w < 0.004) return;
+          vec2 uv = vP / k;
+          colr += textureGrad(uMapC, vec3(uv, i), dx / k, dy / k).rgb * w;
+          #ifndef LOWQ
+          nrmr += textureGrad(uMapN, vec3(uv, i), dx / k, dy / k).rgb * w;
+          #endif
+        }
+        ${beach ? SHORE : ''}`)
+      .replace('#include <normal_pars_fragment>', `#include <normal_pars_fragment>\n${NORMAL_PARS}`)
+      .replace('#include <map_fragment>', /* glsl */ `
+        colr = vec3(0.0); nrmr = vec3(0.0);
+        vec2 dx = dFdx(vP), dy = dFdy(vP);
+        // 層の濃淡で境目をほぐす
+        float n0 = textureGrad(uMapC, vec3(vP / 15.0, 0.0), dx / 15.0, dy / 15.0).g;
+        float n1 = textureGrad(uMapC, vec3(vP.yx / 6.0 + 0.37, 1.0), dx.yx / 6.0, dy.yx / 6.0).g;
+        vec2 w = clamp((vMix.xy - 0.5) * 2.4 + 0.5 + (n1 - 0.55) * 1.6 * step(0.02, vMix.xy) * step(vMix.xy, vec2(0.98)), 0.0, 1.0);
+        float w0 = max(0.0, 1.0 - w.x - w.y);
+        float sum = w0 + w.x + w.y;
+        lay(0.0, ${m[0].toFixed(4)}, w0 / sum, dx, dy);
+        ${id === 'town' ? /* glsl */ `{ // ひび割れが 4m ごとに同じ並びで見えないよう、所々ぼかして消す
+          vec3 plain_ = textureGrad(uMapC, vec3(vP / 4.0, 0.0), dx * 0.25 + vec2(0.05, 0.0), dy * 0.25 + vec2(0.0, 0.05)).rgb;
+          float keep = smoothstep(0.42, 0.62, n1 * 0.6 + textureGrad(uMapC, vec3(vP / 37.0 + 0.2, 1.0), dx / 37.0, dy / 37.0).g * 0.4);
+          colr = mix(plain_ * w0 / sum, colr, 0.25 + 0.6 * keep);
+        }` : ''}
+        lay(1.0, ${m[1].toFixed(4)}, w.x / sum, dx, dy);
+        lay(2.0, ${m[2].toFixed(4)}, w.y / sum, dx, dy);
+        #ifdef LOWQ
+        nrmr = vec3(0.5, 0.5, 0.8);
+        #endif
+        colr *= ${gain.toFixed(2)} * (0.82 + 0.36 * smoothstep(0.3, 0.9, n0));
+        float wet = vMix.z;
+        ${beach ? /* glsl */ `
+        float p = vP.y;
+        float inland = shoreLine(p) - vP.x;
+        float reach = 0.4 + runUp(p, uTime);
+        float film = 1.0 - smoothstep(reach - 0.15, reach + 0.1, inland);
+        float damp = 1.0 - smoothstep(2.0, 3.3 + n1, inland);
+        wet = max(wet, max(damp * 0.82, film));` : ''}
+        ${beach ? 'colr = mix(colr, vec3(dot(colr, vec3(0.3, 0.5, 0.2))) * vec3(1.10, 1.06, 1.0), 0.35);' : ''}
+        diffuseColor.rgb = colr * mix(vec3(1.0), ${beach ? 'vec3(0.62, 0.55, 0.47)' : 'vec3(0.5)'}, wet) * vMix.w;`)
+      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = mix(clamp(nrmr.z * 1.05, 0.25, 1.0), ${beach ? '0.22' : '0.16'}, wet * 0.85);`)
+      .replace('#include <normal_fragment_maps>', `
+        #ifndef LOWQ
+        normal = perturb(normal, vP, nrmr.xy * 2.0 - 1.0, 1.0 - wet * 0.8, 1.0);
+        #endif`)
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vLocal * uLocal;')
+      .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= vMix.w; reflectedLight.indirectSpecular *= 0.4 + 0.6 * wet;');
+  });
+}
+
+// --- 空 ----------------------------------------------------------------------
+
+// build/pack_sky.py と同じ、正面と地平線を大きく取ったパノラマの引き方
+const SKY_UV = /* glsl */ `
+float skyWarp(float x, float k) { return x * (1.0 + k) / (1.0 + k * x); }
+vec2 skyUV(vec3 d) {
+  float az = atan(d.x, -d.z) / 3.14159265;
+  float el = asin(clamp(d.y, 0.0, 1.0)) / 1.57079633;
+  return vec2(0.5 + 0.5 * sign(az) * skyWarp(abs(az), 3.0), skyWarp(el, 1.5));
+}`;
+
+// 月は絵の中だと粗いので、同じ位置に円を描き直す
+const MOON = /* glsl */ `
+float moonHash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float moonNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(moonHash(i), moonHash(i + vec2(1.0, 0.0)), f.x), mix(moonHash(i + vec2(0.0, 1.0)), moonHash(i + 1.0), f.x), f.y);
+}
+vec3 moon(vec3 c, vec3 d) {
+  if (uMoon < 0.001) return c;
+  const vec3 m = vec3(0.12738, 0.21814, -0.96757);
+  float a = acos(clamp(dot(d, m), -1.0, 1.0));
+  if (a > 0.5) return c;
+  vec3 r = normalize(cross(m, vec3(0.0, 1.0, 0.0)));
+  vec2 q = vec2(dot(d, r), dot(d, cross(r, m))) / 0.036;
+  float mare = moonNoise(q * 1.5 + 4.0) * 0.6 + moonNoise(q * 3.3 + 9.0) * 0.4;
+  vec3 face = mix(vec3(1.0, 0.93, 0.76), vec3(0.72, 0.62, 0.48), smoothstep(0.48, 0.72, mare)) * 1.25;
+  c = mix(c, face, (1.0 - smoothstep(0.0350, 0.0372, a)) * uMoon);
+  c += vec3(0.30, 0.27, 0.24) * exp(-max(a - 0.036, 0.0) * 16.0) * step(0.036, a) * 0.55 * uMoon;
+  return c;
+}`;
+
+export function skyMaterial(env = false) {
+  const own = env ? { uSkyA: { value: null }, uSkyB: { value: null }, uSkyMix: { value: 0 }, uFog: { value: new THREE.Color() }, uSkyGain: { value: 1 }, uMoon: { value: 0 } } : uniforms;
+  return new THREE.ShaderMaterial({
+    uniforms: { ...own, uGround: { value: new THREE.Color() } },
+    side: THREE.BackSide, depthWrite: false, depthTest: !env,
+    vertexShader: /* glsl */ `
+      varying vec3 vDir;
+      void main() {
+        vDir = position;
+        vec4 p = projectionMatrix * vec4(mat3(modelViewMatrix) * position, 1.0);
+        gl_Position = ${env ? 'p' : 'p.xyww'};
+      }`,
+    fragmentShader: /* glsl */ `
+      varying vec3 vDir; uniform sampler2D uSkyA; uniform sampler2D uSkyB; uniform float uSkyMix; uniform vec3 uFog; uniform float uSkyGain; uniform vec3 uGround; uniform float uMoon;
+      ${SKY_UV}
+      ${MOON}
+      void main() {
+        vec3 d = normalize(vDir);
+        vec2 uv = skyUV(d);
+        vec3 c = texture2D(uSkyA, uv).rgb;
+        if (uSkyMix > 0.001) c = mix(c, texture2D(uSkyB, uv).rgb, uSkyMix);
+        ${env
+    ? 'c = mix(uGround, c, smoothstep(-0.08, 0.04, d.y)) * uSkyGain;'
+    : 'c = moon(c, d); c = mix(uFog, c * uSkyGain, smoothstep(-0.004, 0.034, d.y) * 0.9 + 0.1 * step(0.0, d.y));'}
+        gl_FragColor = vec4(c, 1.0);
+        ${env ? '' : '#include <tonemapping_fragment>\n#include <colorspace_fragment>'}
+      }`,
+  });
+}
+
+// --- 海 ----------------------------------------------------------------------
+
+function waterMaterial(tex) {
+  return new THREE.ShaderMaterial({
+    uniforms: { ...uniforms, uMap: { value: tex.water }, uShow: { value: 1 }, uFrom: { value: -1e6 }, uTo: { value: 1e6 } },
+    transparent: true, depthWrite: false,
+    vertexShader: /* glsl */ `
+      uniform float uTime; uniform float uDist; varying vec3 vWorld; varying vec2 vS; varying float vCrest;
+      ${SHORE}
+      void main() {
+        vec4 w = modelMatrix * vec4(position, 1.0);
+        float p = uDist - w.z;
+        float s = w.x - shoreLine(p);
+        // 沖から来て、岸の手前で立ち上がって崩れる波
+        float ph = s * 0.62 + uTime * 0.95 + 0.6 * sin(p * 0.1047198) + 0.35 * sin(p * 0.2094395 + 1.0);
+        float crest = pow(0.5 + 0.5 * sin(ph), 5.0);
+        float amp = 0.46 * smoothstep(1.2, 5.0, s) * (1.0 - smoothstep(9.0, 26.0, s) * 0.75);
+        float swell = 0.10 * sin(p * 0.31 + uTime * 0.8 + s * 0.1) * smoothstep(3.0, 14.0, s);
+        w.y = max(-0.21 + crest * amp + swell, sandY(w.x) + 0.018);
+        vWorld = w.xyz; vS = vec2(s, p); vCrest = crest * smoothstep(1.2, 4.0, s) * (1.0 - smoothstep(8.0, 20.0, s));
+        gl_Position = projectionMatrix * viewMatrix * w;
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uTime; uniform float uDist; uniform sampler2D uMap; uniform sampler2D uSkyA; uniform sampler2D uSkyB; uniform float uSkyMix; uniform vec3 uSunColor; uniform float uShow; uniform float uFrom; uniform float uTo;
+      varying vec2 vS; varying float vCrest;
+      ${FOG_PARS}
+      ${SKY_UV}
+      ${SHORE}
+      void main() {
+        float s = vS.x, p = vS.y;
+        if (p < uFrom || p > uTo) discard;
+        float reach = -(0.4 + runUp(p, uTime));
+        float edge = s - reach; // 水の先端からの距離
+        if (edge < 0.0) discard;
+        vec2 q = vec2(s, mod(p, 300.0));
+        vec3 a = texture2D(uMap, q * 0.21 + vec2(uTime * 0.045, uTime * 0.012)).rgb;
+        vec3 b = texture2D(uMap, q * 0.067 + vec2(uTime * 0.021, -uTime * 0.014)).rgb;
+        vec3 c = texture2D(uMap, q * 0.013 + vec2(uTime * 0.006, uTime * 0.003)).rgb;
+        float d = length(vWorld - cameraPosition);
+        float calm = 1.0 / (1.0 + d * 0.016);
+        vec2 nm = ((a.xy - 0.5) * 0.42 * calm + (b.xy - 0.5) * 0.5 * calm + (c.xy - 0.5) * 0.3) * smoothstep(-0.2, 3.0, s + 1.0);
+        float slope = cos(s * 0.62 + uTime * 0.95 + 0.6 * sin(p * 0.1047198) + 0.35 * sin(p * 0.2094395 + 1.0)) * vCrest;
+        vec3 n = normalize(vec3(nm.x - slope * 0.35, 1.0, nm.y));
+        vec3 v = normalize(cameraPosition - vWorld);
+        float ndv = max(dot(n, v), 0.02);
+        float fres = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
+        vec3 r = reflect(-v, n);
+        r.y = abs(r.y) + 0.02;
+        vec2 suv = skyUV(normalize(r));
+        vec3 sky = mix(texture2D(uSkyA, suv).rgb, texture2D(uSkyB, suv).rgb, uSkyMix);
+        // 深さで色が変わる (浅瀬は砂が透けた青緑、沖は濃い青)
+        float depth = max(s, 0.0);
+        vec3 shallow = vec3(0.24, 0.62, 0.60), mid = vec3(0.045, 0.36, 0.44), deep = vec3(0.012, 0.105, 0.21);
+        vec3 body = mix(mix(shallow, mid, 1.0 - exp(-depth * 0.28)), deep, 1.0 - exp(-depth * 0.045));
+        body *= 0.72 + 0.28 * c.b;
+        body += vec3(0.02, 0.20, 0.17) * vCrest * 0.9; // 波の背に光が透ける
+        vec3 col = mix(body * (0.32 + 0.68 * dot(uSunColor, vec3(0.3333)) * 0.30), sky, fres);
+        vec3 h = normalize(v + uSunDir);
+        float spec = pow(max(dot(n, h), 0.0), 260.0) * 3.0 + pow(max(dot(n, h), 0.0), 40.0) * 0.05;
+        col += uSunColor * spec;
+        // 泡: 波打ちぎわの縁、崩れる波の前、引いた後のレース模様
+        float web = texture2D(uMap, q * 0.33 + vec2(uTime * 0.03, 0.0) + nm * 0.08).b;
+        float web2 = texture2D(uMap, q.yx * 0.17 - vec2(0.0, uTime * 0.02)).b;
+        float lip = exp(-edge * 7.0) + 0.55 * exp(-pow((edge - 0.55) * 3.2, 2.0));
+        float lace = (1.0 - smoothstep(0.3, 5.5, edge)) * smoothstep(0.28, 0.75, web * 0.7 + web2 * 0.6);
+        float brk = smoothstep(0.35, 0.95, vCrest) * smoothstep(0.15, 0.6, web * 0.55 + web2 * 0.7 + vCrest * 0.35);
+        float caps = smoothstep(0.80, 0.95, b.b * 0.6 + c.b * 0.6) * smoothstep(14.0, 40.0, s) * 0.35;
+        float foam = clamp(lip * (0.55 + 0.6 * web2) + lace * 0.75 + brk * 1.1 + caps, 0.0, 1.0);
+        col = mix(col, vec3(0.93, 0.96, 0.97) * (0.55 + 0.45 * uSunColor * 0.36), foam);
+        float alpha = clamp(smoothstep(-0.6, 3.4, s) * 0.96 + 0.10, 0.0, 1.0);
+        alpha = max(alpha, foam) * uShow;
+        gl_FragColor = vec4(applyHaze(col), alpha);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
+/** 画質 low では法線マップと細かい反射を省く */
+export function setMaterialQuality(low) {
+  const m = materials();
+  for (const x of [m.solid, m.leaf, m.decal, ...Object.values(m.ground)]) {
+    if (!!x.userData.low === low) continue;
+    x.userData.low = low;
+    x.defines = { ...x.defines };
+    if (low) x.defines.LOWQ = '';
+    else delete x.defines.LOWQ;
+    x.needsUpdate = true;
+  }
+}

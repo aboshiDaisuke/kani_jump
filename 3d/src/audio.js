@@ -1,44 +1,93 @@
-// 効果音と BGM (どちらも WebAudio で合成するので音声ファイルは不要)
+// 効果音と BGM。どちらも録音された本物の楽器の演奏 (作り方は audio/、素材の権利は audio/CREDITS.md)
+import { WORLDS } from './config.js';
+import REGIONS from './sounds/effects.json';
+
+const FILES = import.meta.glob('./sounds/*.mp3', { eager: true, query: '?url', import: 'default' });
+const urlOf = (name) => FILES[`./sounds/${name}.mp3`];
+
+const SFX_VOLUME = 0.8;
+const BGM_VOLUME = 0.5;
+const OPEN = 20000; // BGM のこもり具合 (Hz)。一時停止中は低くしてこもらせる
+const MUFFLED = 520;
+const DECODE_RATE = 32000; // 曲はこの細かさで展開して、スマホのメモリを節約する
+
+/** 曲の速さと小節数 (audio/songs.py と同じ値) */
+const TRACKS = {
+  title: { bpm: 102, bars: 24 },
+  beach: { bpm: 128, bars: 32 },
+  town: { bpm: 138, bars: 32 },
+  festival: { bpm: 126, bars: 32 },
+  snow: { bpm: 122, bars: 32 },
+};
+const PAD = 0.5; // 曲のファイルの前後に付けた、つながりの余分
 
 let ctx = null;
-let master = null;
 let sfxBus = null;
 let bgmBus = null;
-let noiseBuffer = null;
+let bgmFilter = null;
 let sfxOn = true;
 let bgmOn = true;
+let effects = null; // { buffer, shift }
 
-const SFX_VOLUME = 0.5;
-const BGM_VOLUME = 0.28;
+function build() {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  ctx = new AC({ latencyHint: 'interactive' });
+  // 音が重なっても割れないように、最後に軽く押さえる
+  const limiter = ctx.createDynamicsCompressor();
+  limiter.threshold.value = -6;
+  limiter.ratio.value = 10;
+  limiter.attack.value = 0.002;
+  limiter.release.value = 0.12;
+  limiter.connect(ctx.destination);
 
-/** ユーザー操作の中で呼ぶ (ブラウザの自動再生制限を解除する) */
-export function unlockAudio() {
-  if (!ctx) {
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return;
-    ctx = new AC();
-    master = ctx.createGain();
-    master.connect(ctx.destination);
-    sfxBus = ctx.createGain();
-    sfxBus.gain.value = sfxOn ? SFX_VOLUME : 0;
-    sfxBus.connect(master);
-    // BGM はやわらかくするため高音を少し削る
-    const soften = ctx.createBiquadFilter();
-    soften.type = 'lowpass';
-    soften.frequency.value = 4200;
-    bgmBus = ctx.createGain();
-    bgmBus.gain.value = bgmOn ? BGM_VOLUME : 0;
-    bgmBus.connect(soften).connect(master);
+  sfxBus = ctx.createGain();
+  sfxBus.gain.value = sfxOn ? SFX_VOLUME : 0;
+  sfxBus.connect(limiter);
 
-    noiseBuffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
-    const data = noiseBuffer.getChannelData(0);
-    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  bgmFilter = ctx.createBiquadFilter();
+  bgmFilter.type = 'lowpass';
+  bgmFilter.frequency.value = OPEN;
+  bgmBus = ctx.createGain();
+  bgmBus.gain.value = bgmOn ? BGM_VOLUME : 0;
+  bgmBus.connect(bgmFilter).connect(limiter);
+
+  loadEffects();
+}
+
+const bytes = async (name) => {
+  const res = await fetch(urlOf(name));
+  if (!res.ok) throw new Error(`${name}: ${res.status}`);
+  return res.arrayBuffer();
+};
+
+async function loadEffects() {
+  try {
+    const buffer = await ctx.decodeAudioData(await bytes('effects'));
+    // 頭の目印の音 (0.1 秒の所) を探して、mp3 の再生ソフトごとの頭のずれを測る
+    const d = buffer.getChannelData(0);
+    const end = Math.floor(buffer.sampleRate * 0.24);
+    let i = 0;
+    while (i < end && Math.abs(d[i]) < 0.25) i += 1;
+    effects = { buffer, shift: i < end ? i / buffer.sampleRate - 0.1 : 0 };
+  } catch (err) {
+    console.warn('効果音を読み込めませんでした', err);
   }
-  if (ctx.state === 'suspended') ctx.resume();
+}
+
+/**
+ * ユーザー操作の中で呼ぶ (ブラウザの自動再生制限を解除する)。
+ * iPhone は電話などのあとで止まったままになるので、操作のたびに呼んでよい
+ */
+export function unlockAudio() {
+  if (!ctx) build();
+  if (!ctx) return;
+  if (ctx.state !== 'running' && !document.hidden) ctx.resume();
   bgm.kick();
 }
 
-// タブを裏に回したら音を止める
+export const isAudioRunning = () => ctx?.state === 'running';
+
 document.addEventListener('visibilitychange', () => {
   if (!ctx) return;
   if (document.hidden) ctx.suspend();
@@ -50,262 +99,237 @@ export function setSfxOn(value) {
   if (sfxBus) sfxBus.gain.setTargetAtTime(sfxOn ? SFX_VOLUME : 0, ctx.currentTime, 0.02);
 }
 
-export function isSfxOn() {
-  return sfxOn;
-}
-
 export function setBgmOn(value) {
   bgmOn = value;
   if (bgmBus) bgmBus.gain.setTargetAtTime(bgmOn ? BGM_VOLUME : 0, ctx.currentTime, 0.05);
-}
-
-export function isBgmOn() {
-  return bgmOn;
-}
-
-// ---------------------------------------------------------------------------
-// 音の部品
-// ---------------------------------------------------------------------------
-
-function tone({ type = 'sine', from, to = from, dur = 0.15, vol = 0.4, delay = 0, at, bus = sfxBus }) {
-  if (!ctx) return;
-  const t = at ?? ctx.currentTime + delay;
-  const osc = ctx.createOscillator();
-  const g = ctx.createGain();
-  osc.type = type;
-  osc.frequency.setValueAtTime(from, t);
-  if (to !== from) osc.frequency.exponentialRampToValueAtTime(to, t + dur);
-  g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(vol, t + 0.008);
-  g.gain.exponentialRampToValueAtTime(vol * 0.6, t + dur * 0.4);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  osc.connect(g).connect(bus);
-  osc.start(t);
-  osc.stop(t + dur + 0.02);
-}
-
-function noise({ dur = 0.4, vol = 0.5, type = 'lowpass', freq = 800, sweepTo, at, bus = sfxBus }) {
-  if (!ctx) return;
-  const t = at ?? ctx.currentTime;
-  const src = ctx.createBufferSource();
-  src.buffer = noiseBuffer;
-  const filter = ctx.createBiquadFilter();
-  filter.type = type;
-  filter.frequency.setValueAtTime(freq, t);
-  if (sweepTo) filter.frequency.exponentialRampToValueAtTime(sweepTo, t + dur);
-  const g = ctx.createGain();
-  g.gain.setValueAtTime(vol, t);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  src.connect(filter).connect(g).connect(bus);
-  src.start(t, Math.random() * 0.5);
-  src.stop(t + dur + 0.02);
 }
 
 // ---------------------------------------------------------------------------
 // 効果音
 // ---------------------------------------------------------------------------
 
+const lastTake = {};
+
+/** name の音を鳴らす。index を渡すとその番号 (高さちがい)、渡さなければ録り直しの中から前と違うもの */
+function play(name, { index, vol = 1, rate = 1 } = {}) {
+  if (!effects || !sfxOn || ctx.state !== 'running') return;
+  const takes = REGIONS[name];
+  let i = index;
+  if (i === undefined) {
+    i = Math.floor(Math.random() * takes.length);
+    if (i === lastTake[name]) i = (i + 1) % takes.length;
+    lastTake[name] = i;
+  }
+  const [at, dur] = takes[Math.max(0, Math.min(takes.length - 1, Math.floor(i)))];
+  const src = ctx.createBufferSource();
+  src.buffer = effects.buffer;
+  src.playbackRate.value = rate;
+  const gain = ctx.createGain();
+  gain.gain.value = vol;
+  src.connect(gain).connect(sfxBus);
+  src.start(0, Math.max(0, at + effects.shift), dur);
+}
+
+const simple = (name, options) => () => play(name, options);
+
 export const sfx = {
-  jump: () => tone({ type: 'square', from: 330, to: 880, dur: 0.18, vol: 0.18 }),
-  step: () => tone({ type: 'triangle', from: 520, to: 380, dur: 0.06, vol: 0.25 }),
-  land: () => tone({ type: 'sine', from: 180, to: 90, dur: 0.08, vol: 0.3 }),
-  star: () => {
-    tone({ type: 'triangle', from: 988, dur: 0.09, vol: 0.25 });
-    tone({ type: 'triangle', from: 1319, dur: 0.16, vol: 0.25, delay: 0.07 });
-  },
-  bonus: () => {
-    tone({ type: 'square', from: 660, dur: 0.07, vol: 0.12 });
-    tone({ type: 'square', from: 880, dur: 0.12, vol: 0.12, delay: 0.06 });
-  },
-  horn: () => {
-    tone({ type: 'sawtooth', from: 392, dur: 0.22, vol: 0.08 });
-    tone({ type: 'sawtooth', from: 494, dur: 0.22, vol: 0.06 });
-  },
-  crash: () => {
-    noise({ dur: 0.6, vol: 0.7, freq: 2400, sweepTo: 120 });
-    tone({ type: 'sawtooth', from: 220, to: 55, dur: 0.5, vol: 0.25 });
-  },
-  start: () => {
-    [523, 659, 784, 1047].forEach((f, i) => tone({ type: 'square', from: f, dur: 0.1, vol: 0.12, delay: i * 0.08 }));
-  },
-  count: () => tone({ type: 'square', from: 660, dur: 0.12, vol: 0.14 }),
-  speedUp: () => {
-    tone({ type: 'triangle', from: 600, to: 1200, dur: 0.25, vol: 0.15 });
-  },
-  // ゲームオーバーの「ちゃんちゃーん…」
-  gameOver: () => {
-    [392, 370, 349, 330].forEach((f, i) =>
-      tone({ type: 'square', from: f, to: i === 3 ? f * 0.94 : f, dur: i === 3 ? 0.7 : 0.2, vol: 0.12, delay: 0.45 + i * 0.22 }),
-    );
+  // うごき
+  jump: simple('jump'),
+  doubleJump: simple('doubleJump'),
+  glide: (on = true) => on && play('glide'),
+  fastFall: simple('fastFall'),
+  land: simple('land'),
+  step: simple('step'),
+  slide: simple('slide'),
+  bump: simple('bump'),
+  // 点が入る音。続けるほど高くなる
+  shell: (streak = 1) => play('shell', { index: (streak - 1) % REGIONS.shell.length }),
+  line: simple('line'),
+  bounce: (chain = 1) => play('bounce', { index: Math.min(chain - 1, 7) }),
+  nearMiss: (chain = 1) => play('nearMiss', { index: Math.min(chain - 1, 3) }),
+  combo: (m = 2) => play('combo', { index: m - 2 }),
+  letter: (i = 0) => play('letter', { index: i }),
+  lettersDone: simple('lettersDone'),
+  missionDone: simple('missionDone'),
+  good: simple('good'),
+  // アイテムと障害物
+  powerUp: (kind) => play(kind === 'fever' ? 'fever' : 'powerUp'),
+  powerEnding: simple('powerEnding'),
+  powerEnd: simple('powerEnding', { vol: 0.7, rate: 0.84 }),
+  bubblePop: simple('bubblePop'),
+  smash: simple('smash'),
+  flock: simple('flock'),
+  crash: simple('crash'),
+  // 進み具合
+  count: simple('count'),
+  start: simple('start'),
+  go: simple('go'),
+  speedUp: simple('speedUp'),
+  worldChange: simple('worldChange'),
+  gameOver: () => setTimeout(() => play('gameOver'), 450), // ぶつかった音のあとに
+  record: simple('record'),
+  revive: simple('revive'),
+  // 画面
+  uiTap: simple('uiTap'),
+  uiBack: simple('uiBack'),
+  denied: simple('denied'),
+  buy: simple('buy'),
+  equip: simple('equip'),
+  shutter: simple('shutter'),
+  // スタート前の遊び場
+  poke: (n = 1) => play('poke', { index: (n - 1) % REGIONS.poke.length }),
+  giggle: simple('giggle'),
+  surprised: simple('surprised'),
+  dizzy: simple('dizzy'),
+  pop: simple('pop'),
+  ball: (speed = 4, juggle = 0) => {
+    if (juggle) play('kick', { index: Math.min(juggle - 1, 7) });
+    else play('ball', { vol: Math.min(1, 0.15 + speed * 0.12) });
   },
 };
 
 // ---------------------------------------------------------------------------
-// BGM (チップチューン風のシーケンサー)
+// BGM (継ぎ目のない録音のくり返し。盛り上がりの手拍子は別の録音を重ねる)
 // ---------------------------------------------------------------------------
 
-const NOTE_INDEX = { C: 0, 'C#': 1, D: 2, 'D#': 3, E: 4, F: 5, 'F#': 6, G: 7, 'G#': 8, A: 9, 'A#': 10, B: 11 };
-const midiOf = (name) => {
-  const m = /^([A-G]#?)(-?\d)$/.exec(name);
-  return NOTE_INDEX[m[1]] + (Number(m[2]) + 1) * 12;
-};
-const hz = (midi) => 440 * 2 ** ((midi - 69) / 12);
+const decoded = new Map(); // 曲名 → Promise<{ main, hot }>。新しい 3 曲だけ覚えておく
 
-/**
- * 1 小節 = 8 分音符 8 つ。音名・「~」(のばす)・「-」(休み) を空白区切りで並べる。
- * 16 分刻みのイベント配列 [{ step, midi, len }] に変換する。
- */
-function parseMelody(text) {
-  const tokens = text.trim().split(/\s+/);
-  const events = [];
-  tokens.forEach((tok, i) => {
-    if (tok === '~' || tok === '-') return;
-    let len = 1;
-    while (tokens[i + len] === '~') len += 1;
-    events.push({ step: i * 2, midi: midiOf(tok), len: len * 2 });
-  });
-  return events;
+async function decode(name) {
+  const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  return new Offline(2, 1, DECODE_RATE).decodeAudioData(await bytes(name));
 }
 
-const TRACKS = {
-  // タイトル: ゆったり (F メジャー)
-  title: {
-    bpm: 104,
-    lead: { type: 'triangle', vol: 0.32, octave: 0 },
-    bass: { type: 'sine', vol: 0.4 },
-    drums: 'soft',
-    bars: [
-      { root: 'F2', chord: ['A4', 'C5', 'F5'], melody: 'A5 ~ C6 ~ A5 G5 F5 ~' },
-      { root: 'D2', chord: ['A4', 'D5', 'F5'], melody: 'D5 ~ F5 ~ A5 ~ G5 ~' },
-      { root: 'A#1', chord: ['A#4', 'D5', 'F5'], melody: 'D5 F5 A#5 ~ A5 G5 F5 ~' },
-      { root: 'C2', chord: ['G4', 'C5', 'E5'], melody: 'E5 ~ G5 ~ C6 ~ - -' },
-      { root: 'F2', chord: ['A4', 'C5', 'F5'], melody: 'A5 ~ C6 ~ D6 C6 A5 ~' },
-      { root: 'D2', chord: ['A4', 'D5', 'F5'], melody: 'F5 ~ A5 ~ G5 ~ F5 ~' },
-      { root: 'A#1', chord: ['A#4', 'D5', 'F5'], melody: 'D5 ~ F5 G5 A5 ~ C6 ~' },
-      { root: 'C2', chord: ['G4', 'C5', 'E5'], melody: 'G5 ~ E5 ~ F5 ~ - -' },
-    ],
-  },
-  // プレイ中: 元気よく (C メジャー)
-  play: {
-    bpm: 148,
-    lead: { type: 'square', vol: 0.16, octave: 0 },
-    bass: { type: 'triangle', vol: 0.5 },
-    drums: 'full',
-    bars: [
-      { root: 'C2', chord: ['E4', 'G4', 'C5'], melody: 'E5 G5 C6 G5 A5 G5 E5 ~' },
-      { root: 'A1', chord: ['E4', 'A4', 'C5'], melody: 'C5 E5 A5 E5 G5 E5 C5 ~' },
-      { root: 'F1', chord: ['F4', 'A4', 'C5'], melody: 'F5 A5 C6 A5 D6 C6 A5 G5' },
-      { root: 'G1', chord: ['D4', 'G4', 'B4'], melody: 'B4 D5 G5 ~ F5 E5 D5 -' },
-      { root: 'C2', chord: ['E4', 'G4', 'C5'], melody: 'E5 G5 C6 G5 E6 D6 C6 ~' },
-      { root: 'A1', chord: ['E4', 'A4', 'C5'], melody: 'A5 C6 E6 C6 B5 A5 G5 ~' },
-      { root: 'F1', chord: ['F4', 'A4', 'C5'], melody: 'F5 A5 C6 F6 E6 D6 C6 A5' },
-      { root: 'G1', chord: ['D4', 'G4', 'B4'], melody: 'G5 ~ B5 ~ D6 ~ G5 -' },
-    ],
-  },
-};
-
-for (const track of Object.values(TRACKS)) {
-  track.bars = track.bars.map((b) => ({
-    root: midiOf(b.root),
-    chord: b.chord.map(midiOf),
-    melody: parseMelody(b.melody),
-  }));
+function track(name) {
+  let entry = decoded.get(name);
+  if (!entry) {
+    entry = Promise.all([decode(name), decode(`${name}-hot`)]).then(([main, hot]) => ({ main, hot }));
+    entry.catch(() => decoded.delete(name)); // 通信が切れていたら次の機会にやり直す
+  }
+  decoded.delete(name);
+  decoded.set(name, entry);
+  for (const old of decoded.keys()) {
+    if (decoded.size <= 3) break;
+    if (old !== name && old !== bgm.track) decoded.delete(old);
+  }
+  return entry;
 }
-
-const LOOKAHEAD = 0.12; // 何秒先まで予約するか
 
 export const bgm = {
   track: null, // 鳴らしたい曲の名前
-  playing: false,
-  step: 0,
-  nextTime: 0,
-  tempo: 1, // テンポ倍率
-  timer: null,
+  deck: null, // いま鳴っている曲 { name, sources, gain, hotGain, pos, at, rate }
+  intensity: 0,
+  feverOn: false,
+  ticket: 0,
+
+  get fever() { return this.feverOn; },
+  set fever(on) {
+    this.feverOn = on;
+    this.shape();
+  },
 
   /** 曲を最初から鳴らす (音が解禁される前なら、解禁されたときに始まる) */
   play(name) {
+    if (this.track === name) return;
     this.track = name;
-    this.step = 0;
-    this.tempo = 1;
-    this.playing = true;
-    if (ctx) this.nextTime = ctx.currentTime + 0.06;
-    this.kick();
+    this.intensity = 0;
+    this.feverOn = false;
+    this.muffle(false);
+    this.begin(false);
   },
-
+  /** 次の小節の頭から別の曲へ (世界が変わったとき) */
+  change(name) {
+    if (this.track === name) return;
+    const fresh = !this.track;
+    this.track = name;
+    this.begin(!fresh);
+  },
   stop() {
-    this.playing = false;
     this.track = null;
+    this.feverOn = false;
+    this.ticket += 1;
+    this.fade(this.deck, 0.25);
+    this.deck = null;
   },
-
-  pause() {
-    this.playing = false;
-  },
-
-  resume() {
-    if (!this.track) return;
-    this.playing = true;
-    if (ctx) this.nextTime = ctx.currentTime + 0.06;
-    this.kick();
-  },
-
-  /** 0〜1。ゲームのスピードに合わせて最大 1.18 倍まで速くする */
+  /** 0〜1。スピードに合わせて少しだけ速くし、手拍子を足していく */
   setIntensity(x) {
-    this.tempo = 1 + Math.min(Math.max(x, 0), 1) * 0.18;
+    const next = Math.min(Math.max(x, 0), 1);
+    if (Math.abs(next - this.intensity) < 0.01) return;
+    this.intensity = next;
+    this.shape();
   },
-
+  /** 一時停止やお店では、となりの部屋から聞こえるようにこもらせる */
+  muffle(on) {
+    if (bgmFilter) bgmFilter.frequency.setTargetAtTime(on ? MUFFLED : OPEN, ctx.currentTime, 0.12);
+  },
+  /** 音が解禁されたときに、待っていた曲を始める */
   kick() {
-    if (!ctx || this.timer) return;
-    this.nextTime = Math.max(this.nextTime, ctx.currentTime + 0.06);
-    this.timer = setInterval(() => this.tick(), 25);
+    if (ctx && this.track && this.deck?.name !== this.track && this.waiting !== this.track) this.begin(false);
   },
 
-  tick() {
-    if (!ctx || !this.playing || !this.track || ctx.state !== 'running') return;
-    const track = TRACKS[this.track];
-    const stepDur = 60 / (track.bpm * this.tempo) / 4;
-    // 裏に回っていたなどで遅れたら、まとめて鳴らさず今から再開する
-    if (this.nextTime < ctx.currentTime - 0.05) this.nextTime = ctx.currentTime + 0.05;
-    while (this.nextTime < ctx.currentTime + LOOKAHEAD) {
-      playStep(track, this.step, this.nextTime, stepDur);
-      this.nextTime += stepDur;
-      this.step = (this.step + 1) % (track.bars.length * 16);
+  async begin(onBar) {
+    if (!ctx) return;
+    const name = this.track;
+    this.waiting = name;
+    const ticket = (this.ticket += 1);
+    let buffers;
+    try {
+      buffers = await track(name);
+    } catch (err) {
+      console.warn('曲を読み込めませんでした', err);
+      if (this.waiting === name) this.waiting = null;
+      return;
     }
+    if (ticket !== this.ticket) return;
+    this.waiting = null;
+    const { bpm, bars } = TRACKS[name];
+    const loop = (bars * 240) / bpm;
+    let at = ctx.currentTime + 0.05;
+    if (onBar && this.deck) {
+      const old = this.deck;
+      const bar = 240 / TRACKS[old.name].bpm;
+      const pos = old.pos + (at - old.at) * old.rate;
+      at += (bar - (pos % bar)) / old.rate;
+    }
+    this.fade(this.deck, onBar ? 0.5 : 0.3, at);
+    const gain = ctx.createGain();
+    gain.gain.value = 1;
+    gain.connect(bgmBus);
+    const hotGain = ctx.createGain();
+    hotGain.gain.value = 0;
+    hotGain.connect(gain);
+    const sources = [[buffers.main, gain], [buffers.hot, hotGain]].map(([buffer, out]) => {
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      src.loop = true;
+      src.loopStart = PAD;
+      src.loopEnd = PAD + loop;
+      src.connect(out);
+      src.start(at, PAD);
+      return src;
+    });
+    this.deck = { name, sources, gain, hotGain, pos: 0, at, rate: 1 };
+    this.shape();
+    // つぎの世界の曲を先に用意しておく
+    const i = WORLDS.findIndex((w) => w.id === name);
+    if (i >= 0) track(WORLDS[(i + 1) % WORLDS.length].id).catch(() => {});
+  },
+
+  shape() {
+    const d = this.deck;
+    if (!d) return;
+    const now = Math.max(ctx.currentTime, d.at);
+    d.pos += (now - d.at) * d.rate;
+    d.at = now;
+    d.rate = 1 + this.intensity * 0.055 + (this.feverOn ? 0.02 : 0);
+    for (const src of d.sources) src.playbackRate.setValueAtTime(d.rate, now);
+    const hot = this.feverOn ? 1 : this.intensity > 0.35 ? (this.intensity - 0.35) * 0.7 : 0;
+    d.hotGain.gain.setTargetAtTime(hot, now, 0.25);
+  },
+
+  fade(deck, sec, at = ctx?.currentTime) {
+    if (!deck) return;
+    deck.gain.gain.setValueAtTime(1, at);
+    deck.gain.gain.linearRampToValueAtTime(0, at + sec);
+    for (const src of deck.sources) src.stop(at + sec + 0.05);
   },
 };
-
-function playStep(track, step, t, stepDur) {
-  const bar = track.bars[Math.floor(step / 16)];
-  const s = step % 16;
-  const out = { at: t, bus: bgmBus };
-
-  // メロディ
-  for (const ev of bar.melody) {
-    if (ev.step === s) {
-      tone({ ...out, type: track.lead.type, from: hz(ev.midi + track.lead.octave), dur: ev.len * stepDur * 0.95, vol: track.lead.vol });
-    }
-  }
-
-  if (track.drums === 'full') {
-    // ベース: 8 分でオクターブを行き来する
-    if (s % 2 === 0) {
-      const midi = bar.root + (s % 4 === 2 ? 12 : 0);
-      tone({ ...out, type: track.bass.type, from: hz(midi), dur: stepDur * 1.8, vol: track.bass.vol });
-    }
-    // 裏拍のコード (ズンチャッ)
-    if (s % 4 === 2) {
-      for (const n of bar.chord) tone({ ...out, type: 'square', from: hz(n), dur: stepDur * 0.9, vol: 0.035 });
-    }
-    // ドラム
-    if (s === 0 || s === 8 || s === 10) tone({ ...out, type: 'sine', from: 150, to: 45, dur: 0.14, vol: 0.7 });
-    if (s === 4 || s === 12) noise({ ...out, dur: 0.12, vol: 0.32, type: 'highpass', freq: 1400 });
-    if (s % 2 === 0) noise({ ...out, dur: 0.03, vol: s % 4 === 2 ? 0.14 : 0.07, type: 'highpass', freq: 7000 });
-  } else {
-    // ゆったり: 4 分のベースと、軽いアルペジオ
-    if (s % 4 === 0) tone({ ...out, type: track.bass.type, from: hz(bar.root + (s === 8 ? 7 : 0)), dur: stepDur * 3.5, vol: track.bass.vol });
-    if (s % 2 === 0) {
-      const n = bar.chord[(s / 2) % bar.chord.length];
-      tone({ ...out, type: 'sine', from: hz(n), dur: stepDur * 1.6, vol: 0.06 });
-    }
-    if (s % 4 === 2) noise({ ...out, dur: 0.025, vol: 0.05, type: 'highpass', freq: 8000 });
-  }
-}

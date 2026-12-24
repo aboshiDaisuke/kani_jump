@@ -1,0 +1,181 @@
+// 世界の素材を読みこむ。絵は tex/ の webp、形は ../models/*.glb (blender/build_assets.py が作る専用形式)
+import * as THREE from 'three';
+import layers from './tex/layers.json';
+import foliageCells from './foliage_cells.json';
+import signCells from './sign_cells.json';
+import decalCells from './decal_cells.json';
+
+export { layers, foliageCells, signCells, decalCells };
+
+const TEX = import.meta.glob('./tex/*.webp', { query: '?url', import: 'default', eager: true });
+const url = (name) => TEX[`./tex/${name}.webp`];
+const MODELS = {
+  beach: new URL('../models/beach.glb', import.meta.url).href,
+  town: new URL('../models/town.glb', import.meta.url).href,
+  festival: new URL('../models/festival.glb', import.meta.url).href,
+  snow: new URL('../models/snow.glb', import.meta.url).href,
+  flock: new URL('../models/flock.glb', import.meta.url).href,
+  items: new URL('../models/items.glb', import.meta.url).href,
+};
+const WORLD_IDS = ['beach', 'town', 'festival', 'snow'];
+
+const images = {};
+/** 小物の名前 → { solid, leaf, lights, glows } */
+export const props = new Map();
+
+async function loadImage(name) {
+  const im = new Image();
+  im.decoding = 'async';
+  im.src = url(name);
+  await im.decode();
+  images[name] = im;
+}
+
+async function loadModels(href) {
+  const res = await fetch(href);
+  if (!res.ok) throw new Error(`モデルを読めません: ${href} (${res.status})`);
+  parseGlb(await res.arrayBuffer());
+}
+
+let loading = null;
+export function loadAssets(onProgress) {
+  const names = [
+    'layers_c', 'layers_n', 'signs', 'decals', 'foliage', 'water',
+    ...WORLD_IDS.flatMap((w) => [`sky_${w}`, `ground_${w}_c`, `ground_${w}_n`]),
+  ];
+  if (!loading) {
+    const jobs = [...names.map(loadImage), ...Object.values(MODELS).map(loadModels)];
+    let done = 0;
+    loading = { report: new Set(), all: null };
+    loading.all = Promise.all(jobs.map((j) => j.then(() => {
+      done += 1;
+      loading.report.forEach((f) => f(done / jobs.length));
+    })));
+    loading.all.catch(() => { loading = null; }); // 通信が切れたら、次の呼び出しでやり直せるようにする
+  }
+  loading.report.add(onProgress);
+  return loading.all;
+}
+
+// --- glb --------------------------------------------------------------------
+
+const ARRAYS = { 5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array };
+const SIZES = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
+
+function parseGlb(buf) {
+  const view = new DataView(buf);
+  const jsonLen = view.getUint32(12, true);
+  const json = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, jsonLen)));
+  const bin = 20 + jsonLen + 8;
+  // stride ぶんの幅で切り出す (位置と法線は 4 つ組で入っている)
+  const read = (i) => {
+    const a = json.accessors[i];
+    const v = json.bufferViews[a.bufferView];
+    const Type = ARRAYS[a.componentType];
+    const n = v.byteStride ? v.byteStride / Type.BYTES_PER_ELEMENT : SIZES[a.type];
+    return new Type(buf, bin + v.byteOffset, a.count * n);
+  };
+  for (const node of json.nodes) {
+    const prop = { name: node.name, solid: null, leaf: null, lights: node.extras.lights, glows: node.extras.glows };
+    for (const p of json.meshes[node.mesh].primitives) {
+      const { step, uvStep, kind, big } = p.extras;
+      const q = read(p.attributes.POSITION);
+      const count = q.length / 4;
+      const pos = new Float32Array(count * 3);
+      const min = [Infinity, Infinity, Infinity];
+      const max = [-Infinity, -Infinity, -Infinity];
+      for (let i = 0; i < count; i++) {
+        for (let k = 0; k < 3; k++) {
+          const c = q[i * 4 + k] * step;
+          pos[i * 3 + k] = c;
+          if (c < min[k]) min[k] = c;
+          if (c > max[k]) max[k] = c;
+        }
+      }
+      prop[kind] = {
+        count, pos, min, max, uvStep, big,
+        nrm: read(p.attributes.NORMAL),
+        uv: read(p.attributes.TEXCOORD_0),
+        col: read(p.attributes.COLOR_0),
+        surf: p.attributes._SURF === undefined ? null : read(p.attributes._SURF),
+        index: read(p.indices),
+      };
+    }
+    props.set(node.name, prop);
+  }
+}
+
+// --- テクスチャ --------------------------------------------------------------
+
+/** 格子や縦並びの絵を切り分けて、テクスチャ配列にする */
+function arrayTexture(name, { cell, cols, count, size, srgb, anisotropy }) {
+  const im = images[name];
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const data = new Uint8Array(size * size * 4 * count);
+  const row = size * 4;
+  for (let i = 0; i < count; i++) {
+    ctx.drawImage(im, (i % cols) * cell, Math.floor(i / cols) * cell, cell, cell, 0, 0, size, size);
+    const px = ctx.getImageData(0, 0, size, size).data;
+    for (let y = 0; y < size; y++) data.set(px.subarray((size - 1 - y) * row, (size - y) * row), i * size * row + y * row);
+  }
+  canvas.width = canvas.height = 0;
+  const t = new THREE.DataArrayTexture(data, size, size, count);
+  t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = anisotropy;
+  t.needsUpdate = true;
+  return t;
+}
+
+function imageTexture(name, { srgb = true, wrap = THREE.ClampToEdgeWrapping, mip = true, anisotropy = 1 } = {}) {
+  const t = new THREE.Texture(images[name]);
+  t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  t.wrapS = t.wrapT = wrap;
+  t.minFilter = mip ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
+  t.generateMipmaps = mip;
+  t.anisotropy = anisotropy;
+  t.needsUpdate = true;
+  return t;
+}
+
+let shared = null;
+/** GPU に置くテクスチャ一式。ページで 1 組だけ作って使い回す */
+export function textures() {
+  if (shared) return shared;
+  const grid = { cell: layers.size, cols: layers.cols, count: layers.names.length, size: layers.size };
+  shared = {
+    layersC: arrayTexture('layers_c', { ...grid, srgb: true, anisotropy: 4 }),
+    layersN: arrayTexture('layers_n', { ...grid, size: layers.size / 2, srgb: false, anisotropy: 2 }),
+    signs: imageTexture('signs', { anisotropy: 4 }),
+    decals: imageTexture('decals', { anisotropy: 8 }),
+    foliage: imageTexture('foliage'),
+    water: imageTexture('water', { srgb: false, wrap: THREE.RepeatWrapping, anisotropy: 4 }),
+    sky: {}, groundC: {}, groundN: {},
+  };
+  for (const w of WORLD_IDS) {
+    shared.sky[w] = imageTexture(`sky_${w}`, { mip: false });
+    shared.groundC[w] = arrayTexture(`ground_${w}_c`, { cell: 1024, cols: 1, count: 3, size: 1024, srgb: true, anisotropy: 8 });
+    shared.groundN[w] = arrayTexture(`ground_${w}_n`, { cell: 512, cols: 1, count: 3, size: 512, srgb: false, anisotropy: 4 });
+  }
+  return shared;
+}
+
+/** 地平線のすぐ上の空の色 (線形)。霧の色に使うと、遠くの物が空にとける */
+export function horizonColor(world) {
+  const im = images[`sky_${world}`];
+  const c = document.createElement('canvas');
+  c.width = 8;
+  c.height = 1;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(im, im.width * 0.3, im.height * 0.955, im.width * 0.4, im.height * 0.03, 0, 0, 8, 1);
+  const px = ctx.getImageData(0, 0, 8, 1).data;
+  const out = new THREE.Color(0, 0, 0);
+  const one = new THREE.Color();
+  for (let i = 0; i < 8; i++) out.add(one.setRGB(px[i * 4] / 255, px[i * 4 + 1] / 255, px[i * 4 + 2] / 255, THREE.SRGBColorSpace));
+  return out.multiplyScalar(1 / 8);
+}

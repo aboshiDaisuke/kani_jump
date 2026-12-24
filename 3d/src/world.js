@@ -1,0 +1,560 @@
+// 世界: 地面・景色・空・光・影、障害物と拾える物の見た目。
+// 使い方の約束は、ゲーム側からは loadWorld / createWorld / createObstacle / createItem だけを呼ぶこと。
+import * as THREE from 'three';
+import { OBSTACLES, LETTERS, WORLDS } from './config.js';
+import { loadAssets, textures, horizonColor, props } from './world/assets.js';
+import { materials, uniforms, setMaterialQuality, skyMaterial } from './world/materials.js';
+import { Builder, Slot, LENGTH, singleGeometry } from './world/chunks.js';
+import { LOOKS, blendLook, emptyLook } from './world/looks.js';
+import { Stamp, setRenderer, dropBatches } from './world/batch.js';
+import { Ambient } from './world/ambient.js';
+import { LAYOUTS } from './world/layout/index.js';
+
+const TRANSITION = 2; // 世界が切り替わるときに、光と空が変わりきるまでの秒数
+const QUALITY = {
+  high: { chunks: 7, behind: 1, ends: [30, 60], shadowTo: 32, shadowMap: [1024, 2048], sceneryShadow: true, haze: 1 },
+  low: { chunks: 4, behind: 1, ends: [20, 50], shadowTo: 0, shadowMap: [512, 1024], sceneryShadow: false, haze: 1.3 },
+};
+
+// --- 読みこみ ----------------------------------------------------------------
+
+/** 世界 id → { gate, list }。30m ぶんの景色の設計図。最初に全部組み立てて、後は使い回す */
+const plans = {};
+
+export async function loadWorld(onProgress = () => {}) {
+  await loadAssets((r) => onProgress(r * 0.85));
+  const jobs = WORLDS.flatMap(({ id }) => Array.from({ length: LAYOUTS[id].variants + 1 }, (_, i) => [id, i]));
+  let done = 0;
+  for (const [id, i] of jobs) {
+    plans[id] ??= { gate: null, list: [] };
+    const gate = i === LAYOUTS[id].variants;
+    if (gate ? !plans[id].gate : !plans[id].list[i]) {
+      const b = new Builder(id, WORLDS.findIndex((w) => w.id === id) * 100 + i + 1);
+      b.skirt = gate;
+      LAYOUTS[id].build(b, i, gate);
+      if (gate) plans[id].gate = b.build();
+      else plans[id].list[i] = b.build();
+      await new Promise((r) => setTimeout(r)); // 読みこみ画面を止めない
+    }
+    done += 1;
+    onProgress(0.85 + (0.15 * done) / jobs.length);
+  }
+}
+
+// --- 世界 --------------------------------------------------------------------
+
+export function createWorld({ scene, renderer, camera, quality = 'high' }) {
+  setRenderer(renderer);
+  const mats = materials();
+  const tex = textures();
+  let q = QUALITY[quality];
+
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+
+  // 光
+  const sun = new THREE.DirectionalLight(0xffffff, 1);
+  sun.castShadow = true;
+  sun.shadow.camera.up.set(0, 0, -1); // 影の絵の縦軸を道の向きにそろえる (下の snap のため)
+  Object.assign(sun.shadow.camera, { left: -17, right: 17, top: 31, bottom: -31, near: 1, far: 130 });
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.035;
+  sun.shadow.radius = 2.2;
+  const hemi = new THREE.HemisphereLight(0xffffff, 0xffffff, 1);
+  const lamp = new THREE.PointLight(0xffffff, 0, 16, 1.6);
+  lamp.position.set(0, 5.2, 3.4);
+  scene.add(sun, sun.target, hemi, lamp);
+  scene.background = null;
+  scene.fog = new THREE.FogExp2(0xffffff, 0.005);
+
+  // 空と海
+  const sky = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 4), mats.sky);
+  sky.frustumCulled = false;
+  sky.renderOrder = 1000; // ほかの物で隠れない所だけを塗る
+  const sea = new THREE.Mesh(seaGrid(), mats.water);
+  sea.frustumCulled = false;
+  sea.renderOrder = 2;
+  scene.add(sky, sea);
+
+  let ambient = new Ambient(scene, quality === 'low');
+
+  // 写り込みと環境光: 世界ごとに空から作っておき、切り替え中は 2 枚を混ぜる
+  const env = environments(renderer, tex);
+  const horizon = Object.fromEntries(WORLDS.map(({ id }) => [id, horizonColor(id)]));
+  const look = emptyLook();
+  const from = emptyLook();
+  const fog = new THREE.Color();
+  const fogFrom = new THREE.Color();
+
+  let slots = [];
+  const makeSlots = () => {
+    slots.forEach((s) => s.dispose());
+    slots = Array.from({ length: q.chunks + q.behind }, () => new Slot(scene));
+  };
+
+  let segments = [{ from: -Infinity, id: WORLDS[0].id }];
+  let current = WORLDS[0].id; // 光がいま向かっている世界
+  let previous = current;
+  let t = 1; // 光の切り替わり具合 0..1
+  let pending = null; // 境目まで来たら切り替える { id, at }
+  let dist = 0;
+  let lastShown = -Infinity;
+
+  const planAt = (index) => {
+    let seg = segments[0];
+    for (const s of segments) if (index >= s.from) seg = s;
+    const { gate, list } = plans[seg.id];
+    if (index === seg.from) return gate;
+    const n = list.length;
+    return list[((index % n) + n) % n];
+  };
+
+  const startLook = (id) => {
+    if (id === current && t >= 1) return;
+    blendLook(from, look, look, 0);
+    fogFrom.copy(fog);
+    previous = uniforms.uSkyMix.value > 0.5 || t >= 1 ? current : previous;
+    current = id;
+    t = 0;
+  };
+
+  const applyLook = () => {
+    const k = t * t * (3 - 2 * t);
+    blendLook(look, from, LOOKS[current], k);
+    fog.copy(horizon[current]).multiply(LOOKS[current].hazeTint).multiplyScalar(LOOKS[current].skyGain);
+    if (k < 1) fog.lerpColors(fogFrom, fog, k);
+    sun.color.copy(look.sunColor);
+    sun.intensity = look.sunPower;
+    sun.shadow.intensity = look.shadow;
+    hemi.color.copy(look.sky);
+    hemi.groundColor.copy(look.floor);
+    hemi.intensity = look.fill;
+    lamp.color.copy(look.lamp);
+    lamp.intensity = look.lampPower;
+    renderer.toneMappingExposure = look.exposure;
+    scene.environmentIntensity = look.env;
+    scene.environment = env.blend(previous, current, k);
+    scene.fog.color.copy(fog);
+    scene.fog.density = look.haze * q.haze * 0.8;
+    uniforms.uFog.value.copy(fog);
+    uniforms.uFogSun.value.copy(fog).multiplyScalar(look.hazeSun);
+    uniforms.uFogDensity.value = look.haze * q.haze;
+    uniforms.uGlow.value = look.glow;
+    uniforms.uLocal.value = look.local;
+    uniforms.uWind.value = look.wind;
+    uniforms.uSkyGain.value = look.skyGain;
+    uniforms.uMoon.value = look.moon;
+    uniforms.uShade.value.copy(look.shade);
+    uniforms.uSunDir.value.copy(look.sun);
+    uniforms.uSunColor.value.copy(look.sunColor).multiplyScalar(look.sunPower);
+    uniforms.uSkyA.value = tex.sky[previous];
+    uniforms.uSkyB.value = tex.sky[current];
+    uniforms.uSkyMix.value = k;
+    for (const { id } of WORLDS) ambient.weight(id, (id === current ? k : 0) + (id === previous ? 1 - k : 0));
+  };
+
+  /** 影の絵の 1 画素ぶんずつ景色と一緒に動かす。流れる物の影のふちがちらつかない */
+  const placeSun = () => {
+    const d = look.sun;
+    const texel = 62 / sun.shadow.mapSize.height;
+    const step = texel / Math.sqrt(Math.max(0.05, 1 - d.z * d.z));
+    const slide = dist - Math.floor(dist / step) * step;
+    sun.target.position.set(0, 0, -17 + slide);
+    sun.position.copy(d).multiplyScalar(62).add(sun.target.position);
+  };
+
+  const applyQuality = () => {
+    setMaterialQuality(q === QUALITY.low);
+    sun.shadow.mapSize.set(...q.shadowMap);
+    sun.shadow.map?.dispose();
+    sun.shadow.map = null;
+    makeSlots();
+  };
+
+  const size = new THREE.Vector2();
+  applyQuality();
+  blendLook(look, LOOKS[current], LOOKS[current], 0);
+
+  const world = {
+    /**
+     * 世界を切り替える。instant なら今すぐ全部。
+     * そうでなければ光と空が 2 秒で変わり、新しい景色は遠くから (境目の門と一緒に) やってくる。
+     * at (道のり m) を渡すと、門をそこに置き、光は門の手前で変わり始める。
+     */
+    setWorld(id, { instant = false, at } = {}) {
+      if (!LOOKS[id]) throw new Error(`知らない世界: ${id}`);
+      if (instant) {
+        segments = [{ from: -Infinity, id }];
+        slots.forEach((s) => { s.index = null; });
+        lastShown = -Infinity;
+        pending = null;
+        previous = current = id;
+        t = 1;
+        blendLook(from, LOOKS[id], LOOKS[id], 0);
+        return;
+      }
+      if (segments.at(-1).id === id) return;
+      const border = at === undefined ? lastShown + 1 : Math.round(at / LENGTH);
+      segments = [...segments.filter((s) => s.from < border).slice(-3), { from: border, id }];
+      slots.forEach((s) => { if (s.index !== null && s.index >= border) s.index = null; });
+      if (at === undefined) startLook(id);
+      else pending = { id, at };
+    },
+
+    setQuality(name) {
+      if (q === QUALITY[name]) return;
+      q = QUALITY[name];
+      applyQuality();
+      ambient.dispose();
+      ambient = new Ambient(scene, name === 'low');
+    },
+
+    update(dt, d, clock) {
+      dist = d;
+      if (pending && dist > pending.at - 16) {
+        startLook(pending.id);
+        pending = null;
+      }
+      if (t < 1) t = Math.min(1, t + dt / TRANSITION);
+      uniforms.uTime.value = clock % 3600;
+      uniforms.uDist.value = dist;
+      applyLook();
+      placeSun();
+      sky.position.copy(camera.position);
+
+      const first = Math.floor((dist - q.behind * LENGTH) / LENGTH);
+      const back = Math.max(12, camera.position.z + 1);
+      let seaFrom = Infinity, seaTo = -Infinity;
+      for (let index = first; index < first + slots.length; index++) {
+        const slot = slots[((index % slots.length) + slots.length) % slots.length];
+        if (slot.index !== index) slot.show(index, planAt(index));
+        slot.place(dist, q, back);
+        if (slot.plan.world === 'beach') {
+          seaFrom = Math.min(seaFrom, index * LENGTH);
+          seaTo = Math.max(seaTo, (index + 1) * LENGTH);
+        }
+      }
+      lastShown = first + slots.length - 1;
+      sea.visible = seaTo > seaFrom;
+      mats.water.uniforms.uFrom.value = seaFrom <= first * LENGTH ? -1e6 : seaFrom;
+      mats.water.uniforms.uTo.value = seaTo >= (lastShown + 1) * LENGTH ? 1e6 : seaTo;
+
+      renderer.getDrawingBufferSize(size);
+      ambient.scale(size.y / (2 * Math.tan((camera.fov * Math.PI) / 360)));
+    },
+
+    dispose() {
+      slots.forEach((s) => s.dispose());
+      ambient.dispose();
+      dropBatches(scene);
+      for (const o of [sun, sun.target, hemi, lamp, sky, sea]) o.removeFromParent();
+      sun.shadow.dispose();
+      sky.geometry.dispose();
+      sea.geometry.dispose();
+      env.dispose();
+      scene.environment = null;
+      scene.fog = null;
+    },
+  };
+  warmUp({ renderer, scene, camera, slots, ambient, world });
+  return world;
+}
+
+/** 初めて見える瞬間に引っかからないよう、全部の材質・絵・形を先に GPU へ送っておく */
+function warmUp({ renderer, scene, slots, ambient, world }) {
+  const eye = new THREE.PerspectiveCamera(60, 1, 0.1, 400);
+  eye.position.set(0, 5, 8);
+  eye.updateMatrixWorld();
+  const target = new THREE.WebGLRenderTarget(4, 4);
+  const before = renderer.getRenderTarget();
+  renderer.setRenderTarget(target);
+  world.update(0, 0, 0);
+  for (const { id } of WORLDS) {
+    ambient.weight(id, 1);
+    for (const plan of [plans[id].gate, ...plans[id].list]) {
+      slots.forEach((s) => s.root.traverse((o) => { o.frustumCulled = false; }));
+      slots[0].show(0, plan);
+      slots[0].place(0, { ends: [1e3, 1e3], shadowTo: 1e3, sceneryShadow: true }, 1e3);
+      renderer.render(scene, eye);
+    }
+  }
+  slots.forEach((s) => {
+    s.root.traverse((o) => { o.frustumCulled = true; });
+    s.index = null;
+  });
+  renderer.setRenderTarget(before);
+  target.dispose();
+}
+
+/** 岸の近くは細かく、沖は粗い海面の格子 (カメラと一緒に動かず、z = 0 に固定) */
+function seaGrid() {
+  const xs = [];
+  for (let x = 4.6; x < 24; x += 0.55) xs.push(x);
+  for (let x = xs.at(-1), d = 0.8; x < 900; d *= 1.3) xs.push((x += d));
+  const zs = [];
+  for (let z = 34; z > -70; z -= 1.0) zs.push(z);
+  for (let z = zs.at(-1), d = 1.3; z > -900; d *= 1.22) zs.push((z -= d));
+  const pos = new Float32Array(xs.length * zs.length * 3);
+  zs.forEach((z, j) => xs.forEach((x, i) => pos.set([x, 0, z], (j * xs.length + i) * 3)));
+  const idx = [];
+  for (let j = 0; j < zs.length - 1; j++) {
+    for (let i = 0; i < xs.length - 1; i++) {
+      const a = j * xs.length + i, b = a + xs.length;
+      idx.push(a, a + 1, b + 1, a, b + 1, b);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  return g;
+}
+
+function environments(renderer, tex) {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const scene = new THREE.Scene();
+  const mat = skyMaterial(true);
+  const ball = new THREE.Mesh(new THREE.IcosahedronGeometry(10, 5), mat);
+  scene.add(ball);
+  const targets = {};
+  for (const { id } of WORLDS) {
+    mat.uniforms.uSkyA.value = mat.uniforms.uSkyB.value = tex.sky[id];
+    mat.uniforms.uGround.value.copy(LOOKS[id].bounce);
+    targets[id] = pmrem.fromScene(scene, 0.02, 0.1, 100);
+  }
+  pmrem.dispose();
+  ball.geometry.dispose();
+  mat.dispose();
+
+  const { width, height } = targets.beach;
+  const mixed = new THREE.WebGLRenderTarget(width, height, {
+    type: THREE.HalfFloatType, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, generateMipmaps: false, depthBuffer: false,
+    colorSpace: THREE.LinearSRGBColorSpace,
+  });
+  mixed.texture.mapping = THREE.CubeUVReflectionMapping;
+  mixed.texture.name = 'PMREM.cubeUv';
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+    uniforms: { a: { value: null }, b: { value: null }, k: { value: 0 } }, depthTest: false, depthWrite: false, toneMapped: false,
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: 'varying vec2 vUv; uniform sampler2D a; uniform sampler2D b; uniform float k; void main() { gl_FragColor = mix(texture2D(a, vUv), texture2D(b, vUv), k); }',
+  }));
+  quad.frustumCulled = false;
+  const flat = new THREE.Camera();
+  return {
+    blend(from, to, k) {
+      if (k >= 1 || from === to) return targets[to].texture;
+      quad.material.uniforms.a.value = targets[from].texture;
+      quad.material.uniforms.b.value = targets[to].texture;
+      quad.material.uniforms.k.value = k;
+      const before = renderer.getRenderTarget();
+      renderer.setRenderTarget(mixed);
+      renderer.render(quad, flat);
+      renderer.setRenderTarget(before);
+      return mixed.texture;
+    },
+    dispose() {
+      Object.values(targets).forEach((x) => x.dispose());
+      mixed.dispose();
+      quad.geometry.dispose();
+      quad.material.dispose();
+    },
+  };
+}
+
+// --- 障害物と拾える物 ---------------------------------------------------------
+
+const sources = new Map();
+/** 小物 1 種類の、まとめ描きの元。形は 1 回だけ作る */
+function source(name) {
+  let s = sources.get(name);
+  if (!s) {
+    s = { key: name, geometry: singleGeometry(name), material: materials().solid, cast: true, receive: !name.startsWith('item_') };
+    sources.set(name, s);
+  }
+  return s;
+}
+
+/** 足もとの陰。影の絵が届かない遠くでも、地面についているのが分かる */
+function footing(w, d, cell = 'block', alpha = 1) {
+  const key = `footing-${cell}`;
+  let s = sources.get(key);
+  if (!s) {
+    const b = new Builder(null, 1);
+    b.decal(cell, 0, 0, 1, 1, { alpha });
+    s = { key, geometry: b.buildDecals(), material: materials().decal, order: 1 };
+    sources.set(key, s);
+  }
+  const stamp = new Stamp(s);
+  stamp.scale.set(w * 1.5, 1, d * 1.5);
+  return stamp;
+}
+
+function glows(name) {
+  const key = `${name}:glow`;
+  if (!sources.has(key)) {
+    const b = new Builder(null, 1);
+    for (const [x, y, z, r, g, bl, size] of props.get(name).glows) b.glows.push({ x, y, z, r, g, b: bl, size });
+    const geometry = b.buildGlows();
+    sources.set(key, geometry && { key, geometry, material: materials().glow, order: 4 });
+  }
+  const s = sources.get(key);
+  return s ? new Stamp(s) : null;
+}
+
+let born = 0;
+
+// 鳥のむれ。[x, y, z, 大きさ] を、1.6〜4.2m の「跳ぶすき間がない」高さいっぱいに並べる
+const FLOCK = [
+  [-0.56, 2.16, 0.18, 1], [0.54, 2.28, -0.12, 0.96],
+  [0.02, 2.82, 0.30, 1.04],
+  [-0.62, 3.34, -0.22, 0.94], [0.62, 3.46, 0.10, 1],
+  [-0.02, 3.86, -0.16, 0.92],
+];
+const FLAP = { beach: [7, 0.62], town: [12, 0.78], festival: [9, 0.80], snow: [15, 0.85] }; // 羽ばたきの速さと深さ
+
+function createFlock(worldId) {
+  const name = `${worldId}_flock`;
+  if (!props.has(`${name}_body`)) throw new Error(`障害物がない: ${name}`);
+  const root = new THREE.Group();
+  const [speed, depth] = FLAP[worldId];
+  const phase = (born++ * 1.7) % 6.28;
+  const birds = FLOCK.map(([x, y, z, size], i) => {
+    const bird = new THREE.Group();
+    bird.position.set(x, y, z);
+    bird.scale.setScalar(size);
+    const shoulders = new THREE.Group();
+    shoulders.position.set(0, 0.07, -0.03);
+    shoulders.rotation.x = -0.95; // 羽の面をこちらへ向けて、遠くからでも鳥の形に見せる
+    const left = new Stamp(source(`${name}_wingL`));
+    const right = new Stamp(source(`${name}_wingR`));
+    left.position.x = -0.10;
+    right.position.x = 0.10;
+    shoulders.add(left, right);
+    bird.add(new Stamp(source(`${name}_body`)), shoulders);
+    const light = glows(`${name}_body`);
+    if (light) bird.add(light);
+    root.add(bird);
+    return { bird, left, right, x, y, at: phase + i * 2.4 };
+  });
+  const shade = footing(2.0, 1.4, 'shadow', 0.5);
+  root.add(shade);
+  return {
+    root,
+    update(dt, clock) {
+      for (const b of birds) {
+        const s = clock * speed + b.at;
+        // 打ち下ろしは速く、引き上げはゆっくり
+        const beat = Math.sin(s + 0.45 * Math.sin(s));
+        const lift = 0.12 + beat * depth;
+        b.left.rotation.z = -lift;
+        b.right.rotation.z = lift;
+        b.bird.position.y = b.y - beat * 0.045 + Math.sin(clock * 1.3 + b.at) * 0.05;
+        b.bird.position.x = b.x + Math.sin(clock * 0.9 + b.at * 1.7) * 0.06;
+        b.bird.rotation.z = Math.sin(clock * 1.1 + b.at) * 0.10;
+      }
+    },
+  };
+}
+
+export function createObstacle(kind, worldId) {
+  if (kind === 'flock') return createFlock(worldId);
+  const name = `${worldId}_${kind}`;
+  const box = OBSTACLES[kind];
+  if (!box || !props.has(name)) throw new Error(`障害物がない: ${name}`);
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  body.add(new Stamp(source(name)));
+  const light = glows(name);
+  if (light) body.add(light);
+  root.add(body, footing(box.halfX * 2, box.halfZ * 2));
+  const phase = (born++ * 1.7) % 6.28;
+  const rolls = kind === 'mover' && worldId !== 'town';
+  const radius = 0.7;
+  if (rolls) body.position.y = radius;
+  return {
+    root,
+    update(dt, clock) {
+      const s = clock * 5 + phase;
+      if (rolls) body.rotation.x = (body.rotation.x + (box.approach / radius) * dt) % (Math.PI * 2);
+      else if (kind === 'mover') body.position.y = Math.abs(Math.sin(clock * 17 + phase)) * 0.018;
+      else if (kind === 'critter') MOVES[worldId](body, s);
+      else if (kind === 'bar') body.rotation.x = Math.sin(clock * 1.6 + phase) * 0.012;
+    },
+  };
+}
+
+/** 踏める敵のしぐさ */
+const MOVES = {
+  beach(b, s) { b.position.x = Math.sin(s * 0.8) * 0.07; b.rotation.z = Math.sin(s * 1.6) * 0.06; b.position.y = Math.abs(Math.sin(s * 1.6)) * 0.03; },
+  town(b, s) { b.rotation.y = Math.sin(s * 0.5) * 0.45; b.position.x = Math.sin(s * 0.5) * 0.08; },
+  festival(b, s) { b.position.y = 0.06 + Math.sin(s * 0.7) * 0.06; b.rotation.z = Math.sin(s * 0.45) * 0.12; },
+  snow(b, s) { const k = Math.max(0, Math.sin(s)); b.position.y = k * 0.13; b.scale.set(1.03 - k * 0.05, 0.95 + k * 0.08, 1.03 - k * 0.05); },
+};
+
+const ROMAJI = ['mi', 'ku', 'chi', 'ya', 'n'];
+
+export function createItem(kind, { letter } = {}) {
+  const at = LETTERS.indexOf(letter);
+  if (kind === 'letter' && at < 0) throw new Error(`知らない文字: ${letter}`);
+  const name = kind === 'letter' ? `item_letter_${ROMAJI[at]}` : `item_${kind}`;
+  if (!props.has(name)) throw new Error(`拾える物がない: ${name}`);
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  body.add(new Stamp(source(name)));
+  root.add(body);
+  if (kind === 'bubble') body.add(new Stamp(bubbleSource()));
+  const phase = kind === 'shell' ? 0 : (born++ * 0.9) % 6.28; // 貝がらは列でそろって回る
+  return {
+    root,
+    update(dt, clock) {
+      if (kind === 'shell') body.rotation.y = clock * 2.6 + root.position.z * 0.12;
+      else {
+        // 文字や絵がいつも読めるように、回しきらずに首をふる
+        body.rotation.y = Math.sin(clock * 2 + phase) * 0.5;
+        body.rotation.z = Math.sin(clock * 1.3 + phase) * 0.08;
+        body.position.y = Math.sin(clock * 2.6 + phase) * 0.07;
+        const k = 1 + Math.sin(clock * 5 + phase) * 0.03;
+        body.scale.setScalar(k);
+      }
+    },
+  };
+}
+
+function bubbleSource() {
+  let s = sources.get('bubble-film');
+  if (!s) {
+    s = {
+      key: 'bubble-film', geometry: new THREE.SphereGeometry(0.46, 28, 20), order: 6,
+      material: new THREE.ShaderMaterial({
+        uniforms, transparent: true, depthWrite: false,
+        vertexShader: /* glsl */ `
+          varying vec3 vN; varying vec3 vV; uniform float uTime;
+          void main() {
+            vec3 q = position * (1.0 + 0.025 * sin(uTime * 4.0 + position.y * 9.0));
+            #ifdef USE_INSTANCING
+              vec4 mv = modelViewMatrix * instanceMatrix * vec4(q, 1.0);
+              vN = normalize(mat3(modelViewMatrix) * mat3(instanceMatrix) * normal);
+            #else
+              vec4 mv = modelViewMatrix * vec4(q, 1.0);
+              vN = normalize(normalMatrix * normal);
+            #endif
+            vV = normalize(-mv.xyz);
+            gl_Position = projectionMatrix * mv;
+          }`,
+        fragmentShader: /* glsl */ `
+          varying vec3 vN; varying vec3 vV; uniform float uTime;
+          void main() {
+            float f = 1.0 - max(dot(normalize(vN), normalize(vV)), 0.0);
+            vec3 film = 0.6 + 0.4 * cos(6.28318 * (f * 1.6 + vN.y * 0.35 + uTime * 0.12 + vec3(0.0, 0.33, 0.67)));
+            float shine = smoothstep(0.955, 0.985, dot(normalize(vN), normalize(vec3(-0.45, 0.65, 0.62)))) + 0.6 * smoothstep(0.985, 0.995, dot(normalize(vN), normalize(vec3(0.5, -0.5, 0.7))));
+            vec3 c = mix(vec3(0.45, 0.88, 1.0), film * vec3(0.8, 1.0, 1.15), 0.55) + shine;
+            gl_FragColor = vec4(c, clamp(0.16 + pow(f, 1.8) * 0.85 + shine, 0.0, 1.0));
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+          }`,
+      }),
+    };
+    sources.set('bubble-film', s);
+  }
+  return s;
+}

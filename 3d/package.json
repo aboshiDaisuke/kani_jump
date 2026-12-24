@@ -9,7 +9,8 @@
     "fonts": "python3 art/fonts.py",
     "dev": "vite --host",
     "build": "vite build",
-    "preview": "vite preview --host"
+    "preview": "vite preview --host",
+    "test": "node --test \"test/*.test.js\""
   },
   "dependencies": {
     "three": "^0.186.1"

@@ -1,5 +1,20 @@
+import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { logoHtml } from './src/logo-html.js';
+
+/** index.html の data-logo の所に、ロゴを書きこむ。プログラムが届く前から、読みこみ画面に出る */
+const logo = {
+  name: 'logo',
+  transformIndexHtml: {
+    order: 'pre',
+    handler(html) {
+      const glyphs = JSON.parse(readFileSync(new URL('./src/logo.json', import.meta.url), 'utf8'));
+      let key = 0;
+      return html.replace(/(<h1 class="logo[^>]*) data-logo([^>]*>)/g, (_, a, b) => a + b + logoHtml(glyphs, './src/img/felt.webp', key++));
+    },
+  },
+};
 
 export default defineConfig({
   // 相対パスにして、どのサブディレクトリに置いても動くようにする
@@ -9,20 +24,20 @@ export default defineConfig({
     chunkSizeWarningLimit: 1000, // three.js を含むため
   },
   plugins: [
+    logo,
     VitePWA({
       registerType: 'autoUpdate',
-      injectRegister: 'auto',
-      includeAssets: ['icons/*.png', 'img/*.jpg'],
+      injectRegister: false, // main.js が、遊べるようになってから登録する
+      includeAssets: ['icons/*.png'],
       manifest: {
         name: 'カニジャンプ',
         short_name: 'カニジャンプ',
-        description: '横断歩道のカニを操って、迫ってくる車をジャンプと横歩きでかわす 3D ゲーム',
+        description: '毛糸のカニ みくちゃんと、海・町・おまつり・雪の世界を どこまでも はしる 3D ゲーム',
         lang: 'ja',
         start_url: './',
         scope: './',
         display: 'standalone',
         display_override: ['fullscreen', 'standalone'],
-        orientation: 'portrait',
         background_color: '#47a8fd',
         theme_color: '#47a8fd',
         categories: ['games'],
@@ -33,7 +48,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,png,jpg,webp,woff2,glb}'],
+        globPatterns: ['**/*.{js,css,html,png,jpg,webp,woff2,glb,json,wasm,ktx2,hdr,exr,mp3}'], // 一度開けば、通信なしで遊べるように全部入れる
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
       },
     }),

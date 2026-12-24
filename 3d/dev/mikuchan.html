@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>みくちゃん 撮影スタジオ</title>
+<!--
+  例: ?color=pink&view=front&hat=santa&mood=happy&pose=run&quality=high
+  view   : front / side / back / play (うしろ上から小さく) / orbit (ドラッグで回す) / sheet (お手本と同じ 3 色 x 3 方向)
+           hats (全部の帽子 x 前後) / moods (表情 x 前) / poses (動き x 前後)
+  color  : pink / yellow / red    hat: config.js の HATS    mood: normal / happy / surprised / dizzy
+  pose   : idle / run / jump / slide / stretch / cheer / left / right
+  light  : studio / day / night
+  yaw    : 1 匹だけのときの向き (度)。el: 見下ろす角度
+  t      : その秒数まで進めて止める (撮影用)。省くと動き続ける
+-->
+<style>
+  html, body { margin: 0; height: 100%; background: #fdfdfd; overflow: hidden; }
+  canvas { display: block; }
+  #info { position: fixed; left: 8px; bottom: 6px; font: 12px/1.5 ui-monospace, monospace; color: #888; white-space: pre; }
+</style>
+</head>
+<body>
+<div id="info"></div>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { COLORS, HATS } from '/src/config.js';
+import { loadMikuchan, createMikuchan } from '/src/mikuchan.js';
+
+const q = new URLSearchParams(location.search);
+const get = (k, d) => q.get(k) ?? d;
+const view = get('view', 'front');
+const quality = get('quality', 'high');
+const light = get('light', 'studio');
+const stopAt = q.has('t') ? Number(q.get('t')) : null;
+if (stopAt !== null) { // 撮影のたびに同じ姿にする (定数を返すと three.js の UUID が全部同じになって壊れる)
+  let seed = 7;
+  Math.random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+}
+
+const POSES = {
+  idle: () => ({}),
+  run: () => ({ running: true }),
+  jump: (t) => ({ airborne: true, vy: 9 - t * 20, squash: -0.2 }),
+  slide: () => ({ running: true, squash: 1 }),
+  stretch: () => ({ squash: -0.3 }),
+  cheer: () => ({ cheer: 1 }),
+  left: () => ({ running: true, vx: -8 }),
+  right: () => ({ running: true, vx: 8 }),
+};
+// お手本の横向きは、真横から 10 度ほど正面に寄った角度で写っている
+const YAW = { front: 0, side: -80, back: 180 };
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.toneMapping = THREE.NeutralToneMapping;
+document.body.append(renderer.domElement);
+
+const scene = new THREE.Scene();
+const LIGHT = {
+  studio: { bg: 0xfdfdfd, env: 0.40, sun: 2.3, sunColor: 0xffffff, sunPos: [-0.8, 5, 2.0], shadow: 0.07 },
+  day: { bg: 0x9fd4f5, env: 0.55, sun: 3.4, sunColor: 0xfff0d8, sunPos: [4, 5, -2], shadow: 0.4, ground: 0xe3cfa0 },
+  night: { bg: 0x101830, env: 0.10, sun: 0.8, sunColor: 0x9db8ff, sunPos: [-3, 5, -3], shadow: 0.5, ground: 0x39405c },
+}[light];
+scene.background = new THREE.Color(LIGHT.bg);
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = LIGHT.env;
+const sun = new THREE.DirectionalLight(LIGHT.sunColor, LIGHT.sun);
+sun.position.set(...LIGHT.sunPos);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.radius = light === 'studio' ? 9 : 3;
+sun.shadow.normalBias = 0.02;
+scene.add(sun, sun.target);
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(LIGHT.ground ? 200 : 6, LIGHT.ground ? 200 : 6), // 白いスタジオは足もとだけ (地平線を出さない)
+  LIGHT.ground ? new THREE.MeshStandardMaterial({ color: LIGHT.ground }) : new THREE.ShadowMaterial({ opacity: LIGHT.shadow }),
+);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+/** 足もとの接地影 (ゲームでは世界の担当が描く) */
+const blob = (() => {
+  const c = Object.assign(document.createElement('canvas'), { width: 128, height: 128 });
+  const g = c.getContext('2d');
+  const r = g.createRadialGradient(64, 64, 8, 64, 64, 64);
+  r.addColorStop(0, 'rgba(60,40,45,.85)'); r.addColorStop(0.45, 'rgba(60,40,45,.42)'); r.addColorStop(1, 'rgba(60,40,45,0)');
+  g.fillStyle = r; g.fillRect(0, 0, 128, 128);
+  return new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false });
+})();
+
+await loadMikuchan();
+
+/** 並べる子の一覧: { x, y (画面のマス), yaw, color, hat, mood, pose } */
+const base = { color: get('color', 'pink'), hat: get('hat', 'none'), mood: get('mood', 'normal'), pose: get('pose', 'idle') };
+const LAYOUT = {
+  sheet: () => COLORS.flatMap((c, row) => ['front', 'side', 'back'].map((v, col) => ({ ...base, color: c.id, yaw: YAW[v], col, row }))),
+  hats: () => HATS.flatMap((h, col) => ['front', 'side', 'back'].map((v, row) => ({ ...base, hat: h.id, yaw: YAW[v], col, row }))),
+  moods: () => ['normal', 'happy', 'surprised', 'dizzy'].flatMap((m, col) => ['front', 'side'].map((v, row) => ({ ...base, mood: m, yaw: v === 'side' ? 35 : 0, col, row }))),
+  poses: () => Object.keys(POSES).flatMap((p, col) => ['front', 'back'].map((v, row) => ({ ...base, pose: p, yaw: YAW[v], col, row }))),
+};
+const list = LAYOUT[view]?.() ?? [{ ...base, yaw: Number(get('yaw', YAW[view] ?? 0)), col: 0, row: 0 }];
+const cols = Math.max(...list.map((c) => c.col)) + 1;
+const rows = Math.max(...list.map((c) => c.row)) + 1;
+const CELL = 40; // マスどうしが写りこまないだけ離す
+const kids = list.map((c) => {
+  const m = createMikuchan({ color: c.color, hat: c.hat, quality });
+  m.setMood(c.mood);
+  m.root.position.set(c.col * CELL, 0, c.row * CELL);
+  m.root.rotation.y = THREE.MathUtils.degToRad(c.yaw);
+  const b = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 1.9), blob);
+  b.rotation.x = -Math.PI / 2;
+  b.position.set(c.col * CELL, 0.004, c.row * CELL + 0.02);
+  scene.add(m.root, b);
+  return { ...c, m, blob: b };
+});
+window.kids = kids;
+
+const camera = new THREE.PerspectiveCamera(16, 1, 0.1, 100);
+let controls;
+if (view === 'orbit') {
+  camera.position.set(0, 1.4, 7);
+  controls = new OrbitControls(camera, renderer.domElement);
+  controls.target.set(0, 0.75, 0);
+}
+
+function draw() {
+  const W = innerWidth, H = innerHeight, cw = W / cols, ch = H / rows;
+  renderer.setSize(W, H, false);
+  renderer.domElement.style.cssText = `width:${W}px;height:${H}px`;
+  renderer.setScissorTest(true);
+  renderer.info.autoReset = false;
+  renderer.info.reset();
+  for (const k of kids) {
+    const { x, z } = k.m.root.position;
+    // お手本の 1 マスは体の幅のおよそ 1.7 倍
+    const vw = view === 'sheet' ? [495, 495, 457][k.col] : cw;
+    camera.aspect = cw / ch;
+    if (!controls) {
+      const dist = 11, el = THREE.MathUtils.degToRad(Number(get('el', view === 'play' ? 28 : 4)));
+      const need = view === 'play' ? 2.25 * (cw / 90) : view === 'sheet' ? 1.36 / 283 * (1447 / 3) * 1.0 : Math.max(2.5, 2.25 * camera.aspect);
+      camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(need / camera.aspect / 2 / dist));
+      const cy = view === 'sheet' ? 0.80 : view === 'play' ? 0.7 : 0.86;
+      camera.position.set(x, cy + Math.sin(el) * dist, z + Math.cos(el) * dist);
+      if (view === 'play') k.m.root.rotation.y = Math.PI;
+      camera.lookAt(x, cy, z);
+    } else controls.update();
+    camera.updateProjectionMatrix();
+    sun.position.set(x + LIGHT.sunPos[0], LIGHT.sunPos[1], z + LIGHT.sunPos[2]);
+    sun.target.position.set(x, 0.5, z);
+    ground.position.set(x, 0, z);
+    Object.assign(sun.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 0.5, far: 14 });
+    for (const o of kids) o.m.root.visible = o.blob.visible = o === k;
+    renderer.setViewport(k.col * cw, H - (k.row + 1) * ch, cw, ch);
+    renderer.setScissor(k.col * cw, H - (k.row + 1) * ch, cw, ch);
+    renderer.render(scene, camera);
+    if (k === kids[0]) window.stats = { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
+  }
+  document.getElementById('info').textContent = q.has('info') ? `1匹+床: ${stats.calls} draw calls / ${stats.triangles} triangles` : '';
+}
+
+let time = 0;
+const tick = (dt) => {
+  time += dt;
+  for (const k of kids) k.m.update(dt, POSES[k.pose](time));
+};
+if (stopAt !== null) {
+  for (let i = 0; i < stopAt * 60; i++) tick(1 / 60);
+  draw();
+  requestAnimationFrame(() => { draw(); window.ready = true; });
+  window.advance = (n) => { for (let i = 0; i < n; i++) tick(1 / 60); draw(); }; // 撮影用に 1 こまずつ進める
+} else {
+  const clock = new THREE.Timer();
+  renderer.setAnimationLoop(() => { clock.update(); tick(clock.getDelta()); draw(); window.ready = true; });
+}
+</script>
+</body>
+</html>

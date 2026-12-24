@@ -1,0 +1,107 @@
+// お話「みくちゃんの なふだ」。ことばと、進み方の決まりだけを置く (画面や three.js にはさわらない)。
+//
+// 風に飛ばされた 5 つの文字を、世界を順にめぐって見つける。found = 見つけた数 (0〜5)。
+// 1 つ見つかるごとに思い出の場面が 1 つ開き、見つけた文字は、ぶつかって終わっても なくならない。
+
+import { LETTERS, WORLDS } from './config.js';
+
+export const STORY_TITLE = 'みくちゃんの なふだ';
+
+/**
+ * scenes[0] は はじまり。scenes[n] は n 文字目を見つけたあとの場面で、最後の 5 が おわり。
+ * line: 走っている途中、文字を取った瞬間に出す ひとこと
+ * beats: { text, act, mood, tag }
+ *   text … 画面に出す 1 行。speaker が 'miku' なら みくちゃんの せりふ
+ *   act  … その行のあいだに見せること (STORY_ACTS のどれか)
+ *   tag  … なふだに見せる文字の数
+ */
+export const STORY_ACTS = {
+  stand: 'みくちゃんが こちらを向いて立つ',
+  scatter: '強い風が吹き、5 つの文字が空へ飛んでいく',
+  look: 'あたりを見まわす',
+  run: '元気に走り出す',
+  recall: '景色を見上げる みくちゃんを、ゆっくり回りこんで見せる',
+  jump: 'うれしくて跳びはねる',
+  gather: '4 つの世界で会った 仲間が、みくちゃんのまわりに集まる',
+  call: '仲間がいっせいに跳ねて、名前を呼ぶ',
+};
+
+const say = (text, act, mood, tag, speaker = null) => ({ text, act, mood, tag, speaker });
+
+export const SCENES = [
+  {
+    id: 'start', world: 'beach', title: 'はじまり',
+    beats: [
+      say('みくちゃんは、手づくりの ぬいぐるみ。', 'stand', 'happy', 5),
+      say('だいじな なふだに、5つの もじ。', 'stand', 'happy', 5),
+      say('ところが、つよい かぜが ぴゅーっ！', 'scatter', 'surprised', 0),
+      say('わたしの なまえ、なんだっけ？', 'look', 'surprised', 0, 'miku'),
+      say('さがしに いこう！', 'run', 'happy', 0, 'miku'),
+    ],
+  },
+  {
+    id: 'sea', world: 'beach', title: 'なみの おと', line: '『み』が あった！',
+    beats: [
+      say('ざざーん。なみの おとが する。', 'recall', 'normal', 1),
+      say('はじめて うみを 見た日、うれしかったなあ。', 'jump', 'happy', 1, 'miku'),
+      say('つぎの もじは、まちの ほうだ！', 'run', 'happy', 1, 'miku'),
+    ],
+  },
+  {
+    id: 'voices', world: 'town', title: 'よんでくれた こえ', line: '『く』が あった！',
+    beats: [
+      say('まちの みんなが、手を ふってくれた。', 'recall', 'happy', 2),
+      say('だれかが、わたしを よんでくれたんだ。', 'look', 'normal', 2, 'miku'),
+      say('みく…。その つづきは？', 'run', 'surprised', 2, 'miku'),
+    ],
+  },
+  {
+    id: 'fireworks', world: 'festival', title: 'みんなの はなび', line: '『ち』が あった！',
+    beats: [
+      say('どーん！ よぞらに 大きな はなび。', 'recall', 'surprised', 3),
+      say('みんなで 見上げて、みんなで わらったね。', 'jump', 'happy', 3, 'miku'),
+      say('みくち…。あと すこしで おもいだせそう！', 'run', 'happy', 3, 'miku'),
+    ],
+  },
+  {
+    id: 'warmth', world: 'snow', title: 'あたたかい 手', line: '『ゃ』が あった！',
+    beats: [
+      say('ひとりぼっちの、さむい ゆきの よる。', 'recall', 'normal', 4),
+      say('だれかの 手が、ぎゅっと してくれた。', 'stand', 'happy', 4, 'miku'),
+      say('のこりは 1つ。うみへ かえろう！', 'run', 'happy', 4, 'miku'),
+    ],
+  },
+  {
+    id: 'name', world: 'beach', title: 'わたしの なまえ', line: '『ん』が あった！',
+    beats: [
+      say('なふだに、もじが ぜんぶ そろった！', 'stand', 'surprised', 5),
+      say('たびで あった みんなが、きてくれた。', 'gather', 'happy', 5),
+      say('せーの！ みくちゃーん！', 'call', 'happy', 5),
+      say('そう！ わたしは、みくちゃん！', 'jump', 'happy', 5, 'miku'),
+      say('なまえを よばれるって、うれしいね。', 'stand', 'happy', 5),
+    ],
+  },
+];
+
+/** 世界の、短い呼び名 (つぎの文字のありかを伝えるとき) */
+export const PLACES = { beach: 'うみ', town: 'まち', festival: 'おまつり', snow: 'ゆきの くに' };
+
+/** おわりに集まる仲間 (それぞれの世界の critter) */
+export const FRIENDS = WORLDS.map((w) => w.id);
+
+export const isFinished = (found) => found >= LETTERS.length;
+
+/** 次に見つける文字と、それがある世界。全部そろっていれば null */
+export function nextLetterOf(found) {
+  if (isFinished(found)) return null;
+  return { index: found, letter: LETTERS[found], world: SCENES[found + 1].world };
+}
+
+/** 走り始める世界の番号 (WORLDS の何番目か)。次の文字がある世界から始めるので、遠くまで走れなくても お話は進む */
+export function startWorldOf(found) {
+  const next = nextLetterOf(found);
+  return next ? WORLDS.findIndex((w) => w.id === next.world) : 0;
+}
+
+/** 走り終わったあとに見せる場面。seen: 最後まで見た (または飛ばした) 場面の数 */
+export const unseenScenes = (found, seen) => SCENES.slice(seen, found + 1);

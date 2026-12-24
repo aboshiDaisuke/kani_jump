@@ -1,0 +1,82 @@
+{
+ "size": 512,
+ "cols": 6,
+ "names": [
+  "plain",
+  "planks",
+  "hinoki",
+  "darkwood",
+  "log",
+  "cedarbark",
+  "palmbark",
+  "thatch",
+  "kawara",
+  "concrete",
+  "stucco",
+  "tiles",
+  "mosaic",
+  "shutter",
+  "corrugated",
+  "rust",
+  "fabric",
+  "granite",
+  "rock",
+  "snow",
+  "sand",
+  "stonewall",
+  "bamboo",
+  "brick",
+  "washi",
+  "rope"
+ ],
+ "metres": [
+  1.0,
+  1.6,
+  1.8,
+  1.8,
+  1.2,
+  1.2,
+  1.0,
+  1.6,
+  2.4,
+  2.5,
+  2.2,
+  1.6,
+  1.4,
+  1.6,
+  1.6,
+  1.8,
+  0.5,
+  1.6,
+  2.6,
+  2.0,
+  1.6,
+  2.0,
+  1.2,
+  1.8,
+  1.0,
+  0.25
+ ],
+ "ground": {
+  "beach": [
+   3.0,
+   5.0,
+   1.6
+  ],
+  "town": [
+   4.0,
+   2.2,
+   3.6
+  ],
+  "festival": [
+   3.2,
+   1.8,
+   3.0
+  ],
+  "snow": [
+   2.6,
+   4.2,
+   1.8
+  ]
+ }
+}

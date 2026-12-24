@@ -1,0 +1,179 @@
+// 端末に残す記録。1 つのオブジェクトにまとめて localStorage へ入れる。
+// 中身がない・こわれている・古い・保存が禁止されている、のどれでも必ず遊べる形で返す。
+
+import { COLORS, DIFFICULTIES, HATS, ITEMS, OBSTACLES, UPGRADE_PRICES, STORAGE } from './config.js';
+import { refillMissions } from './missions.js';
+import { SCENES } from './story.js';
+
+export const SAVE_VERSION = 2;
+export const TOP_SIZE = 10;
+const QUALITIES = ['auto', 'high', 'low'];
+export const POWERS = Object.keys(ITEMS).filter((k) => ITEMS[k].kind === 'power');
+
+const isObject = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
+const whole = (v, max = 1e9) => (Number.isFinite(v) ? Math.min(max, Math.max(0, Math.floor(v))) : 0);
+const flag = (v, fallback) => (typeof v === 'boolean' ? v : fallback);
+
+/** 1 つの難しさの記録 */
+function parseRecord(raw) {
+  const v = isObject(raw) ? raw : {};
+  const top = (Array.isArray(v.top) ? v.top : [])
+    .filter((r) => isObject(r) && whole(r.score) > 0)
+    .map((r) => ({ score: whole(r.score), dist: whole(r.dist), color: COLORS.some((c) => c.id === r.color) ? r.color : COLORS[0].id, at: whole(r.at, 1e14) }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, TOP_SIZE);
+  return { best: Math.max(whole(v.best), top[0]?.score ?? 0), bestDist: whole(v.bestDist), top };
+}
+
+/** 難しさごとの記録。分かれていなかったころの記録は、ふつう のもの */
+function parseRecords(v, oldBest) {
+  const records = isObject(v.records) ? v.records : { normal: { ...v, best: oldBest } };
+  return Object.fromEntries(DIFFICULTIES.map(({ id }) => [id, parseRecord(records[id])]));
+}
+
+/** どんな値が来ても、正しい形の記録に直す。oldBest: 難しさが分かれていなかったころの最高点 */
+export function parseSave(raw, oldBest = 0) {
+  const v = isObject(raw) ? raw : {};
+  const settings = isObject(v.settings) ? v.settings : {};
+  const upgrades = isObject(v.upgrades) ? v.upgrades : {};
+  const missions = isObject(v.missions) ? v.missions : {};
+  const hats = Array.isArray(v.hats) ? v.hats : [];
+  const owned = HATS.filter((h) => h.price === 0 || hats.includes(h.id)).map((h) => h.id);
+  const slots = (Array.isArray(missions.slots) ? missions.slots : [])
+    .filter((m) => isObject(m) && typeof m.id === 'string')
+    .map((m) => ({ id: m.id, progress: whole(m.progress) }));
+  const story = isObject(v.story) ? v.story : {};
+  const found = whole(story.found, SCENES.length - 1);
+  const runs = whole(v.runs);
+  const tutorialDone = flag(v.tutorialDone, false);
+  // まだ選んでいなければ null (はじめての スタート で 1 回だけ聞く)。前から遊んでいる人は ふつう
+  const mode = DIFFICULTIES.some((d) => d.id === v.mode) ? v.mode : runs || tutorialDone ? 'normal' : null;
+  return {
+    version: SAVE_VERSION,
+    shells: whole(v.shells),
+    color: COLORS.some((c) => c.id === v.color) ? v.color : COLORS[0].id,
+    hat: owned.includes(v.hat) ? v.hat : 'none',
+    hats: owned,
+    upgrades: Object.fromEntries(POWERS.map((k) => [k, whole(upgrades[k], UPGRADE_PRICES.length)])),
+    missions: refillMissions(slots, Array.isArray(missions.done) ? missions.done.filter((id) => typeof id === 'string') : []),
+    mode,
+    records: parseRecords(v, oldBest),
+    story: { found, seen: whole(story.seen, found + 1) }, // 見つけた文字の数と、見終わった場面の数
+    bestJuggle: whole(v.bestJuggle),
+    runs,
+    tutorialDone,
+    known: Array.isArray(v.known) ? Object.keys(OBSTACLES).filter((k) => v.known.includes(k)) : [], // 切りぬけたことのある障害物
+    settings: {
+      music: flag(settings.music, true),
+      sfx: flag(settings.sfx, true),
+      vibration: flag(settings.vibration, true),
+      buttons: flag(settings.buttons, false),
+      quality: QUALITIES.includes(settings.quality) ? settings.quality : 'auto',
+    },
+  };
+}
+
+/** storage: localStorage と同じ形のもの。使えなければ、その場かぎりの記録になる */
+export function openSave(storage) {
+  const read = (key) => {
+    try {
+      return storage.getItem(key);
+    } catch {
+      return null;
+    }
+  };
+  const write = (key, value) => {
+    try {
+      storage.setItem(key, value);
+      return true;
+    } catch {
+      return false; // プライベートモードや容量いっぱい
+    }
+  };
+  let best = whole(Number(read(STORAGE.best)));
+  const load = () => {
+    try {
+      return parseSave(JSON.parse(read(STORAGE.save)), best);
+    } catch {
+      return parseSave(null, best);
+    }
+  };
+
+  let data = load();
+  const store = () => write(STORAGE.save, JSON.stringify(data));
+
+  return {
+    get data() { return data; },
+    /** ぜんぶの難しさを通した最高点 (トップページと共通の場所に入れる) */
+    get best() { return best; },
+    /** いま選んでいる難しさ */
+    get mode() { return data.mode ?? 'normal'; },
+    /** いま選んでいる難しさの記録 */
+    get record() { return data.records[this.mode]; },
+
+    update(change) {
+      change(data);
+      data = parseSave(data);
+      store();
+    },
+
+    buyHat(id) {
+      const hat = HATS.find((h) => h.id === id);
+      if (!hat || data.hats.includes(id) || data.shells < hat.price) return false;
+      data.shells -= hat.price;
+      data.hats.push(id);
+      data.hat = id;
+      store();
+      return true;
+    },
+
+    buyUpgrade(kind) {
+      const price = UPGRADE_PRICES[data.upgrades[kind]];
+      if (price === undefined || data.shells < price) return false;
+      data.shells -= price;
+      data.upgrades[kind] += 1;
+      store();
+      return true;
+    },
+
+    spend(price) {
+      if (data.shells < price) return false;
+      data.shells -= price;
+      store();
+      return true;
+    },
+
+    /**
+     * プレイの終わりに 1 回だけ呼ぶ。その難しさの中での { newBest, newBestDist, rank } を返す
+     * missions: [{ id, progress, done }]
+     */
+    recordRun({ score, dist, color, mode, missions, at }) {
+      const old = data.records[mode];
+      const newBest = score > old.best;
+      const newBestDist = dist > old.bestDist;
+      if (score > best) {
+        best = score;
+        write(STORAGE.best, String(best));
+      }
+      const entry = { score, dist, color, at };
+      const top = score > 0 ? [...old.top, entry].sort((a, b) => b.score - a.score).slice(0, TOP_SIZE) : old.top;
+      const finished = missions.filter((m) => m.done).map((m) => m.id);
+      const slots = missions.filter((m) => !m.done).map(({ id, progress }) => ({ id, progress }));
+      Object.assign(data, {
+        records: { ...data.records, [mode]: { best: Math.max(old.best, score), bestDist: Math.max(old.bestDist, dist), top } },
+        runs: data.runs + 1,
+        missions: refillMissions(slots, [...data.missions.done, ...finished]),
+      });
+      store();
+      return { newBest, newBestDist, rank: top.indexOf(entry) + 1 };
+    },
+
+    reset() {
+      const { settings } = data;
+      data = parseSave({ settings });
+      best = 0;
+      write(STORAGE.best, '0');
+      store();
+    },
+  };
+}

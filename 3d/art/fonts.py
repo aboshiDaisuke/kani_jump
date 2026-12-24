@@ -1,6 +1,6 @@
 """画面で使う文字だけを含むフォントを Google Fonts から取ってくる。
 
-index.html と src/*.js に書かれた文字 + 英数字記号を集め、
+index.html と src/ の下の .js・.json に書かれた文字 + 英数字記号を集め、
 Google Fonts の text= 指定で必要な文字だけのサブセットを src/fonts/ に保存する。
 文言を変えたら npm run fonts を実行し直すこと。
 
@@ -25,7 +25,8 @@ UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML,
 
 chars = set(string.ascii_letters + string.digits + string.punctuation + " ")
 chars |= set("ー〜…・「」『』！？（）　、。＋★☆◀▶←→↑")
-for path in [ROOT / "index.html", *sorted((ROOT / "src").glob("*.js"))]:
+sources = [p for p in sorted((ROOT / "src").rglob("*")) if p.suffix in {".js", ".json"}]
+for path in [ROOT / "index.html", *sources]:
     text = path.read_text(encoding="utf-8")
     chars |= {c for c in text if ord(c) > 0x2000}
 text = "".join(sorted(chars))
