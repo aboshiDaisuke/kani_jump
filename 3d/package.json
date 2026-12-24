@@ -4,7 +4,8 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "models": "blender -b --factory-startup -P blender/build_assets.py -- src/models",
+    "models": "blender -b --factory-startup -P blender/build_mikuchan.py -- src/models/mikuchan.glb",
+    "models:world": "blender -b --factory-startup -P blender/build_assets.py -- src/models",
     "art": "python3 art/process.py",
     "fonts": "python3 art/fonts.py",
     "dev": "vite --host",

@@ -22,6 +22,7 @@ const TRACKS = {
 const PAD = 0.5; // 曲のファイルの前後に付けた、つながりの余分
 
 let ctx = null;
+let used = false; // 1 度でもさわられたか。さわられるまで、ブラウザは音を許さない
 let sfxBus = null;
 let bgmBus = null;
 let bgmFilter = null;
@@ -75,23 +76,29 @@ async function loadEffects() {
   }
 }
 
+/** 読みこみ中に呼んで、音の用意を先にすませる (約 0.1 秒かかるので、最初にさわったときに止まらないように) */
+export function prepareAudio() {
+  if (!ctx) build();
+}
+
 /**
  * ユーザー操作の中で呼ぶ (ブラウザの自動再生制限を解除する)。
  * iPhone は電話などのあとで止まったままになるので、操作のたびに呼んでよい
  */
 export function unlockAudio() {
-  if (!ctx) build();
+  prepareAudio();
+  used = true;
   if (!ctx) return;
   if (ctx.state !== 'running' && !document.hidden) ctx.resume();
   bgm.kick();
 }
 
-export const isAudioRunning = () => ctx?.state === 'running';
+export const isAudioRunning = () => used && ctx?.state === 'running';
 
 document.addEventListener('visibilitychange', () => {
   if (!ctx) return;
   if (document.hidden) ctx.suspend();
-  else ctx.resume();
+  else if (used) ctx.resume();
 });
 
 export function setSfxOn(value) {
@@ -267,7 +274,7 @@ export const bgm = {
   },
 
   async begin(onBar) {
-    if (!ctx) return;
+    if (!ctx || !used) return;
     const name = this.track;
     this.waiting = name;
     const ticket = (this.ticket += 1);

@@ -24,7 +24,7 @@ FONTS = [
 UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"
 
 chars = set(string.ascii_letters + string.digits + string.punctuation + " ")
-chars |= set("ー〜…・「」『』！？（）　、。＋★☆◀▶←→↑")
+chars |= set("×ー〜…・「」『』！？（）　、。＋★☆◀▶←→↑")
 sources = [p for p in sorted((ROOT / "src").rglob("*")) if p.suffix in {".js", ".json"}]
 for path in [ROOT / "index.html", *sources]:
     text = path.read_text(encoding="utf-8")

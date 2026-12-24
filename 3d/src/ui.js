@@ -447,7 +447,8 @@ export function createUi(on) {
       p.textContent = text;
       p.className = `pop ${kind}`;
       const half = p.offsetWidth / 2;
-      const px = Math.min(window.innerWidth - half - 8, Math.max(half + 8, x)) - half;
+      const room = Math.min(half * 1.15 + 12, window.innerWidth / 2); // いちばん大きくなったとき (下の 1.15 倍) も、ふちが画面の端につかないように
+      const px = Math.min(window.innerWidth - room, Math.max(room, x)) - half;
       p.getAnimations().forEach((a) => a.cancel());
       p.animate([
         { transform: `translate(${px}px, ${y}px) scale(0.5)`, opacity: 0 },

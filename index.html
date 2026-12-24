@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>カニジャンプ コレクション（2D DX / 3D）</title>
-  <meta name="description" content="横断歩道のカニ1号ゲーム2作品を遊べる統合ポータル（2DアクションDX / 3D 3レーン）" />
+  <meta name="description" content="毛糸のカニが活躍するゲーム2作品を選んで遊べます（2DアクションDX / 3Dランゲーム みくちゃんの だいぼうけん）" />
   <link rel="icon" type="image/png" href="./portal-assets/favicon.png" />
   <style>
     :root {
@@ -62,6 +62,7 @@
       border-radius: 999px;
       margin-bottom: 10px;
     }
+    h1, h2 { word-break: keep-all; } /* 折り返すのは、ことばの切れ目だけ */
     h1 {
       margin: 0 0 8px;
       font-size: clamp(30px, 6.5vw, 48px);
@@ -84,7 +85,7 @@
     }
     .grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
       gap: 20px;
       text-align: left;
     }
@@ -129,7 +130,7 @@
     .badge-3d { background: linear-gradient(135deg, #0ea5e9, #6366f1); }
     h2 {
       margin: 0;
-      font-size: 23px;
+      font-size: clamp(18px, 6vw, 23px);
       font-weight: 900;
       line-height: 1.2;
     }
@@ -233,21 +234,21 @@
 
       <article class="game-card">
         <div class="card-top">
-          <img class="thumb" src="./portal-assets/kani-3d.webp" alt="カニ1号 3D" />
+          <img class="thumb" src="./portal-assets/kani-3d.webp" alt="みくちゃん" />
           <div>
-            <span class="badge badge-3d">3D 3レーンランナー</span>
-            <h2>カニジャンプ 3D</h2>
+            <span class="badge badge-3d">3D ランゲーム</span>
+            <h2>カニジャンプ みくちゃんの だいぼうけん</h2>
           </div>
         </div>
         <p class="desc">
-          Three.js 製のふわふわ 3D カニ1号を操作！
-          奥から迫る乗用車をジャンプで飛び越え、背の高いトラックを横歩きでかわそう。
+          毛糸のカニ「みくちゃん」と、海・まち・おまつり・雪の国を走ろう！
+          風で飛んだ なふだの文字を 5 つ見つけると、だいじな名前を思い出せるよ。
         </p>
         <div class="tags">
-          <span class="tag">3D ファー表現</span>
-          <span class="tag">3レーン横歩き</span>
-          <span class="tag">ライト/ダーク対応</span>
-          <span class="tag">PWA 対応</span>
+          <span class="tag">4つの世界</span>
+          <span class="tag">お話つき</span>
+          <span class="tag">かんたん〜むずかしい</span>
+          <span class="tag">着せ替え</span>
         </div>
         <div class="score-bar">
           <span>👑 ベストスコア</span>
@@ -257,7 +258,7 @@
       </article>
     </div>
 
-    <footer>ブラウザだけで遊べるカニ1号ゲーム集（PC・スマホ両対応）</footer>
+    <footer>ブラウザだけで遊べるカニのゲーム集（PC・スマホ両対応）</footer>
     <p id="file-warn" style="display:none;margin-top:14px;background:#fffbeb;color:#92400e;border:2px solid #fcd34d;border-radius:14px;padding:12px 16px;font-size:13px;font-weight:800;line-height:1.6;">
       💡 <strong>2D DX はこのままボタンからすぐ遊べます！</strong><br />
       3D 版（.glbモデル読み込み）も遊ぶ場合は、ターミナルで この <code>kani_jump</code> フォルダで <code>npm start</code> を実行してください。

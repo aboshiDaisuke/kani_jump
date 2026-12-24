@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<title>みくちゃん アイコン用の切り抜き</title>
+<!--
+  背景が透明な 1024px の絵を作る。できた絵は 右クリックで保存して art/mikuchan_<色>.png に置き、npm run art を動かす。
+  ?color=pink&mood=happy&cheer=0.4&yaw=-8&t=1
+-->
+<style>body { margin: 0; background: #7cc8ff; } img { width: 512px; }</style>
+</head>
+<body>
+<script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { loadMikuchan, createMikuchan } from '/src/mikuchan.js';
+
+const q = new URLSearchParams(location.search);
+const num = (k, d) => Number(q.get(k) ?? d);
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setSize(2048, 2048, false); // 2 倍で描いて縮めると、毛先がなめらかになる
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.setClearColor(0, 0);
+const scene = new THREE.Scene();
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.5;
+const sun = new THREE.DirectionalLight(0xfff6e8, 2.6);
+sun.position.set(-1.5, 5, 4);
+scene.add(sun);
+await loadMikuchan();
+const m = createMikuchan({ color: q.get('color') ?? 'pink', quality: 'high' });
+m.setMood(q.get('mood') ?? 'happy');
+m.root.rotation.y = THREE.MathUtils.degToRad(num('yaw', -8));
+scene.add(m.root);
+for (let i = 0; i < num('t', 1) * 60; i++) m.update(1 / 60, { cheer: num('cheer', 0.4) });
+const camera = new THREE.PerspectiveCamera(13.5, 1, 0.1, 50);
+camera.position.set(0, 1.1, 11);
+camera.lookAt(0, 0.8, 0);
+renderer.render(scene, camera);
+const out = Object.assign(document.createElement('canvas'), { width: 1024, height: 1024 });
+const g = out.getContext('2d');
+g.imageSmoothingQuality = 'high';
+g.drawImage(renderer.domElement, 0, 0, 1024, 1024);
+const img = new Image();
+img.src = window.png = out.toDataURL('image/png');
+document.body.append(img);
+</script>
+</body>
+</html>

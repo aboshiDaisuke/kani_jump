@@ -9,6 +9,6 @@
     "build": "node scripts/build-all.mjs",
     "dev:2d": "npm --prefix 2d run dev",
     "dev:3d": "npm --prefix 3d run dev",
-    "test": "npm --prefix 2d test"
+    "test": "npm --prefix 2d test && npm --prefix 3d test"
   }
 }

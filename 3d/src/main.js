@@ -18,7 +18,7 @@ import { createTheater } from './theater.js';
 import { BEAT } from './movie.js';
 import { PLACES, SCENES, nextLetterOf, unseenScenes } from './story.js';
 import { paintLogo } from './logo.js';
-import { unlockAudio, isAudioRunning, setSfxOn, setBgmOn, sfx, bgm } from './audio.js';
+import { prepareAudio, unlockAudio, isAudioRunning, setSfxOn, setBgmOn, sfx, bgm } from './audio.js';
 
 const OFFER_TIME = 7;
 const RESUME_STEP = 0.5;
@@ -1178,6 +1178,7 @@ async function boot() {
       save.update((d) => { d.story.seen = Math.max(d.story.seen, index + 1); });
     },
   });
+  prepareAudio();
   goTitle();
   advance(0); // 画面を出す前に 1 枚描いておく (黒いコマを見せない)
   last = performance.now();
