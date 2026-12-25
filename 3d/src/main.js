@@ -1056,14 +1056,14 @@ function stepToy(dt) {
   if (moodLeft > 0 && (moodLeft -= dt) <= 0 && toy.state.dizzyLeft <= 0) view.miku.setMood('normal');
 }
 
-let last = 0;
 let gliding = false;
+let lost = false; // 端末に、絵を描く道具 (WebGL) を取り上げられた
 let manual = false; // テストで時間を手で進めているとき
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.1, (now - last) / 1000);
-  last = now;
-  if (!manual) advance(dt);
+  if (manual || lost) return;
+  const dt = view.next(now);
+  if (dt !== null) advance(dt);
 }
 
 function advance(dt) {
@@ -1155,11 +1155,36 @@ document.addEventListener('gesturestart', (e) => e.preventDefault());
 // はじまり
 // ---------------------------------------------------------------------------
 
+/**
+ * スマホは、うらに回っている間に 絵を描く道具を取り上げることがある。そのままだと画面が真っ黒のままなので、
+ * 貝がらを貯金してから、見えているときに読みこみ直す (続けて起きたら 20 秒あける)
+ */
+function recover() {
+  lost = true;
+  pause();
+  bankShells();
+  const KEY = 'kani-lost';
+  let wait = 300;
+  try {
+    wait = Math.max(wait, 20000 - (Date.now() - Number(sessionStorage.getItem(KEY) ?? 0)));
+  } catch { /* 使えない設定なら、そのまま */ }
+  const reload = () => {
+    if (document.hidden) return;
+    document.removeEventListener('visibilitychange', reload);
+    try { sessionStorage.setItem(KEY, Date.now()); } catch { /* 同上 */ }
+    location.reload();
+  };
+  setTimeout(() => {
+    document.addEventListener('visibilitychange', reload);
+    reload();
+  }, wait);
+}
+
 async function boot() {
   try {
     // 旗の文字は絵として描くので、先に文字の形がいる
     await Promise.all(['900 20px "M PLUS Rounded 1c"', '500 16px "Zen Maru Gothic"', '900 16px "Zen Maru Gothic"'].map((f) => document.fonts.load(f, 'みくちゃん'))).catch(() => {});
-    view = await createView({ canvas, look: save.data, onProgress: ui.progress });
+    view = await createView({ canvas, look: save.data, mode: save.data.settings.quality, onProgress: ui.progress });
   } catch (err) {
     const webgl = document.createElement('canvas').getContext('webgl2');
     ui.error(webgl ? 'よみこみに しっぱいしました。でんぱの よい ところで もういちど ひらいてね。' : 'この たんまつでは 3D が うごかないため あそべません。');
@@ -1181,7 +1206,7 @@ async function boot() {
   prepareAudio();
   goTitle();
   advance(0); // 画面を出す前に 1 枚描いておく (黒いコマを見せない)
-  last = performance.now();
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); recover(); });
   requestAnimationFrame(frame);
   document.documentElement.dataset.ready = 'true';
   if (new URLSearchParams(location.search).has('check')) import('./check.js').then((m) => m.showCheck(view, canvas));

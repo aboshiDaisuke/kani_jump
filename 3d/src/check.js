@@ -24,11 +24,12 @@ export function showCheck(view, canvas) {
     const total = gaps.reduce((a, b) => a + b, 0);
     const long = Math.max(...gaps);
     worst = Math.max(worst, long);
-    const { period, quality, ratio } = view.info;
+    const { period, every, quality, ratio, gpu, power } = view.info;
     const skips = gaps.filter((g) => g > period * 1.5).length;
     box.textContent = [
       `毎秒 ${Math.round((gaps.length * 1000) / total)} コマ（モニター ${Math.round(1000 / period)}Hz）`,
       `とんだコマ ${skips} / ${gaps.length}　長いコマ ${Math.round(long)}ms（最長 ${Math.round(worst)}ms）`,
+      `絵にかかる時間 ${gpu ? `${gpu.toFixed(1)}ms` : '測れない'}　${every > 1 ? `${every} 回に 1 回 描く` : '毎回 描く'}　見立て ${power ? `${power.perM.toFixed(1)} + ${power.fixed.toFixed(1)}` : 'なし'}`,
       `画質 段${view.level} ${quality}　絵 ${canvas.width}×${canvas.height}（細かさ ${ratio.toFixed(2)}）`,
       `画面 ${innerWidth}×${innerHeight} ×${devicePixelRatio}`,
       name,

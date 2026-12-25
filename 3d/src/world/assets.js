@@ -129,7 +129,8 @@ function arrayTexture(name, { cell, cols, count, size, srgb, anisotropy }) {
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.magFilter = THREE.LinearFilter;
   t.generateMipmaps = true;
-  t.anisotropy = anisotropy;
+  t.anisotropy = Math.min(anisotropy, sharpness);
+  t.onUpdate = letGo;
   t.needsUpdate = true;
   return t;
 }
@@ -140,10 +141,20 @@ function imageTexture(name, { srgb = true, wrap = THREE.ClampToEdgeWrapping, mip
   t.wrapS = t.wrapT = wrap;
   t.minFilter = mip ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
   t.generateMipmaps = mip;
-  t.anisotropy = anisotropy;
+  t.anisotropy = Math.min(anisotropy, sharpness);
   t.needsUpdate = true;
   return t;
 }
+
+let sharpness = 8;
+/** 斜めに見た絵のくっきりさの上限。弱いグラフィックでは下げる。textures() を初めて呼ぶ前に決める */
+export const setSharpness = (n) => { sharpness = n; };
+
+/** GPU へ送り終わったら、手もとの写しは捨てる (全部で約 100MB。スマホでは、これだけで落ちることがある) */
+const letGo = (t) => {
+  t.source.data.data = null;
+  t.onUpdate = null;
+};
 
 let shared = null;
 /** GPU に置くテクスチャ一式。ページで 1 組だけ作って使い回す */
@@ -165,6 +176,43 @@ export function textures() {
     shared.groundN[w] = arrayTexture(`ground_${w}_n`, { cell: 512, cols: 1, count: 3, size: 512, srgb: false, anisotropy: 4 });
   }
   return shared;
+}
+
+/**
+ * 空からの光を「上・横・下」の 3 色にまとめる (線形。lite.js が使う)。bounce = 地平線より下の、地面の色
+ * 空の絵の引き方は materials.js の skyUV と同じ
+ */
+export function skyAmbient(world, bounce) {
+  const W = 64;
+  const H = 32;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(images[`sky_${world}`], 0, 0, W, H);
+  const px = ctx.getImageData(0, 0, W, H).data;
+  const out = { up: new THREE.Color(0, 0, 0), side: new THREE.Color(0, 0, 0), down: new THREE.Color(0, 0, 0) };
+  const warp = (x, k) => (x * (1 + k)) / (1 + k * x);
+  const one = new THREE.Color();
+  const N = 1500;
+  for (let i = 0; i < N; i++) { // 球の上に、まんべんなく散らした向き
+    const y = 1 - (2 * (i + 0.5)) / N;
+    if (y > 0) {
+      const az = ((i * 0.381966) % 1) * 2 - 1;
+      const u = 0.5 + 0.5 * Math.sign(az) * warp(Math.abs(az), 3);
+      const v = warp(Math.asin(y) / (Math.PI / 2), 1.5);
+      const at = (Math.min(H - 1, Math.floor((1 - v) * H)) * W + Math.min(W - 1, Math.floor(u * W))) * 4;
+      one.setRGB(px[at] / 255, px[at + 1] / 255, px[at + 2] / 255, THREE.SRGBColorSpace);
+    } else one.copy(bounce);
+    for (const [to, w] of [[out.up, y], [out.side, Math.sqrt(1 - y * y) / Math.PI], [out.down, -y]]) {
+      if (w <= 0) continue;
+      const k = (4 * w) / N;
+      to.r += one.r * k;
+      to.g += one.g * k;
+      to.b += one.b * k;
+    }
+  }
+  return out;
 }
 
 /** 地平線のすぐ上の空の色 (線形)。霧の色に使うと、遠くの物が空にとける */

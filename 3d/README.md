@@ -39,7 +39,7 @@ npm run preview   # ビルド結果の確認（Service Worker も動く）
 | `dev/fit.html` | 画面の大きさを変えながら、文字の見切れと重なりを全部の画面で調べる |
 | `dev/icon.html` | アイコン用の、背景が透明なみくちゃんを作る |
 
-カクつくときは、アドレスの後ろに `?check` を付けて開くと、コマ数・画質の段・グラフィックの名前が左下に出る（公開ページでも使える）。
+カクつくときは、アドレスの後ろに `?check` を付けて開くと、コマ数・絵にかかる時間・画質の段・グラフィックの名前が左下に出る（公開ページでも使える）。
 
 コンソールの `window.__kani` で状態を見たり、`__kani.step(秒)` で早送りしたりできる。
 
@@ -52,6 +52,8 @@ npm run preview   # ビルド結果の確認（Service Worker も動く）
 | `src/story.js`・`scenes.js`・`theater.js` | お話のことば・見せ方・進行 |
 | `src/lobby.js`・`movie.js`・`playground.js` | スタート画面のムービーと遊び場 |
 | `src/view.js`・`quality.js`・`fx.js`・`reactions.js` | カメラ・粒・反応。画質の段と自動調整の判断は `quality.js` |
+| `src/pace.js`・`power.js` | コマの間隔をモニターにそろえる・始める前にグラフィックの力を見立てる |
+| `src/world/lite.js` | いちばん軽い画質の光（空からの光を 3 色で近似、つやと影なし） |
 | `src/mikuchan.js` | みくちゃんの毛並みと動き |
 | `src/world.js`・`src/world/` | 4 つの世界 |
 | `src/ui.js`・`input.js`・`save.js`・`style.css` | 画面・操作・記録・見た目 |

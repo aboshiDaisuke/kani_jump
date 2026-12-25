@@ -31,6 +31,7 @@ node $B/signs.mjs $W/goods $W/signs.png $W/decals.png                           
 python3 $B/pack.py $W/dl src/world/tex $W                                              # 縮めて束ねる
 blender -b --factory-startup -P $B/sky.py -- $W/dl $W/sky                              # 空と遠景 (1 世界 2 分ほど)
 python3 $B/pack_sky.py $W/sky src/world/tex beach town festival snow
+python3 $B/mend_sky.py src/world/tex/sky_beach.webp $W/sky_beach.webp && cp $W/sky_beach.webp src/world/tex/  # 浜の空の、切れた雲をかくす (作り直した物に 1 回だけ)
 ```
 
 - 看板の位置は `../sign_cells.json`、地面の絵は `../decal_cells.json`、葉は `../foliage_cells.json`。JS と Blender が同じ物を読む

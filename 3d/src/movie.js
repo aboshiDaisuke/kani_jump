@@ -214,7 +214,8 @@ export function createTake(shot, color) {
     sim += dt;
     const actions = [];
     while (acts.length && acts[0].at <= sim) actions.push(acts.shift().action);
-    const events = run.step(dt, { actions, hold: Boolean(shot.float) });
+    // 「スピードアップ」は、文字も音も出ないムービーでは画面がゆれるだけで、ぶつかったように見えるので伝えない
+    const events = run.step(dt, { actions, hold: Boolean(shot.float) }).filter((e) => e.type !== 'faster');
     if (crouches.length && crouches[0] <= sim) {
       crouches.shift();
       events.push({ type: 'crouch' });

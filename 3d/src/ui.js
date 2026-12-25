@@ -480,7 +480,8 @@ export function createUi(on) {
       const box = $('banner');
       box.append(node);
       node.addEventListener('animationend', () => node.remove());
-      while (box.children.length > 3) box.firstChild.remove();
+      // 4 枚めからは古い札をはずす。お話の文字を見つけた札は、読み終わる前にはずさない
+      while (box.children.length > 3) ([...box.children].find((n) => !n.classList.contains('found')) ?? box.firstChild).remove();
     },
     count(text, go = false) {
       $('countdown').hidden = !text;

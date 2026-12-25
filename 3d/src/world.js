@@ -2,8 +2,9 @@
 // 使い方の約束は、ゲーム側からは loadWorld / createWorld / createObstacle / createItem だけを呼ぶこと。
 import * as THREE from 'three';
 import { OBSTACLES, LETTERS, WORLDS } from './config.js';
-import { loadAssets, textures, horizonColor, props } from './world/assets.js';
+import { loadAssets, textures, horizonColor, skyAmbient, props } from './world/assets.js';
 import { materials, uniforms, setMaterialQuality, skyMaterial } from './world/materials.js';
+import { ambient as liteAmbient } from './world/lite.js';
 import { Builder, Slot, LENGTH, singleGeometry } from './world/chunks.js';
 import { LOOKS, blendLook, emptyLook, toward } from './world/looks.js';
 import { Stamp, setRenderer, dropBatches } from './world/batch.js';
@@ -14,6 +15,8 @@ const TRANSITION = 2; // 世界が切り替わるときに、光と空が変わ�
 const QUALITY = {
   high: { chunks: 7, behind: 1, ends: [30, 60], shadowTo: 32, shadowMap: [1024, 2048], sceneryShadow: true, haze: 1 },
   low: { chunks: 4, behind: 1, ends: [20, 50], shadowTo: 0, shadowMap: [512, 1024], sceneryShadow: false, haze: 1.3 },
+  // 影の絵を描かない。足もとの丸い陰 (view.js の blob と footing) だけにする
+  lite: { chunks: 4, behind: 1, ends: [14, 34], shadowTo: 0, shadowMap: [16, 16], sceneryShadow: false, haze: 1.3, noShadow: true },
 };
 
 // --- 読みこみ ----------------------------------------------------------------
@@ -77,11 +80,12 @@ export function createWorld({ scene, renderer, camera, quality = 'high' }) {
   sea.renderOrder = 2;
   scene.add(sky, sea);
 
-  let ambient = new Ambient(scene, quality === 'low');
+  let ambient = new Ambient(scene, quality !== 'high');
 
   // 写り込みと環境光: 世界ごとに空から作っておき、切り替え中は 2 枚を混ぜる
   const env = environments(renderer, tex);
   const horizon = Object.fromEntries(WORLDS.map(({ id }) => [id, horizonColor(id)]));
+  const softLight = Object.fromEntries(WORLDS.map(({ id }) => [id, skyAmbient(id, LOOKS[id].bounce)])); // lite の段で使う、空からの光
   const look = emptyLook();
   const from = emptyLook();
   const fog = new THREE.Color();
@@ -137,6 +141,9 @@ export function createWorld({ scene, renderer, camera, quality = 'high' }) {
     renderer.toneMappingExposure = look.exposure;
     scene.environmentIntensity = look.env;
     scene.environment = env.blend(previous, current, k);
+    for (const [to, part] of [[liteAmbient.uAmbUp, 'up'], [liteAmbient.uAmbSide, 'side'], [liteAmbient.uAmbDown, 'down']]) {
+      to.value.lerpColors(softLight[previous][part], softLight[current][part], k).multiplyScalar(look.env);
+    }
     scene.fog.color.copy(fog);
     scene.fog.density = look.haze * q.haze * 0.8;
     uniforms.uFog.value.copy(fog);
@@ -167,7 +174,9 @@ export function createWorld({ scene, renderer, camera, quality = 'high' }) {
   };
 
   const applyQuality = () => {
-    setMaterialQuality(q === QUALITY.low);
+    setMaterialQuality(quality);
+    sun.castShadow = !q.noShadow;
+    lamp.visible = !q.noShadow;
     sun.shadow.mapSize.set(...q.shadowMap);
     sun.shadow.map?.dispose();
     sun.shadow.map = null;
@@ -212,11 +221,12 @@ export function createWorld({ scene, renderer, camera, quality = 'high' }) {
     },
 
     setQuality(name) {
-      if (q === QUALITY[name]) return;
+      if (quality === name) return;
+      quality = name;
       q = QUALITY[name];
       applyQuality();
       ambient.dispose();
-      ambient = new Ambient(scene, name === 'low');
+      ambient = new Ambient(scene, name !== 'high');
     },
 
     update(dt, d, clock) {
@@ -253,6 +263,40 @@ export function createWorld({ scene, renderer, camera, quality = 'high' }) {
       ambient.scale(size.y / (2 * Math.tan((camera.fov * Math.PI) / 360)));
     },
 
+    /** 全部の世界の地面・景色・空気の粒を、いちどに置く (view.js が、シェーダーをまとめて用意するため) */
+    showAll() {
+      WORLDS.forEach(({ id }, i) => {
+        slots[i].show(i, plans[id].gate);
+        ambient.weight(id, 1);
+      });
+    },
+
+    /**
+     * 初めて見える瞬間に引っかからないよう、全部の材質・絵・形を先に GPU へ送っておく。
+     * 描く先が画面でないと別のシェーダーになり、遊んでいる途中で作り直しになるので、(読みこみ画面のうしろの) 画面へ描く
+     */
+    async warmUp(onStep) {
+      const eye = new THREE.PerspectiveCamera(60, 1, 0.1, 400);
+      eye.position.set(0, 5, 8);
+      eye.updateMatrixWorld();
+      slots.forEach((s) => s.root.traverse((o) => { o.frustumCulled = false; }));
+      for (const [i, { id }] of WORLDS.entries()) {
+        ambient.weight(id, 1);
+        for (const plan of [plans[id].gate, ...plans[id].list]) {
+          slots[0].show(0, plan);
+          slots[0].place(0, { ends: [1e3, 1e3], shadowTo: 1e3, sceneryShadow: true }, 1e3);
+          renderer.render(scene, eye);
+        }
+        env.blend(WORLDS[0].id, id, 0.5); // 世界の変わり目で空の光を混ぜるシェーダーも、ここで作る
+        onStep((i + 1) / WORLDS.length);
+        await new Promise((r) => setTimeout(r)); // 読みこみ画面を止めない
+      }
+      slots.forEach((s) => {
+        s.root.traverse((o) => { o.frustumCulled = true; });
+        s.index = null;
+      });
+    },
+
     dispose() {
       slots.forEach((s) => s.dispose());
       ambient.dispose();
@@ -266,32 +310,7 @@ export function createWorld({ scene, renderer, camera, quality = 'high' }) {
       scene.fog = null;
     },
   };
-  warmUp({ renderer, scene, camera, slots, ambient, world });
   return world;
-}
-
-/**
- * 初めて見える瞬間に引っかからないよう、全部の材質・絵・形を先に GPU へ送っておく。
- * 描く先が画面でないと別のシェーダーになり、遊んでいる途中で作り直しになるので、(読みこみ画面のうしろの) 画面へ描く
- */
-function warmUp({ renderer, scene, slots, ambient, world }) {
-  const eye = new THREE.PerspectiveCamera(60, 1, 0.1, 400);
-  eye.position.set(0, 5, 8);
-  eye.updateMatrixWorld();
-  world.update(0, 0, 0);
-  for (const { id } of WORLDS) {
-    ambient.weight(id, 1);
-    for (const plan of [plans[id].gate, ...plans[id].list]) {
-      slots.forEach((s) => s.root.traverse((o) => { o.frustumCulled = false; }));
-      slots[0].show(0, plan);
-      slots[0].place(0, { ends: [1e3, 1e3], shadowTo: 1e3, sceneryShadow: true }, 1e3);
-      renderer.render(scene, eye);
-    }
-  }
-  slots.forEach((s) => {
-    s.root.traverse((o) => { o.frustumCulled = true; });
-    s.index = null;
-  });
 }
 
 /** 岸の近くは細かく、沖は粗い海面の格子 (カメラと一緒に動かず、z = 0 に固定) */

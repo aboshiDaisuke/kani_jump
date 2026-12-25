@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { COLORS, HATS } from './config.js';
+import { liteLight } from './world/lite.js';
 
 const MODEL_URL = new URL('./models/mikuchan.glb', import.meta.url).href;
 
@@ -31,6 +32,7 @@ const MOODS = {
 const QUALITY = {
   high: { tufts: Infinity, wisps: Infinity, width: 1, tuft: 'Tuft' },
   low: { tufts: 3600, wisps: 450, width: 1.6, tuft: 'TuftLow' },
+  lite: { tufts: 2400, wisps: 0, width: 1.95, tuft: 'TuftLow' },
 };
 
 const YARN_ORDER = 0.75; // 地面 (0.5) を塗った後に描く。毛先の細い縁に、ページの背景の色が残らない
@@ -40,6 +42,7 @@ const PUPIL_REST = new THREE.Vector2(0.03, -0.16); // 内側へ少し・下へ�
 const PUPIL_RANGE = 0.36;
 const HATS_ON_EYES = new Set(['straw']); // 目玉の上にのる帽子。体がつぶれても目玉は丸いままなので、そのぶん持ち上げる
 
+let lite = false; // いちばん軽い段の、光の計算にするか (材質は全員で使い回すので、ここで 1 つ)
 let assets = null; // loadMikuchan() が 1 回だけ用意する
 let loading = null;
 
@@ -130,6 +133,19 @@ void growTuft() {
 }
 `;
 
+const all = new Set(); // 作った材質ぜんぶ (画質の段が変わったら作り直す)
+/** 材質の仕上げ。いちばん軽い段のときだけ、光の計算を軽い物に差しかえる */
+function finish(m, key) {
+  const edit = m.onBeforeCompile;
+  m.onBeforeCompile = (s) => {
+    edit(s);
+    if (lite) liteLight(s);
+  };
+  m.customProgramCacheKey = () => `miku-${key}${lite ? '-lite' : ''}`;
+  all.add(m);
+  return m;
+}
+
 /** 毛糸の材質。色とゆれを 1 匹ごとに持つ。fuzz: 輪郭のふわふわした糸くず (半透明で重ねる) */
 function makeYarnMaterial(uniforms, fuzz) {
   const m = new THREE.MeshStandardMaterial({ map: assets.tex.tuft, roughness: 1, side: THREE.DoubleSide });
@@ -200,8 +216,7 @@ function makeYarnMaterial(uniforms, fuzz) {
     wrapLight(s, 0.5);
     addStageLight(s);
   };
-  m.customProgramCacheKey = () => `miku-yarn-${fuzz}`;
-  return m;
+  return finish(m, `yarn-${fuzz}`);
 }
 
 /** 毛の下地。影だけは毛の厚みのぶん太らせて落とす */
@@ -209,8 +224,7 @@ function makeCoreMaterial(id) {
   const c = new THREE.Color(YARN[id].gap).lerp(new THREE.Color(YARN[id].mid), 0.5);
   const m = new THREE.MeshStandardMaterial({ color: c, roughness: 1 });
   m.onBeforeCompile = addStageLight; // 逆光のとき、毛のすきまから下地が黒い点に見えないように
-  m.customProgramCacheKey = () => 'miku-core';
-  return m;
+  return finish(m, 'core');
 }
 
 function makeCoreDepth() {
@@ -236,8 +250,7 @@ function makeFelt(params, fuzz = 0.5, grain = 0.8) {
     wrapLight(s, 0.25);
     addStageLight(s);
   };
-  m.customProgramCacheKey = () => `miku-felt-${fuzz}-${grain}`;
-  return m;
+  return finish(m, `felt-${fuzz}-${grain}`);
 }
 
 /** 手足の縁にうっすら浮く毛羽。フェルトの絵の明るい繊維だけを、少しふくらませた面に重ねる */
@@ -253,8 +266,7 @@ function makeFeltFuzz() {
       diffuseColor.a = smoothstep( thin, thin + 0.22, fiber ) * ( 0.12 + 0.60 * edge );`);
     wrapLight(s, 0.5);
   };
-  m.customProgramCacheKey = () => 'miku-felt-fuzz';
-  return m;
+  return finish(m, 'felt-fuzz');
 }
 
 const EYE_FRAGMENT = /* glsl */ `
@@ -375,8 +387,7 @@ function makeEyeMaterial(uniforms) {
       .replace('#include <normal_fragment_maps>', 'normal = normalize( normal + 0.8 * ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );');
     wrapLight(s, 0.6);
   };
-  m.customProgramCacheKey = () => 'miku-eye';
-  return m;
+  return finish(m, 'eye');
 }
 
 // ---------------------------------------------------------------------------
@@ -446,8 +457,8 @@ function prepare(gltf) {
     limbFuzz: makeFeltFuzz(),
     mouth: makeFelt({ color: FELT_WHITE, emissive: 0xffffff, emissiveIntensity: 0.07, normalScale: new THREE.Vector2(0.6, 0.6) }, 0.2, 0.5),
     Soft: makeFelt(solid, 0.6),
-    Shiny: new THREE.MeshStandardMaterial({ ...solid, roughness: 0.26, metalness: 0.12 }),
-    Weave: new THREE.MeshStandardMaterial({ ...solid, map: tex.straw, normalMap: tex.strawNormal, roughness: 0.75, side: THREE.DoubleSide }),
+    Shiny: finish(new THREE.MeshStandardMaterial({ ...solid, roughness: 0.26, metalness: 0.12 }), 'plain'),
+    Weave: finish(new THREE.MeshStandardMaterial({ ...solid, map: tex.straw, normalMap: tex.strawNormal, roughness: 0.75, side: THREE.DoubleSide }), 'plain'),
   };
   for (const { id } of HATS) {
     const parts = Object.values(node).filter((o) => o.name.startsWith(`Hat_${id}_`));
@@ -574,7 +585,7 @@ export function createMikuchan({ color = 'pink', hat = 'none', quality = 'high' 
       if (part.kind === 'Fluff') {
         fluffUniforms.uWidth.value = state.quality === 'high' ? 1 : 1.25;
         fluffMat ??= makeOwn(makeYarnMaterial, fluffUniforms, false);
-        mesh(part[state.quality], fluffMat, { cast: false, parent: hatRoot }).renderOrder = YARN_ORDER;
+        mesh(part[state.quality === 'high' ? 'high' : 'low'], fluffMat, { cast: false, parent: hatRoot }).renderOrder = YARN_ORDER;
       } else {
         mesh(part.geo, assets.lib[part.kind], { parent: hatRoot });
       }
@@ -609,8 +620,13 @@ export function createMikuchan({ color = 'pink', hat = 'none', quality = 'high' 
       fur.geometry = assets.fur[state.quality];
       fuzz.geometry = assets.fuzz[state.quality];
       yarnUniforms.uWidth.value = QUALITY[state.quality].width;
-      limbs.material = assets.lib.limb[state.quality];
+      limbs.material = assets.lib.limb[state.quality === 'high' ? 'high' : 'low'];
       limbFuzz.visible = state.quality === 'high';
+      fuzz.visible = QUALITY[state.quality].wisps > 0;
+      if (lite !== (state.quality === 'lite')) {
+        lite = !lite;
+        for (const m of all) m.needsUpdate = true;
+      }
       buildHat();
     },
     update(dt, pose = {}) {
@@ -621,7 +637,10 @@ export function createMikuchan({ color = 'pink', hat = 'none', quality = 'high' 
     dispose() {
       root.removeFromParent();
       skeleton.dispose();
-      for (const m of own) m.dispose();
+      for (const m of own) {
+        all.delete(m);
+        m.dispose();
+      }
     },
   };
 

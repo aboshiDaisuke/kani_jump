@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { textures, layers, foliageCells } from './assets.js';
 import { trailTexture, TRAIL_LENGTH } from './trail.js';
+import { liteLight } from './lite.js';
 
 /** 世界の見た目が切り替わるときに動く値。全部の材質が同じ物を参照する */
 export const uniforms = {
@@ -124,12 +125,14 @@ function patch(material, key, edit) {
     Object.assign(shader.uniforms, uniforms);
     world(shader);
     edit(shader);
+    if (tier === 'lite') liteLight(shader);
   };
-  material.customProgramCacheKey = () => `kani-${key}-${material.userData.low ? 'low' : 'high'}`;
+  material.customProgramCacheKey = () => `kani-${key}-${tier}`;
   return material;
 }
 
 let made = null;
+let tier = 'high'; // いまの画質の段。'high' | 'low' | 'lite'
 
 export function materials() {
   if (made) return made;
@@ -603,15 +606,15 @@ function waterMaterial(tex) {
   });
 }
 
-/** 画質 low では法線マップと細かい反射を省く */
-export function setMaterialQuality(low) {
+/** 画質 low では法線マップと細かい反射を省く。lite では、さらに光の計算を軽くする (lite.js) */
+export function setMaterialQuality(name) {
+  if (tier === name) return;
+  tier = name;
   const m = materials();
   for (const x of [m.solid, m.leaf, m.decal, ...Object.values(m.ground)]) {
-    if (!!x.userData.low === low) continue;
-    x.userData.low = low;
     x.defines = { ...x.defines };
-    if (low) x.defines.LOWQ = '';
-    else delete x.defines.LOWQ;
+    if (tier === 'high') delete x.defines.LOWQ;
+    else x.defines.LOWQ = '';
     x.needsUpdate = true;
   }
 }
