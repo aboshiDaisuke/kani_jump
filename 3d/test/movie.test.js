@@ -4,7 +4,7 @@ import { SHOTS, BEAT, beatOf, cameraAt, createMovie, createTake, placeCamera } f
 import { createLobby, createWipe } from '../src/lobby.js';
 import { createRun } from '../src/sim.js';
 import { openSave } from '../src/save.js';
-import { COLORS, OBSTACLES, WORLDS } from '../src/config.js';
+import { COLORS, LANES, OBSTACLES, WORLDS } from '../src/config.js';
 
 const FRAME = 1 / 60;
 const VIEWS = {
@@ -127,4 +127,20 @@ test('ムービーは終わらず、1 周すると最初のカットに戻る', 
   const movie = createMovie();
   for (let i = 0; i < SHOTS.length; i++) movie.cut();
   assert.equal(movie.index, 0);
+});
+
+test('ムービーのよけ: 動く少し前から行き先のレーンが分かり、動いたあとも同じ所を指す', () => {
+  const take = createTake(SHOTS.find((s) => s.id === 'slalom'), 'pink');
+  let early = 0;
+  let last = take.run.state.player.lane;
+  for (let i = 0; i < take.seconds * 60; i++) {
+    const soon = take.laneSoon(0.13);
+    if (soon !== LANES[take.run.state.player.lane]) early += 1;
+    assert.ok(LANES.includes(soon));
+    take.step(1 / 60);
+    const { lane } = take.run.state.player;
+    if (lane !== last) assert.equal(soon, LANES[lane], '行き先が当たっている');
+    last = lane;
+  }
+  assert.ok(early >= 15, `早めに分かったコマ ${early}`); // 3 回よけるので、1 回あたり 5 コマ以上
 });

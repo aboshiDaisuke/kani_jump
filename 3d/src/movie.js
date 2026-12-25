@@ -67,11 +67,11 @@ export const SHOTS = [
     cam: [[0, { az: 14, el: 7, w: 4.4, fov: 80, y: 1.0, roll: 5, follow: 0.7 }], [1, { az: -10, el: 5, w: 3.9, fov: 78, y: 1.0, roll: -6, follow: 0.7 }], [2.1, { az: 12, el: 5, w: 3.9, fov: 80, y: 1.0, roll: 6, follow: 0.7 }], [4, { az: -8, el: 6, w: 4.2, fov: 82, y: 1.0, roll: -2, follow: 0.7 }]],
   },
   {
-    id: 'slide', world: 'beach', from: 1950, dir: -1, beats: 3, keyBeat: 1, // 見せ場 = 門の下
+    id: 'slide', world: 'beach', from: 1950, dir: -1, beats: 3, keyBeat: 1, // 見せ場 = 門の下。カメラも門の真ん中を通す (よけいに横へ回すと、柱が顔の前を横切る)
     acts: [[-0.3, 'down'], [0.55, 'left']],
     things: [...row(0, 'bar'), ...shells(-0.6, 0.35, 7, 2, () => 0.4), ...shells(0.7, 1.4, 6, 0)],
     mood: [[0, 'normal'], [1.2, 'happy']],
-    cam: [[0, { az: -34, el: 1, w: 3.8, fov: 74, y: 0.7, roll: -4 }], [1, { az: -20, el: -1, w: 2.7, fov: 70, y: 0.55 }], [3, { az: 24, el: 0, w: 3.0, fov: 76, y: 0.8, roll: 5 }]],
+    cam: [[0, { az: -34, el: 1, w: 3.8, fov: 74, y: 0.7, roll: -4 }], [1, { az: -6, el: -1, w: 2.7, fov: 70, y: 0.55 }], [3, { az: 24, el: 0, w: 3.0, fov: 76, y: 0.8, roll: 5 }]],
   },
   {
     id: 'car', world: 'town', from: 760, dir: -1, beats: 4, keyBeat: 2, // 見せ場 = 車の真上
@@ -236,6 +236,16 @@ export function createTake(shot, color) {
     get rate() { return rateAt(shot, real - shot.keyBeat * BEAT); },
     get mood() { return shot.mood.findLast(([b]) => b <= real / BEAT)?.[1] ?? 'normal'; },
     get camera() { return cameraAt(shot, real / BEAT); },
+    /** soon 秒あとにいるはずのレーンの x (m)。動く時刻は台本で決まっているので、早めに動き始めて、なめらかによけられる */
+    laneSoon(soon) {
+      let { lane } = run.state.player;
+      for (const { at, action } of acts) {
+        if (at > sim + soon) break;
+        if (action === 'left') lane = Math.max(0, lane - 1);
+        if (action === 'right') lane = Math.min(LANES.length - 1, lane + 1);
+      }
+      return LANES[lane];
+    },
     /** 体の向き (0 = 走る向きのまま) */
     get yaw() { return shot.yaw?.(real) ?? 0; },
     get done() { return real >= seconds - 1e-6; },

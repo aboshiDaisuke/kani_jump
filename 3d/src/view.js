@@ -11,7 +11,7 @@ import { FILM } from './world/looks.js';
 import { createFx, DUST as dust } from './fx.js';
 import { placeCamera, whip } from './movie.js';
 import { mark, restart } from './world/trail.js';
-import { WORLDS, OBSTACLES, ITEMS, LETTERS, HATS } from './config.js';
+import { WORLDS, OBSTACLES, ITEMS, LETTERS, HATS, PHYSICS } from './config.js';
 import { paceOf, movePlayerLane, moverPosition } from './sim.js';
 import { LEVELS, LOW, ratioOf, firstLevel, createAuto, watchPeriod } from './quality.js';
 import { createPacer, calmEvery } from './pace.js';
@@ -420,6 +420,7 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
     holder.add(miku.root);
     sized = '';
     resize();
+    renderer.render(scene, camera); // 大きさを戻すと絵が消える。つぎのコマまで真っ黒に見えないよう、すぐ描く
     return out;
   }
 
@@ -429,12 +430,21 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
   function resize() {
     width = Math.max(1, window.innerWidth);
     height = Math.max(1, window.innerHeight);
+    camera.aspect = width / height;
     const ratio = ratioOf(level, screenSize());
     const next = `${width}x${height}x${ratio}`;
     if (next === sized) return;
     sized = next;
     renderer.setPixelRatio(ratio);
     renderer.setSize(width, height, false);
+  }
+  /**
+   * 窓の大きさが変わった。キャンバスの大きさを変えると絵が消えるので、ここでは変えずに、つぎに描く直前 (frame) で変える。
+   * 描かない番のコマ (pace.js の every) に当たると、消えたままの真っ黒な画面が一瞬見えてしまう
+   */
+  function measureWindow() {
+    width = Math.max(1, window.innerWidth);
+    height = Math.max(1, window.innerHeight);
     camera.aspect = width / height;
   }
   /**
@@ -459,7 +469,7 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
     }
     auto.rest();
   }
-  window.addEventListener('resize', resize);
+  window.addEventListener('resize', measureWindow);
   resize();
 
   // ---- 自動画質 (判断は quality.js) ----
@@ -596,8 +606,10 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
   let road = ROAD_START; // 景色の道のり。走った距離のぶんだけ動かすので、回が替わっても景色はつながる
   let drift = 0; // 走りだすとき、門が本当の境目に立つように景色をずらす残り (m)
   // ムービーでの横の動き。ルールの上では 0.1 秒で となりへ移って急に止まるので、そのまま撮ると、景色ごと何かにぶつかったように見える。
-  // みくちゃんをなめらかに動かし、カメラは少しおくれて追う
-  const filmed = { miku: { x: 0, v: 0 }, camera: { x: 0, v: 0 } };
+  // みくちゃんをなめらかに動かし、カメラはぴったり付ける (カメラを別におくらせると、よけるたびに みくちゃんが画面の真ん中から外れる)
+  const filmed = { x: 0, v: 0, to: 0 };
+  const SWERVE = 14; // よける速さ。小さいほど ゆったり
+  const EARLY = 0.13; // なめらかにすると遅れるぶん、早く動き始める (秒)
   let lagged = 0; // いま、ルールの上の場所から どれだけおくれているか (m)
   const walked = { run: null, travel: 0 };
   let coast = 0; // ムービーを止めたあと、景色が流れて止まるまでの速さ
@@ -662,6 +674,31 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
   const toFace = new THREE.Vector3();
   const toShell = new THREE.Vector3();
   /**
+   * ムービーで、カメラが物の中にいるか、表面から pad m より近いか。
+   * 車などの中を通りぬけると、内がわの黒い面で画面が一瞬まっ暗になり、ちらついて見えるので、その間はかくす
+   */
+  const SOLID = new Set(['wall', 'mover', 'low', 'critter']); // 門と鳥のむれは、すきまを通りぬけて見せる
+  const eye = new THREE.Vector3();
+  const turn = new THREE.Quaternion();
+  function swallowsLens(v, pad) {
+    if (current !== 'movie') return false;
+    const { root } = v;
+    if (!v.box) { // 形の大きさは変わらないので、1 度だけ測る
+      v.box = new THREE.Box3();
+      root.updateWorldMatrix(true, true); // updateMatrixWorld だと、その場で まとめ描きの一覧に載ってしまい、かくせない (world/batch.js)
+      const inverse = root.matrixWorld.clone().invert();
+      root.traverse((x) => {
+        const geometry = x.geometry ?? x.source?.geometry;
+        if (!geometry) return;
+        if (!geometry.boundingBox) geometry.computeBoundingBox();
+        v.box.union(geometry.boundingBox.clone().applyMatrix4(x.matrixWorld).applyMatrix4(inverse));
+      });
+    }
+    eye.copy(camera.position).sub(root.position).applyQuaternion(turn.copy(root.quaternion).invert());
+    return v.box.distanceToPoint(eye) < pad;
+  }
+
+  /**
    * ムービーで、貝がらが みくちゃんや画面をふさがないようにする大きさ (0.01..1)。
    * カメラに近い物ほど小さくし、顔の前に来た物は、目と口にかからない所まで小さくする
    */
@@ -702,6 +739,7 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
       const spec = OBSTACLES[o.kind];
       v.root.position.set(o.x, o.y + (spec.bottom > 0 && dir > 0 ? outOfSight(z, spec.bottom) : 0), z);
       v.root.rotation.y = dir < 0 && spec.approach ? Math.PI : 0; // 迫ってくる物は、進む向きに顔を向ける
+      v.root.visible = !(SOLID.has(o.kind) && swallowsLens(v, 0.4));
       v.stamp = clock;
       v.update(dt, clock);
     }
@@ -775,6 +813,7 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
         root.scale.set(1 + k * 0.28, 1 - k * 0.86, 1 + k * 0.28);
         if (l.age > 0.3) root.scale.multiplyScalar(Math.max(0.01, 1 - (l.age - 0.3) / 0.12));
       }
+      root.visible = !swallowsLens(l.v, 1.5); // はじけとんだ物が、レンズの前をかすめて画面をおおわないように
       if (l.age > LEAVE_TIME[l.kind]) {
         release(l.v);
         leaving.splice(i, 1);
@@ -921,7 +960,7 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
       shake = 0;
       const p = take.run.state.player;
       Object.assign(body, { x: p.x, y: p.y, z: 0, yaw: dir > 0 ? Math.PI : 0, lean: 0, spinning: false, tumble: 0, scale: p.scale > 1 ? FEVER_SCALE : 1 });
-      for (const s of Object.values(filmed)) Object.assign(s, { x: p.x, v: 0 });
+      Object.assign(filmed, { x: p.x, v: 0, to: p.x });
       api.setWorld(take.shot.world, true);
       restart(road, p.x, take.shot.still ? 0 : dir);
     },
@@ -969,6 +1008,7 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
 
     /** 毎フレーム。場面は enter() で決まる: 'movie' | 'title' | 'run' | 'result' | 'shop' */
     frame(real, { run, playground, take, moving = 1 }) {
+      resize();
       const dt = current === 'movie' ? real * take.rate : real; // ムービーの見せ場では、時間がゆっくりになる
       clock += dt;
       cheerLeft = Math.max(0, cheerLeft - dt);
@@ -979,7 +1019,9 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
         const s = take.run.state;
         const p = ahead(s.player, take.run.lead);
         const lane = p.x;
-        p.x = follow(filmed.miku, lane, 22, dt);
+        const goal = take.laneSoon(EARLY);
+        filmed.to += clamp(goal - filmed.to, -PHYSICS.laneSpeed * dt, PHYSICS.laneSpeed * dt);
+        p.x = follow(filmed, filmed.to, SWERVE, dt);
         lagged = p.x - lane;
         speed = s.speed;
         flow = dir * speed;
@@ -990,7 +1032,7 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
         if (s.powers.fever) fx.trail(p.x, p.y + 1, 0.4, clock);
         if (speed > 0.5 && p.mode !== 'air' && Math.random() < dt * (p.mode === 'slide' ? 60 : 26)) fx.dust(p.x, 1, 0, dust[worldId]);
         fx.wind(dt, { world: worldId, near: cam.z, flow, gust: take.shot.wind });
-        const shot = placeCamera(take.camera, { x: follow(filmed.camera, lane, 13, dt), y: p.y }, { width, height, free });
+        const shot = placeCamera(take.camera, { x: p.x, y: p.y }, { width, height, free });
         shot.ox += whip(take) * width * (take.side ?? 1);
         moveCamera({ tz: 0, ...shot }, real, Infinity);
         syncRun(take.run, dt); // カメラを置いたあと。先にすると、カットの最初の 1 コマだけ、前のカメラから見た大きさの貝がらが顔をかくす
