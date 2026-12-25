@@ -6,6 +6,7 @@ three.js には (x, z, -y) で渡すので、正面は +Z になる。
 頂点に持たせる物 (JS の materials.js と対):
   COLOR_0 = 色 (線形 RGB) と、焼き込んだ陰 (A)
   _SURF   = (層の番号, 粗さ, 金属, 発光)   層 255 は看板アトラス
+  POSITION の 4 つ目 = 風でのゆれ (0 = 動かない、1..127 = つり下がった物、128..254 = 布)。sway_code を参照
 """
 import json
 import math
@@ -49,6 +50,7 @@ class Part:
         self.turn = False
         self.shade = None
         self.keep = False
+        self.sway = None  # 頂点ごとの、風でゆれる幅 (m)。+ = つり下がった物、- = 布
 
     # --- 置き方 ---
     def _apply(self, m):
@@ -87,6 +89,11 @@ class Part:
         self.color = srgb(color) if isinstance(color, str) else color
         return self
 
+    def wind(self, fn, cloth=True):
+        """風でゆれる幅 (m) を頂点ごとに決める fn(Vector) → 0..0.5。いまの置き場所で計算し、後から動かしてもよい"""
+        self.sway = [max(0.0, fn(p)) * (-1 if cloth else 1) for p in self.v]
+        return self
+
     def grade(self, fn):
         """頂点ごとの色 fn(Vector) → (r, g, b)。最後の形に対して計算する"""
         self.shade = fn
@@ -106,7 +113,7 @@ class Part:
     def copy(self):
         self._bake_uv()
         o = Part(self.v, self.f, [list(q) for q in self.uv], self.sharp)
-        for k in ("layer", "color", "rough", "metal", "emit", "sign", "turn", "shade", "keep"):
+        for k in ("layer", "color", "rough", "metal", "emit", "sign", "turn", "shade", "keep", "sway"):
             setattr(o, k, getattr(self, k))
         return o
 
@@ -294,13 +301,13 @@ def upright(poly, d, bevel=0.0):
     return slab(poly, d, bevel).rx(90).at(0, d / 2, 0)
 
 
-def blob(r, seed=0, amp=0.25, freq=1.2, sub=2, squash=(1, 1, 1)):
-    """でこぼこした塊 (岩・雪・砂)"""
+def blob(r, seed=0, amp=0.25, freq=1.2, sub=2, squash=(1, 1, 1), octaves=4):
+    """でこぼこした塊 (岩・雪・砂)。octaves を減らすと、角のないなめらかなふくらみになる"""
     bm = bmesh.new()
     bmesh.ops.create_icosphere(bm, subdivisions=sub, radius=1)
     off = Vector((seed * 7.1, seed * 3.7, seed * 1.3))
     for v in bm.verts:
-        k = 1 + amp * noise.fractal(v.co * freq + off, 0.9, 2.0, 4)
+        k = 1 + amp * noise.fractal(v.co * freq + off, 0.9, 2.0, octaves)
         v.co = Vector((v.co.x * squash[0], v.co.y * squash[1], v.co.z * squash[2])) * r * k
     bm.verts.index_update()
     return from_bm(bm, 180)
@@ -330,7 +337,10 @@ def recut(p, size):
     """長い辺を size m より短く切る。頂点に焼く陰がなめらかになる"""
     p._bake_uv()
     bm = bmesh.new()
+    wl = bm.verts.layers.float.new("sway")  # 切っても、間の値になる
     vs = [bm.verts.new(c) for c in p.v]
+    for v, s in zip(vs, p.sway or ()):
+        v[wl] = s
     uvl = bm.loops.layers.uv.new()
     for q, t in zip(p.f, p.uv):
         try:
@@ -347,6 +357,7 @@ def recut(p, size):
     bm.verts.index_update()
     o = p.copy()
     o.v = [v.co.copy() for v in bm.verts]
+    o.sway = [v[wl] for v in bm.verts] if p.sway else None
     o.f = [tuple(v.index for v in f.verts) for f in bm.faces]
     o.uv = [[tuple(lp[uvl].uv) for lp in f.loops] for f in bm.faces]
     bm.free()
@@ -432,9 +443,15 @@ def extent(p):
     return STEPS[0] if p.keep else max(max(v[k] for v in p.v) - min(v[k] for v in p.v) for k in range(3))
 
 
+def sway_code(m):
+    """ゆれる幅 (m。0.5 まで) → 0..254"""
+    k = min(127, round(abs(m) / 0.5 * 127))
+    return 0 if k == 0 else k if m > 0 else min(254, 127 + k)
+
+
 def assemble(prop):
     """部品を 1 つの Blender メッシュにし、角ごとの法線・色・素材を用意する"""
-    verts, faces, uvs, nrms, cols, surfs = [], [], [], [], [], []
+    verts, faces, uvs, nrms, cols, surfs, sways = [], [], [], [], [], [], []
     big = [0] * len(STEPS)
     for p in sorted(prop.parts, key=lambda p: sum(extent(p) < s for s in STEPS)):
         if prop.fine and p.sign is None:
@@ -465,13 +482,14 @@ def assemble(prop):
                 uvs.append((v * k_uv, u * k_uv) if p.turn else (u * k_uv, v * k_uv))
                 cols.append(col[i])
                 surfs.append(surf)
+                sways.append(sway_code(p.sway[i]) if p.sway else 0)
         verts += p.v
         big = [len(faces) if extent(p) >= s else n for s, n in zip(STEPS, big)]
     me = bpy.data.meshes.new(prop.name)
     me.from_pydata([tuple(v) for v in verts], [], faces)
     if len(me.polygons) != len(faces):
         raise SystemExit(f"{prop.name}: 面の数が合わない")
-    return me, uvs, nrms, cols, surfs, big
+    return me, uvs, nrms, cols, surfs, big, sways
 
 
 def bake_ao(me, prop):
@@ -529,7 +547,7 @@ def unbury(me, ao):
 
 
 def solid(prop):
-    me, uvs, nrms, cols, surfs, big = assemble(prop)
+    me, uvs, nrms, cols, surfs, big, sways = assemble(prop)
     ao = unbury(me, bake_ao(me, prop))
     me.calc_loop_triangles()
     tri = np.empty(len(me.loop_triangles) * 3, np.int32)
@@ -546,7 +564,7 @@ def solid(prop):
     inv = inv.ravel()
     ao = (np.bincount(inv, ao) / np.bincount(inv))[inv].astype(np.float32)
     return dict(pos=pos, nrm=np.array(nrms, np.float32), uv=np.array(uvs, np.float32),
-                col=np.concatenate([np.array(cols, np.float32), ao[:, None]], 1), surf=np.array(surfs, np.float32), tri=tri, big=big)
+                col=np.concatenate([np.array(cols, np.float32), ao[:, None]], 1), surf=np.array(surfs, np.float32), tri=tri, big=big, sway=np.array(sways, np.int32))
 
 
 def leaves(prop):
@@ -595,7 +613,9 @@ class Glb:
         nrm = np.stack([g["nrm"][:, 0], g["nrm"][:, 2], -g["nrm"][:, 1]], 1)
         step = max(float(np.abs(pos).max()), 1e-3) / 32000
         n = len(pos)
-        q = np.zeros((n, 11 if g["surf"] is None else 11), np.int32)
+        q = np.zeros((n, 12), np.int32)
+        if g.get("sway") is not None:
+            q[:, 11] = g["sway"]
         q[:, 0:3] = np.round(pos / step)
         q[:, 3:6] = np.round(np.clip(nrm, -1, 1) * 127)
         uvq = np.round(g["uv"] * uv_steps)
@@ -622,6 +642,7 @@ class Glb:
         m = len(uq)
         p16 = np.zeros((m, 4), np.int16)
         p16[:, :3] = uq[:, :3]
+        p16[:, 3] = uq[:, 11]
         n8 = np.zeros((m, 4), np.int8)
         n8[:, :3] = uq[:, 3:6]
         rgb = uq[:, 8]

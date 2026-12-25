@@ -62,7 +62,8 @@ export const SHOTS = [
     id: 'slalom', world: 'snow', from: 1420, dir: 1, beats: 4, keyBeat: 1.0, // 見せ場 = 1 回目のギリギリ
     acts: [[-0.23, 'left'], [0.37, 'right'], [0.97, 'right']],
     things: [...row(0, 'wall', [1, 2]), ...row(0.6, 'wall', [0]), ...row(1.2, 'wall', [0, 1]), ...shells(0.05, 0.3, 3, 0), ...shells(0.65, 0.95, 3, 1), ...shells(1.25, 1.8, 5, 2)],
-    mood: [[0, 'normal']],
+    mood: [[0, 'normal'], [1.15, 'happy'], [2.7, 'normal']],
+    yaw: (t) => Math.PI * (smooth(clamp01((t - 0.62) / 0.26)) + smooth(clamp01((t - 1.55) / 0.3))), // よけたら、くるっとふりむいて にこっ。もう半回転で前へ
     cam: [[0, { az: 14, el: 7, w: 4.4, fov: 80, y: 1.0, roll: 5, follow: 0.7 }], [1, { az: -10, el: 5, w: 3.9, fov: 78, y: 1.0, roll: -6, follow: 0.7 }], [2.1, { az: 12, el: 5, w: 3.9, fov: 80, y: 1.0, roll: 6, follow: 0.7 }], [4, { az: -8, el: 6, w: 4.2, fov: 82, y: 1.0, roll: -2, follow: 0.7 }]],
   },
   {
@@ -81,10 +82,10 @@ export const SHOTS = [
   },
   {
     id: 'fever', world: 'festival', from: 1100, dir: -1, beats: 5, keyBeat: 2, power: 'fever', // 見せ場 = だるまをはじく
-    acts: [[-0.55, 'left'], [0.45, 'right'], [0.95, 'jump']],
-    things: [...row(0, 'mover', [0]), ...row(-0.75, 'low', [1]), ...row(0.75, 'low', [1]), ...row(0.36, 'critter', [0]), ...row(1.45, 'critter', [1]), ...row(0.1, 'wall', [2]), ...row(1.1, 'wall', [2])],
+    acts: [[-0.55, 'left'], [0.45, 'right'], [0.95, 'jump']], slow: { from: 0, to: 0.34, rate: 0.35 },
+    things: [...row(0, 'mover', [0]), ...row(-0.75, 'low', [1]), ...row(0.75, 'low', [1]), ...row(0.36, 'critter', [0]), ...row(1.45, 'critter', [1]), ...row(1.1, 'wall', [2])],
     mood: [[0, 'happy']],
-    cam: [[0, { az: -22, el: 8, w: 6.0, fov: 74, y: 1.35, roll: 3 }], [2, { az: -16, el: 7, w: 5.0, fov: 76, y: 1.35, roll: -3 }], [3.4, { az: -14, el: 5, w: 4.8, fov: 78, y: 1.35, roll: 4 }], [5, { az: 0, el: -4, w: 4.2, fov: 80, y: 1.6, up: 1 }]],
+    cam: [[0, { az: 24, el: 9, w: 6.0, fov: 70, y: 1.35, roll: -3 }], [1.8, { az: 38, el: 20, w: 5.2, fov: 62, y: 1.35, roll: 3 }], [2.7, { az: 22, el: 12, w: 5.0, fov: 70, y: 1.4 }], [3.4, { az: -6, el: 6, w: 4.8, fov: 76, y: 1.4, roll: -3 }], [5, { az: 0, el: -4, w: 4.2, fov: 80, y: 1.6, up: 1 }]],
   },
   {
     id: 'crane', world: 'snow', from: 1500, dir: -1, beats: 4, keyBeat: 1, float: true, spin: true, // 見せ場 = 空中のてっぺん。ピンクは滑空、赤は 2 段ジャンプ

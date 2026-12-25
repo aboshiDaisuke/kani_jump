@@ -8,6 +8,7 @@
 //   sky / water
 import * as THREE from 'three';
 import { textures, layers, foliageCells } from './assets.js';
+import { trailTexture, TRAIL_LENGTH } from './trail.js';
 
 /** 世界の見た目が切り替わるときに動く値。全部の材質が同じ物を参照する */
 export const uniforms = {
@@ -21,6 +22,7 @@ export const uniforms = {
   uSunDir: { value: new THREE.Vector3(0, 1, 0) },
   uSunColor: { value: new THREE.Color() },
   uWind: { value: 1 },
+  uWake: { value: 0 }, // みくちゃんが走る勢い。+ は向こうへ、- はこちらへ
   uSkyA: { value: null },
   uSkyB: { value: null },
   uSkyMix: { value: 0 },
@@ -56,6 +58,50 @@ vec3 perturb(vec3 n, vec2 uv, vec2 nm, float k, float face) {
   float det = max(dot(t, t), dot(b, b));
   float inv = det == 0.0 ? 0.0 : inversesqrt(det);
   return normalize(t * inv * nm.x * k * face + b * inv * nm.y * k * face + n);
+}`;
+
+/**
+ * 旗・のぼり・のれん・ちょうちんのゆれ。aLight.a に焼いた幅だけ動く (1 = 動かない)。
+ * 位相は道のりと混ぜるので、景色が流れても同じ旗は同じゆれ方をし、つながった布は切れない
+ */
+const SWAY_PARS = /* glsl */ `
+uniform float uTime; uniform float uDist; uniform float uWind; uniform float uWake;
+vec3 swayBy; vec3 swayTilt; float swayCloth;
+void sway(float code, vec3 p) {
+  swayBy = vec3(0.0); swayTilt = vec3(0.0); swayCloth = 0.0;
+  float k = floor((1.0 - code) * 255.0 + 0.5);
+  if (k < 0.5) return;
+  swayCloth = step(127.5, k);
+  float amp = (k - 127.0 * swayCloth) / 254.0;
+  vec4 w = vec4(p, 1.0);
+  #ifdef USE_INSTANCING
+    w = instanceMatrix * w;
+  #endif
+  w = modelMatrix * w;
+  float along = uDist - w.z;
+  float ph = w.x * 0.35 + along * 0.22;
+  float gust = 0.55 + 0.45 * sin(uTime * 0.8 + ph * 0.4) * sin(uTime * 0.37 + ph * 0.21);
+  // 走りぬけた後ろに巻く風。通った直後がいちばん強く、5m ほどで静まる
+  float back = w.z * sign(uWake);
+  float wake = abs(uWake) * smoothstep(-1.2, 0.8, back) * exp(-max(back, 0.0) * 0.22) * (1.0 - smoothstep(3.5, 9.0, abs(w.x))) * (1.0 - smoothstep(4.0, 9.0, w.y) * 0.6);
+  float air = (0.5 + uWind) * gust * 1.6;
+  if (swayCloth > 0.5) {
+    float a = w.y * 3.4 + w.x * 2.6 + along * 2.2; // 布の上を走る波
+    float s = sin(uTime * 5.2 + a) * 0.62 + sin(uTime * 8.3 + a * 1.7) * 0.26 + 0.35;
+    float c = cos(uTime * 5.2 + a) * 0.62 + cos(uTime * 8.3 + a * 1.7) * 0.44;
+    float f = sin(uTime * 17.0 + a * 1.3) * 0.5;
+    float m = amp * (air * 0.9 + wake * 0.7);
+    vec2 to = vec2(0.45, 0.9);
+    swayBy.xz = to * (s * m + f * amp * wake * 0.7) + vec2(sign(w.x) * 0.9, -sign(uWake)) * amp * wake * 1.3;
+    swayBy.y = length(swayBy.xz) * 0.22;
+    swayTilt = vec3(2.6, 3.4, 2.2) * c * m * 1.6;
+  } else {
+    vec2 s = vec2(sin(uTime * 2.1 + ph * 2.0), 0.7 * sin(uTime * 1.7 + ph * 2.9)) * air;
+    s *= 0.62;
+    s += vec2(sign(w.x) * 0.7 + 0.6 * sin(uTime * 7.0 + ph), -sign(uWake) * 0.8 + 0.45 * sin(uTime * 6.1 + ph)) * wake;
+    swayBy.xz = s * amp;
+    swayBy.y = dot(s, s) * amp * 0.12;
+  }
 }`;
 
 const world = (shader) => {
@@ -97,15 +143,20 @@ export function materials() {
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
         attribute vec2 aUv; attribute vec4 aTint; attribute vec4 aSurf; attribute vec4 aLight;
-        varying vec2 vUvM; varying vec4 vTint; varying vec3 vLocal; flat varying vec4 vSurf;`)
+        varying vec2 vUvM; varying vec4 vTint; varying vec3 vLocal; flat varying vec4 vSurf; varying float vCloth;
+        ${SWAY_PARS}`)
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+        sway(aLight.a, position); vCloth = swayCloth;
+        objectNormal = normalize(objectNormal - dot(objectNormal, vec3(0.45, 0.0, 0.9)) * swayTilt);`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
+        transformed += swayBy;
         vUvM = aUv / 1024.0; vTint = vec4(aTint.rgb * aTint.rgb, aTint.a);
         vSurf = vec4(aSurf.x, aSurf.yzw / 255.0); vLocal = aLight.rgb * aLight.rgb;`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform highp sampler2DArray uLayers; uniform highp sampler2DArray uLayersN; uniform sampler2D uSigns;
-        uniform float uGlow; uniform float uLocal;
-        varying vec2 vUvM; varying vec4 vTint; varying vec3 vLocal; flat varying vec4 vSurf;`)
+        uniform float uGlow; uniform float uLocal; uniform vec3 uSunColor;
+        varying vec2 vUvM; varying vec4 vTint; varying vec3 vLocal; flat varying vec4 vSurf; varying float vCloth;`)
       .replace('#include <normal_pars_fragment>', `#include <normal_pars_fragment>\n${NORMAL_PARS}`)
       .replace('#include <map_fragment>', /* glsl */ `
         vec2 gx = dFdx(vUvM), gy = dFdy(vUvM);
@@ -129,7 +180,10 @@ export function materials() {
         #ifndef LOWQ
         if (!sign_) normal = perturb(normal, vUvM, nr.xy * 2.0 - 1.0, 0.9, 1.0);
         #endif`)
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * (vSurf.w * uGlow + vLocal * uLocal * mix(0.5, 1.0, ao));')
+      .replace('#include <emissivemap_fragment>', `
+        totalEmissiveRadiance += diffuseColor.rgb * (vSurf.w * uGlow + vLocal * uLocal * mix(0.5, 1.0, ao));
+        // 布は薄いので、裏から日が当たると色が透けて明るくなる
+        if (vCloth > 0.5) totalEmissiveRadiance += diffuseColor.rgb * uSunColor * max(-dot(normal, normalize((viewMatrix * vec4(uSunDir, 0.0)).xyz)), 0.0) * 0.16;`)
       .replace('#include <aomap_fragment>', `
         reflectedLight.indirectDiffuse *= ao;
         reflectedLight.indirectSpecular *= ao * ao;
@@ -167,6 +221,14 @@ export function materials() {
   leafDepth.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
     sh.vertexShader = leafVertex(sh.vertexShader);
+  };
+
+  const solidDepth = new THREE.MeshDepthMaterial();
+  solidDepth.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, uniforms);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>\nattribute vec4 aLight;\n${SWAY_PARS}`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nsway(aLight.a, position); transformed += swayBy;');
   };
 
   const decal = patch(new THREE.MeshStandardMaterial({
@@ -212,7 +274,7 @@ export function materials() {
       }`,
   });
 
-  made = { solid, leaf, leafDepth, decal, glow, ground: {}, sky: skyMaterial(), water: waterMaterial(tex) };
+  made = { solid, solidDepth, leaf, leafDepth, decal, glow, ground: {}, sky: skyMaterial(), water: waterMaterial(tex) };
   for (const w of ['beach', 'town', 'festival', 'snow']) made.ground[w] = groundMaterial(tex, w);
   return made;
 }
@@ -244,13 +306,66 @@ float runUp(float p, float t) {
   return pow(a, 1.6) * 1.5 + b * 0.55;
 }`;
 
+/** 足あと。両わきに並ぶ小さなくぼみ (すべった所は浅い みぞ)。押されて低くなった深さを返す */
+const PRINTS = /* glsl */ `
+uniform sampler2D uTrail;
+float prints(vec2 q, float slide) {
+  float side = sign(q.x);
+  q.x = abs(q.x);
+  float h = 0.0;
+  for (int i = 0; i < 2; i++) {
+    float f = float(i);
+    float row = (q.y / 0.56 + side * 0.25 + f * 0.36);
+    float id = floor(row);
+    float off = (fract(sin(id * 12.99 + side * 4.1 + f * 7.7) * 43758.5) - 0.5) * 0.07;
+    vec2 c = vec2(q.x - 0.34 - 0.25 * f - off, (fract(row) - 0.5) * 0.56);
+    h = max(h, 1.0 - smoothstep(0.035, 0.135, length(c * vec2(1.0, 0.72))));
+  }
+  float groove = (1.0 - smoothstep(0.42, 0.80, q.x)) * (0.55 + 0.12 * sin(q.x * 38.0));
+  return mix(h, groove, slide);
+}
+/** xy = 地面のかたむき、z = 深さ */
+vec3 tracks(vec3 at, float p, float far) {
+  if (far > 30.0) return vec3(0.0);
+  vec2 t = texture(uTrail, vec2(p / ${TRAIL_LENGTH.toFixed(1)}, 0.5)).rg;
+  vec2 q = vec2(at.x - t.x, p);
+  if (t.y < 0.02 || abs(q.x) > 0.95) return vec3(0.0);
+  float slide = clamp(t.y - 1.0, 0.0, 1.0);
+  float k = min(t.y, 1.0) * (1.0 - smoothstep(16.0, 30.0, far));
+  float h = prints(q, slide);
+  float e = 0.035;
+  return vec3(prints(q + vec2(e, 0.0), slide) - h, prints(q + vec2(0.0, e), slide) - h, h) * k;
+}`;
+
+/**
+ * 打ち水をした石だたみに、両わきのちょうちんの列が映る。
+ * ちょうちんは x = ±4.62、高さ約 3.4m に 1.5m おきに並んでいる (layout/festival.js) ので、反射した線がその面のどこを通るかで明るさが決まる
+ */
+const LANTERNS = /* glsl */ `
+vec3 lanternRow(vec3 at, float p, vec3 r, float side) {
+  float t = (side * 4.62 - at.x) / r.x;
+  if (t <= 0.0) return vec3(0.0);
+  vec2 hit = vec2(at.y + r.y * t, p - r.z * t);
+  float n = floor(hit.y / 1.5);
+  float along = (fract(hit.y / 1.5) - 0.5) * 1.5;
+  float blur = 0.20 + t * 0.045;
+  float a = (hit.x - 3.32) / (0.34 + t * 0.16);
+  float b = along / blur;
+  vec3 tint = mix(vec3(1.0, 0.30, 0.09), vec3(1.0, 0.68, 0.34), mod(n, 2.0));
+  return tint * exp(-a * a - b * b) * (0.24 / blur) / (1.0 + t * 0.06);
+}`;
+
 function groundMaterial(tex, id) {
+  const soft = id === 'beach' || id === 'snow'; // 足あとがつく地面
+  const snow = id === 'snow';
+  const wetStone = id === 'festival';
   const m = layers.ground[id].map((k) => 30 / Math.round(30 / k)); // チャンク (30m) の継ぎ目で模様がつながるように丸める
   const beach = id === 'beach';
   const gain = { beach: 1.06, town: 1.7, festival: 1.25, snow: 1 }[id]; // 写真の明るさをゲームの見た目に合わせる
   return patch(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }), `ground-${id}`, (sh) => {
     sh.uniforms.uMapC = { value: tex.groundC[id] };
     sh.uniforms.uMapN = { value: tex.groundN[id] };
+    sh.uniforms.uTrail = { value: trailTexture };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aMix; attribute vec4 aLight; varying vec4 vMix; varying vec3 vLocal; varying vec2 vP;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMix = aMix; vLocal = aLight.rgb * aLight.rgb; vP = vec2(position.x, -position.z);');
@@ -267,7 +382,10 @@ function groundMaterial(tex, id) {
           nrmr += textureGrad(uMapN, vec3(uv, i), dx / k, dy / k).rgb * w;
           #endif
         }
-        ${beach ? SHORE : ''}`)
+        uniform vec3 uSunColor;
+        ${beach ? SHORE : ''}
+        ${soft ? PRINTS : ''}
+        ${wetStone ? LANTERNS : ''}`)
       .replace('#include <normal_pars_fragment>', `#include <normal_pars_fragment>\n${NORMAL_PARS}`)
       .replace('#include <map_fragment>', /* glsl */ `
         colr = vec3(0.0); nrmr = vec3(0.0);
@@ -299,13 +417,48 @@ function groundMaterial(tex, id) {
         float damp = 1.0 - smoothstep(2.0, 3.3 + n1, inland);
         wet = max(wet, max(damp * 0.82, film));` : ''}
         ${beach ? 'colr = mix(colr, vec3(dot(colr, vec3(0.3, 0.5, 0.2))) * vec3(1.10, 1.06, 1.0), 0.35);' : ''}
-        diffuseColor.rgb = colr * mix(vec3(1.0), ${beach ? 'vec3(0.62, 0.55, 0.47)' : 'vec3(0.5)'}, wet) * vMix.w;`)
+        float far_ = length(vWorld - cameraPosition);
+        ${snow ? `// 写真の細かい影を弱めて、砂利ではなく ふわっと積もった雪に見せる
+        colr = mix(colr, vec3(0.80, 0.85, 0.94) * (0.86 + 0.20 * n0), (0.55 * (w0 + w.x) + 0.42 * w.y) / sum);` : ''}
+        ${soft ? `vec3 track = tracks(vWorld, uDist - vWorld.z, far_);
+        colr *= mix(vec3(1.0), ${snow ? 'vec3(0.56, 0.68, 0.90)' : 'vec3(0.62, 0.56, 0.50)'}, track.z);` : ''}
+        ${wetStone ? `// 打ち水のあと。所々だけ濃く濡れている
+        float splash = smoothstep(0.30, 0.52, n0 * 0.55 + n1 * 0.45) * (1.0 - smoothstep(4.0, 5.2, abs(vP.x)));
+        wet = max(wet, 0.10 + splash * 0.55);` : ''}
+        diffuseColor.rgb = colr * mix(vec3(1.0), ${beach ? 'vec3(0.62, 0.55, 0.47)' : wetStone ? 'vec3(0.74, 0.72, 0.74)' : 'vec3(0.5)'}, wet) * vMix.w;`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = mix(clamp(nrmr.z * 1.05, 0.25, 1.0), ${beach ? '0.22' : '0.16'}, wet * 0.85);`)
       .replace('#include <normal_fragment_maps>', `
         #ifndef LOWQ
-        normal = perturb(normal, vP, nrmr.xy * 2.0 - 1.0, 1.0 - wet * 0.8, 1.0);
-        #endif`)
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vLocal * uLocal;')
+        normal = perturb(normal, vP, nrmr.xy * 2.0 - 1.0, (1.0 - wet * 0.8) * ${snow ? '0.5' : '1.0'}, 1.0);
+        #endif
+        ${soft ? 'normal = normalize(normal + (viewMatrix * vec4(track.x * 1.1, 0.0, -track.y * 1.1, 0.0)).xyz);' : ''}`)
+      .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += diffuseColor.rgb * vLocal * uLocal;
+        ${snow ? /* glsl */ `
+        #ifndef LOWQ
+        if (far_ < 15.0) { // 雪の結晶のきらめき。見る向きが変わると、別の粒が光る
+          vec2 g = vP * 17.0;
+          vec2 cell = floor(g);
+          vec3 h = fract(sin(vec3(dot(cell, vec2(127.1, 311.7)), dot(cell, vec2(269.5, 183.3)), dot(cell, vec2(419.2, 371.9)))) * 43758.5453);
+          vec3 ray = normalize(vWorld - cameraPosition);
+          float turn = fract(h.z * 7.0 + dot(ray, h * 5.0 + 2.0));
+          float on = smoothstep(0.93, 1.0, 1.0 - abs(turn - 0.5) * 2.0) * step(0.62, h.x);
+          float px = max(fwidth(g.x), fwidth(g.y));
+          float dotR = 0.16 + px * 0.5;
+          float spark = (1.0 - smoothstep(dotR * 0.4, dotR, length(fract(g) - 0.3 - h.xy * 0.4))) * on / (1.0 + px * px * 3.0);
+          totalEmissiveRadiance += uSunColor * spark * 0.9 * (1.0 - smoothstep(8.0, 15.0, far_));
+        }
+        #endif` : ''}
+        ${wetStone ? /* glsl */ `
+        {
+          vec3 up = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
+          up = normalize(vec3(up.x * 0.22, 1.0, up.z * 0.22));
+          vec3 ray = normalize(vWorld - cameraPosition);
+          vec3 r = reflect(ray, up);
+          float p_ = uDist - vWorld.z;
+          float fres = 0.10 + 0.90 * pow(1.0 - max(dot(-ray, up), 0.0), 3.0);
+          vec3 lit = lanternRow(vWorld, p_, r, -1.0) + lanternRow(vWorld, p_, r, 1.0);
+          totalEmissiveRadiance += lit * fres * (0.22 + 0.78 * splash) * uLocal * 1.5 * vMix.w;
+        }` : ''}`)
       .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= vMix.w; reflectedLight.indirectSpecular *= 0.4 + 0.6 * wet;');
   });
 }

@@ -82,6 +82,7 @@ function parseGlb(buf) {
       const q = read(p.attributes.POSITION);
       const count = q.length / 4;
       const pos = new Float32Array(count * 3);
+      let sway = null; // 風でのゆれ (kit.py の sway_code)
       const min = [Infinity, Infinity, Infinity];
       const max = [-Infinity, -Infinity, -Infinity];
       for (let i = 0; i < count; i++) {
@@ -91,9 +92,10 @@ function parseGlb(buf) {
           if (c < min[k]) min[k] = c;
           if (c > max[k]) max[k] = c;
         }
+        if (q[i * 4 + 3]) (sway ??= new Uint8Array(count))[i] = q[i * 4 + 3];
       }
       prop[kind] = {
-        count, pos, min, max, uvStep, big,
+        count, pos, min, max, uvStep, big, sway,
         nrm: read(p.attributes.NORMAL),
         uv: read(p.attributes.TEXCOORD_0),
         col: read(p.attributes.COLOR_0),

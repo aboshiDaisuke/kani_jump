@@ -5,10 +5,12 @@
 // 道の流れを逆にして、こちらへ走ってくる (yaw = 0、dir = -1)。物は手前からカメラの横をかすめて来る。
 
 import * as THREE from 'three';
-import { loadMikuchan, createMikuchan } from './mikuchan.js';
+import { loadMikuchan, createMikuchan, stageLight } from './mikuchan.js';
 import { loadWorld, createWorld, createObstacle, createItem } from './world.js';
+import { FILM } from './world/looks.js';
 import { createFx, DUST as dust } from './fx.js';
 import { placeCamera, whip } from './movie.js';
+import { mark, restart } from './world/trail.js';
 import { WORLDS, OBSTACLES, ITEMS, LETTERS, HATS } from './config.js';
 import { paceOf } from './sim.js';
 
@@ -471,6 +473,23 @@ export async function createView({ canvas, look, onProgress }) {
     fx.setHeight(renderer.domElement.height, cam.fov);
   }
 
+  // ---- みくちゃんだけの光 ----
+  const toSun = new THREE.Vector3();
+  /** 太陽の側のふちを太陽の色で、反対側のふちを空の色で光らせる。世界の光が決まったあとに呼ぶ */
+  function lightMiku(shot) {
+    const { look: l } = world;
+    const film = shot ? { ...FILM[shot.world], ...shot.light } : null;
+    camera.updateMatrixWorld();
+    toSun.copy(l.sun).transformDirection(camera.matrixWorldInverse);
+    const side = toSun.x < 0 ? -1 : 1;
+    stageLight.uRimDirA.value.set(side * 0.8, 0.55, -0.25).normalize();
+    stageLight.uRimDirB.value.set(-side * 0.9, 0.2, -0.3).normalize();
+    stageLight.uKeyDir.value.set(side * 0.35, 0.5, 0.8).normalize();
+    stageLight.uRimA.value.copy(l.rim).multiplyScalar(film ? film.rim : l.rimPower);
+    stageLight.uRimB.value.copy(l.back).multiplyScalar(l.backPower * (film ? 1.6 : 1));
+    stageLight.uKey.value.copy(l.key).multiplyScalar(film ? film.key : l.keyPower);
+  }
+
   // ---- みくちゃん ----
   const body = { squash: 0, squashV: 0, yaw: 0, spin: 0, spinning: false, lean: 0, scale: 1, x: 0, z: 0, y: 0, tumble: 0, gait: 1, cheer: 0 };
   let spinDrag = 0; // きせかえで指で回した角度
@@ -538,11 +557,24 @@ export async function createView({ canvas, look, onProgress }) {
   /** くぐったあとの物が みくちゃんをかくさないよう、カメラとの間に来たぶんだけ上へ逃がす高さ */
   const outOfSight = (z, bottom) => Math.max(0, 1.05 + (z * (cam.y - 0.6)) / Math.max(1, cam.z) - bottom) * smoothstep(z, 0.1, 0.8);
 
-  /** ムービーで、貝がらが みくちゃんや画面をふさがないよう、カメラに近い物ほど小さくする */
+  const SHELL_R = 0.45;
+  const toFace = new THREE.Vector3();
+  const toShell = new THREE.Vector3();
+  /**
+   * ムービーで、貝がらが みくちゃんや画面をふさがないようにする大きさ (0.01..1)。
+   * カメラに近い物ほど小さくし、顔の前に来た物は、目と口にかからない所まで小さくする
+   */
   function clearLens(root) {
     if (current !== 'movie') return 1;
-    const far = Math.hypot(cam.x - cam.tx, cam.y - cam.ty, cam.z - cam.tz); // みくちゃんまでの長さ
-    return Math.max(0.01, smoothstep(root.position.distanceTo(camera.position) / far, 0.4, 0.95));
+    const squash = clamp(body.squash, 0, 1);
+    toFace.set(body.x, body.y + (0.95 - 0.4 * squash) * body.scale, 0).sub(camera.position);
+    toShell.copy(root.position).sub(camera.position);
+    const far = toFace.length();
+    const near = smoothstep(toShell.length() / far, 0.4, 0.95);
+    const depth = toShell.dot(toFace) / (far * far); // 0 = レンズ、1 = 顔のある所
+    if (depth <= 0.02 || depth > 1.12) return Math.max(0.01, near);
+    const aside = toShell.divideScalar(depth).distanceTo(toFace); // 画面の上で、顔の中心からどれだけ離れて見えるか (m)
+    return clamp(Math.min(near, ((aside - 0.84 * body.scale) * depth) / SHELL_R), 0.01, 1);
   }
 
   function syncRun(run, dt) {
@@ -621,7 +653,7 @@ export async function createView({ canvas, look, onProgress }) {
         root.position.z += l.vz * dt;
         root.rotation.x += l.rx * dt;
         root.rotation.z += l.rz * dt;
-        if (l.shell) root.scale.setScalar(clearLens(root));
+        if (l.shell) root.scale.setScalar(l.size * clearLens(root));
       } else if (l.kind === 'gone') {
         root.position.z += flow * dt;
         root.scale.setScalar(Math.max(0.01, 1 - (l.age / 0.3) ** 2));
@@ -702,6 +734,11 @@ export async function createView({ canvas, look, onProgress }) {
       const v = live.get(id);
       if (!v) return;
       live.delete(id);
+      if (current === 'movie') { // 顔の前を横切らないよう、カメラのいない側へ低く飛ばす
+        const away = -Math.sign(cam.x - cam.tx) || 1;
+        leaving.push({ v, kind: 'flung', age: 0, vx: away * 15, vy: 7, vz: 1.5, rx: -5, rz: -away * 9 });
+        return;
+      }
       const side = Math.sign(v.root.position.x - x) || (Math.random() < 0.5 ? -1 : 1);
       leaving.push({ v, kind: 'flung', age: 0, vx: side * (6 + Math.random() * 5), vy: 9 + Math.random() * 4, vz: -dir * (dir > 0 ? 16 : 7) - Math.random() * 10 * dir, rx: -6 - Math.random() * 5, rz: -side * 6 });
     },
@@ -716,9 +753,11 @@ export async function createView({ canvas, look, onProgress }) {
       for (let i = 0; i < n; i++) {
         const v = itemView('shell');
         const a = ((i + Math.random() * 0.6) / n) * Math.PI * 2;
-        const out = 5 + Math.random() * 5;
-        v.root.position.set(x + Math.cos(a) * 0.9, y + Math.sin(a) * 0.9, 0.2);
-        leaving.push({ v, kind: 'flung', shell: true, age: 0, vx: Math.cos(a) * out, vy: 4 + Math.sin(a) * out, vz: Math.random() * 6, rx: 5 + Math.random() * 6, rz: (Math.random() - 0.5) * 10 });
+        const out = 2.6 + Math.random() * 2.4;
+        const r = i % 2 ? 1.25 : 1.6; // 大小を二重の輪にして、壁にならないようにする
+        v.root.position.set(x + Math.cos(a) * r, y + Math.sin(a) * r, i % 2 ? 0.1 : -0.5);
+        v.root.rotation.set(Math.random() * 1.2 - 0.6, Math.random() * 1.6 - 0.8, -a + Math.PI / 2);
+        leaving.push({ v, kind: 'flung', shell: true, size: i % 2 ? 0.5 + Math.random() * 0.2 : 0.85, age: 0, vx: Math.cos(a) * out, vy: 3 + Math.sin(a) * out, vz: Math.random() * 2, rx: 5 + Math.random() * 6, rz: (Math.random() - 0.5) * 10 });
       }
     },
 
@@ -743,6 +782,7 @@ export async function createView({ canvas, look, onProgress }) {
         const off = (((startDist - road) % CHUNK) + CHUNK) % CHUNK;
         drift = off > 10 ? off - CHUNK : off;
         if (cut) road += drift;
+        if (cut) restart(road, 0);
         if (cut) drift = 0;
       }
       // 走りだすときは真ん中のレーンから。いまいる所からなめらかにつなぐ
@@ -760,6 +800,7 @@ export async function createView({ canvas, look, onProgress }) {
       const p = take.run.state.player;
       Object.assign(body, { x: p.x, y: p.y, z: 0, yaw: dir > 0 ? Math.PI : 0, lean: 0, spinning: false, tumble: 0, scale: p.scale > 1 ? FEVER_SCALE : 1 });
       api.setWorld(take.shot.world, true);
+      restart(road, p.x, take.shot.still ? 0 : dir);
     },
     resetThings: clearThings,
     /** 毛糸をまきちらして、くるっと回りながら色が替わる */
@@ -878,7 +919,14 @@ export async function createView({ canvas, look, onProgress }) {
       lineStrength = damp(lineStrength, strength, 6, dt);
       updateLeaving(dt, flow);
       fx.update(dt, { speed, lineStrength, flow, eye: cam.y, close: current === 'movie' });
+      const shot = current === 'movie' ? take.shot : null;
+      world.setSun(shot && (shot.light?.sun ?? FILM[shot.world].sun));
+      world.setWake(calm ? 0 : flow);
+      const me = current === 'movie' ? take.run.state.player : current === 'run' ? run.state.player : null;
+      mark(road, body.x, me && Math.abs(flow) > 0.5 && me.mode !== 'air' ? (me.mode === 'slide' ? 2 : 1) : 0);
+      if (me && me.mode !== 'air' && Math.abs(flow) > 0.5) fx.kick(dt, body.x, Math.sign(flow), worldId, me.mode === 'slide');
       world.update(dt, road, clock);
+      lightMiku(shot);
       renderer.render(scene, camera);
       watchSpeed(real);
     },

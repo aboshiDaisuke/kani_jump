@@ -117,6 +117,9 @@ def spiral_shell(r, turns=3.0, n=9, steps=30):
     return tube(pts, rs, n)
 
 
+hang = lambda v: -v.z * 0.42  # つるした物: 下ほど大きくゆれる (原点 = つり元)
+
+
 def lantern(r, h, sign="lantern_red", n=14, turn=0.0, emit=0.85, m=8):
     """ちょうちん。上の端が原点からぶら下がる。返り値は部品の並び"""
     prof = [(r * (0.52 + 0.48 * math.sin(PI * (0.06 + 0.88 * i / m)) ** 0.62), h * i / m) for i in range(m + 1)]
@@ -129,7 +132,8 @@ def lantern(r, h, sign="lantern_red", n=14, turn=0.0, emit=0.85, m=8):
     out = [body.rz(90 + turn)]
     for z in (-0.02, h - 0.02):
         out.append(cyl(r * 0.58, 0.045, n - 4).at(0, 0, z).mat("plain", "#17120f", 0.4))
-    return [q.at(0, 0, -h - 0.05) for q in out] + [cyl(0.008, 0.07, 4).at(0, 0, -0.07).mat("plain", "#17120f", 0.6)]
+    out = [q.at(0, 0, -h - 0.05) for q in out] + [cyl(0.008, 0.07, 4).at(0, 0, -0.07).mat("plain", "#17120f", 0.6)]
+    return [q.wind(hang, False) for q in out]
 
 
 def flag(name, w, h, wave=0.05, nu=8, nv=3, phase=0.0, emit=0.0, two=True):
@@ -140,7 +144,8 @@ def flag(name, w, h, wave=0.05, nu=8, nv=3, phase=0.0, emit=0.0, two=True):
     if name in SIGN["cells"]:
         wrap(q, name, (w, h))
         q.rough, q.emit = 0.85, emit
-    return q
+    # さおに近い所と上の横棒は動かず、すその角がいちばん はためく
+    return q.wind(lambda v: 0.30 * w ** 0.5 * min(1, max(0, v.x / w)) ** 0.8 * (0.12 + 0.88 * min(1, max(0, -v.z / h)) ** 0.7))
 
 
 def noren(name, w, h, cuts=3, wave=0.03, emit=0.0):
@@ -156,7 +161,7 @@ def noren(name, w, h, cuts=3, wave=0.03, emit=0.0):
         q.uv = [[((x + ((k + 0.03 + u * 0.94) / cuts) * cw) / s, 1 - (y + ch - v * ch) / s) for u, v in face] for face in q.uv]
         q.sign = name
         q.rough, q.emit = 0.9, emit
-        out.append(q)
+        out.append(q.wind(lambda v: 0.13 * max(0, -v.z / h)))
     return out
 
 

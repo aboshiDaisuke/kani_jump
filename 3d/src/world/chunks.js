@@ -138,7 +138,8 @@ export class Builder {
     const uv = kind === 'solid' ? new Int16Array(nv * 2) : new Uint16Array(nv * 2);
     const tint = new Uint8Array(nv * 4);
     const surf = kind === 'solid' ? new Uint8Array(nv * 4) : null;
-    const light = this.lights.length ? new Uint8Array(nv * 4) : null;
+    // 4 つ目に風でのゆれを入れる (255 = 動かない)
+    const light = this.lights.length || list.some((i) => i.prop[kind].sway) ? new Uint8Array(nv * 4) : null;
     const index = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
     let v = 0;
     const at = [0, cut[0], cut[1]]; // 大きい部品・中くらい・細かい部品の、書きこみ位置
@@ -163,6 +164,7 @@ export class Builder {
         nx /= len; ny /= len; nz /= len;
         nrm[o * 4] = nx * 127; nrm[o * 4 + 1] = ny * 127; nrm[o * 4 + 2] = nz * 127;
         if (light) this.lit(X, Y, Z, nx, ny, nz, light, o * 4, kind === 'leaf' ? 1 : 0.35);
+        if (g.sway) light[o * 4 + 3] = 255 - g.sway[k];
       }
       if (kind === 'solid') uv.set(g.uv, v * 2);
       else for (let k = 0; k < g.uv.length; k++) uv[v * 2 + k] = Math.min(65535, g.uv[k] * 4);
@@ -362,6 +364,7 @@ export class Slot {
       glow: new THREE.Mesh(undefined, m.glow),
     };
     this.meshes.leaf.customDepthMaterial = m.leafDepth;
+    this.meshes.solid.customDepthMaterial = m.solidDepth;
     this.meshes.ground.renderOrder = 0.5; // 物の後に塗ると、隠れる地面を塗らずに済む
     this.meshes.decal.renderOrder = 1;
     this.meshes.glow.renderOrder = 4;

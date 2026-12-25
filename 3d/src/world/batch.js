@@ -17,6 +17,7 @@ class Batch extends THREE.InstancedMesh {
     this.castShadow = !!options.cast;
     this.receiveShadow = !!options.receive;
     this.renderOrder = options.order || 0;
+    if (options.depth) this.customDepthMaterial = options.depth;
     this.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.count = 0;
     this.stamp = -2;

@@ -5,7 +5,7 @@ import { OBSTACLES, LETTERS, WORLDS } from './config.js';
 import { loadAssets, textures, horizonColor, props } from './world/assets.js';
 import { materials, uniforms, setMaterialQuality, skyMaterial } from './world/materials.js';
 import { Builder, Slot, LENGTH, singleGeometry } from './world/chunks.js';
-import { LOOKS, blendLook, emptyLook } from './world/looks.js';
+import { LOOKS, blendLook, emptyLook, toward } from './world/looks.js';
 import { Stamp, setRenderer, dropBatches } from './world/batch.js';
 import { Ambient } from './world/ambient.js';
 import { LAYOUTS } from './world/layout/index.js';
@@ -100,6 +100,7 @@ export function createWorld({ scene, renderer, camera, quality = 'high' }) {
   let pending = null; // 境目まで来たら切り替える { id, at }
   let dist = 0;
   let lastShown = -Infinity;
+  let stageSun = null; // ムービーのカットが決めた太陽の向き
 
   const planAt = (index) => {
     let seg = segments[0];
@@ -122,6 +123,7 @@ export function createWorld({ scene, renderer, camera, quality = 'high' }) {
   const applyLook = () => {
     const k = t * t * (3 - 2 * t);
     blendLook(look, from, LOOKS[current], k);
+    if (stageSun) look.sun.copy(stageSun);
     fog.copy(horizon[current]).multiply(LOOKS[current].hazeTint).multiplyScalar(LOOKS[current].skyGain);
     if (k < 1) fog.lerpColors(fogFrom, fog, k);
     sun.color.copy(look.sunColor);
@@ -177,6 +179,13 @@ export function createWorld({ scene, renderer, camera, quality = 'high' }) {
   blendLook(look, LOOKS[current], LOOKS[current], 0);
 
   const world = {
+    /** いまの光と空気の値 (looks.js の表と同じ形) */
+    get look() { return look; },
+    /** ムービーのカットだけ、太陽の向きを変える。[方角, 高さ]。null でもとに戻す */
+    /** みくちゃんが走る勢い (向き × 速さ)。横を通った旗やちょうちんが あおられる */
+    setWake(speed) { uniforms.uWake.value = speed / 20; },
+    setSun(angles) { stageSun = angles && toward(...angles); },
+
     /**
      * 世界を切り替える。instant なら今すぐ全部。
      * そうでなければ光と空が 2 秒で変わり、新しい景色は遠くから (境目の門と一緒に) やってくる。
@@ -368,7 +377,7 @@ const sources = new Map();
 function source(name) {
   let s = sources.get(name);
   if (!s) {
-    s = { key: name, geometry: singleGeometry(name), material: materials().solid, cast: true, receive: !name.startsWith('item_') };
+    s = { key: name, geometry: singleGeometry(name), material: materials().solid, depth: materials().solidDepth, cast: true, receive: !name.startsWith('item_') };
     sources.set(name, s);
   }
   return s;

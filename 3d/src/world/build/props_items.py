@@ -10,7 +10,7 @@ def hotate(sgn, R=0.43, ribs=7):
         reach = 2 * R * max(0.0, math.cos(a)) ** 0.62 * (1 + 0.035 * rib) * v ** 0.9
         fat = 0.30 * R * 2 * math.sin(PI * min(1, 0.04 + v * 0.96)) ** 0.75 * max(0, 1 - (abs(u - 0.5) * 2) ** 3)
         return Vector((math.sin(a) * reach, -sgn * fat * (0.80 + 0.20 * rib), math.cos(a) * reach - R))
-    q = sheet(fn, 21, 3, w=1, h=1)
+    q = sheet(fn, 28, 4, w=1, h=1)  # ひだ 1 本に 4 点。たくさん並ぶので、これ以上は細かくしない
     q.sharp = 180
     return fit_normals(q, (0, -sgn, 0))
 
@@ -21,7 +21,8 @@ def shell_color(p):
     rib = 0.5 + 0.5 * math.cos(a / math.radians(158) * 7 * 2 * PI)
     t = min(1, d.length / (0.86 * max(0.05, math.cos(a)) ** 0.62))
     base = [x + (y - x) * min(1, t * 1.25) for x, y in zip((1.0, 0.62, 0.50), (1.0, 0.13, 0.28))]
-    c = [x + (1.0 - x) * (0.62 if t > 0.94 else 0.42 * (1 - rib)) for x in base]
+    ring = 0.10 * max(0.0, math.sin(t * 26)) * min(1, t * 1.6)  # 育った跡の、うすいしま
+    c = [x + (1.0 - x) * (0.62 if t > 0.94 else 0.42 * (1 - rib) + ring) for x in base]
     return (c[0], c[1] * 0.96, c[2] * 0.97)
 
 

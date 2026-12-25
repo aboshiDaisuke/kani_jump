@@ -63,6 +63,9 @@ function drawSprites() {
   return tex;
 }
 
+/** 足もとからはね上がる、砂や雪の粒。町とまつりは固い地面なので出さない */
+const KICK = { beach: ['#e8cd94', '#f6e4ba', '#d8b878'], snow: ['#ffffff', '#e6f0ff', '#cfe2ff'] };
+
 export function createFx(scene) {
   let calm = false; // 動きをへらす設定
   const color = new THREE.Color();
@@ -116,6 +119,7 @@ export function createFx(scene) {
   const parts = Array.from({ length: MAX }, () => ({ life: 0 }));
   let cursor = 0;
   let airDebt = 0;
+  let kickDebt = 0;
   const AIR = {
     beach: { colors: ['#f7e6bd', '#fff6dd', '#e9cf97'], sprite: 'dot', size: [0.06, 0.18], glow: 0, rise: [0.2, 1.6], top: 1.9, rate: 100 },
     town: { colors: ['#ffffff', '#ffe9a8', '#ffd0dc'], sprite: 'petal', size: [0.08, 0.2], glow: 0, rise: [-0.6, 0.8], top: 3, rate: 60 },
@@ -221,6 +225,20 @@ export function createFx(scene) {
           color: tint, sprite: 'puff', size: rnd(0.4, 0.75), grow: 1.1, alpha: 0.8, time: rnd(0.35, 0.6), drag: 4,
           vx: Math.cos(a) * rnd(1, 2.4) - dir * 2.2, vy: rnd(0.4, 1.3), vz: Math.sin(a) * 1.2 + 1.5,
         });
+      }
+    },
+    /** 走った後ろへ、砂や雪をけり上げる。way: 景色が流れる向き (+1 = 手前へ) */
+    kick(dt, x, way, world, slide) {
+      const colors = KICK[world];
+      if (calm || !colors) return;
+      kickDebt += dt * (slide ? 90 : 42);
+      while (kickDebt > 0) {
+        kickDebt -= 1;
+        const side = Math.random() < 0.5 ? -1 : 1;
+        const puff = Math.random() < (world === 'snow' ? 0.22 : 0.12);
+        emit(x + side * rnd(0.3, 0.7), rnd(0.03, 0.12), rnd(-0.2, 0.3), puff
+          ? { color: colors[0], sprite: 'puff', size: rnd(0.35, 0.6), grow: 1.3, alpha: 0.55, time: rnd(0.45, 0.75), drag: 2.5, vx: side * rnd(0.4, 1.4), vy: rnd(0.5, 1.2), vz: way * rnd(5, 9) }
+          : { color: pick(colors), sprite: 'dot', size: rnd(0.05, 0.13), time: rnd(0.35, 0.6), gravity: 11, vx: side * rnd(0.6, slide ? 3.4 : 2), vy: rnd(1.6, slide ? 3.4 : 2.8), vz: way * rnd(4, 9) });
       }
     },
     sparkle(x, y, z, tint = '#ffe27a', n = 5) {

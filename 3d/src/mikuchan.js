@@ -47,6 +47,34 @@ let loading = null;
 // 材質
 // ---------------------------------------------------------------------------
 
+/**
+ * みくちゃんだけに当てる光。背景から浮き上がらせる「ふちの光」2 つと、逆光でも顔が沈まない「顔の光」。
+ * 向きはどれもカメラから見た向き。光源は増やさず、毛とフェルトのシェーダーの中で足すだけなので軽い。
+ * 値は view.js が、世界とカットに合わせて毎フレーム入れる。
+ */
+export const stageLight = {
+  uRimA: { value: new THREE.Color(0, 0, 0) }, uRimDirA: { value: new THREE.Vector3(1, 0, 0) },
+  uRimB: { value: new THREE.Color(0, 0, 0) }, uRimDirB: { value: new THREE.Vector3(-1, 0, 0) },
+  uKey: { value: new THREE.Color(0, 0, 0) }, uKeyDir: { value: new THREE.Vector3(0, 0, 1) },
+};
+const STAGE_PARS = /* glsl */ `
+uniform vec3 uRimA, uRimDirA, uRimB, uRimDirB, uKey, uKeyDir;
+vec3 stageLight( vec3 n, vec3 v, vec3 albedo ) {
+  float edge = 1.0 - saturate( dot( n, v ) );
+  float band = edge * edge * ( 0.35 + 0.65 * edge );
+  vec3 rim = uRimA * band * smoothstep( -0.15, 0.75, dot( n, uRimDirA ) ) + uRimB * band * smoothstep( -0.15, 0.75, dot( n, uRimDirB ) );
+  vec3 key = uKey * saturate( ( dot( n, uKeyDir ) + 0.45 ) / 1.45 );
+  return albedo * key + rim * mix( albedo, vec3( 1.0 ), 0.30 );
+}`;
+/** 材質に、みくちゃんだけの光を足す */
+const addStageLight = (shader) => {
+  Object.assign(shader.uniforms, stageLight);
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', `#include <common>\n${STAGE_PARS}`)
+    .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      totalEmissiveRadiance += stageLight( normalize( normal ), normalize( vViewPosition ), diffuseColor.rgb );`);
+};
+
 /** 布や毛のように光がまわりこむ拡散光にする。つやは消す (まわりこんだ縁で鏡面の式があふれ、白い点が出るため) */
 const wrapLight = (shader, amount) => {
   shader.fragmentShader = shader.fragmentShader.replace(
@@ -170,6 +198,7 @@ function makeYarnMaterial(uniforms, fuzz) {
         reflectedLight.directDiffuse *= deep;
         reflectedLight.indirectDiffuse *= deep;`);
     wrapLight(s, 0.5);
+    addStageLight(s);
   };
   m.customProgramCacheKey = () => `miku-yarn-${fuzz}`;
   return m;
@@ -178,7 +207,10 @@ function makeYarnMaterial(uniforms, fuzz) {
 /** 毛の下地。影だけは毛の厚みのぶん太らせて落とす */
 function makeCoreMaterial(id) {
   const c = new THREE.Color(YARN[id].gap).lerp(new THREE.Color(YARN[id].mid), 0.5);
-  return new THREE.MeshStandardMaterial({ color: c, roughness: 1 });
+  const m = new THREE.MeshStandardMaterial({ color: c, roughness: 1 });
+  m.onBeforeCompile = addStageLight; // 逆光のとき、毛のすきまから下地が黒い点に見えないように
+  m.customProgramCacheKey = () => 'miku-core';
+  return m;
 }
 
 function makeCoreDepth() {
@@ -202,6 +234,7 @@ function makeFelt(params, fuzz = 0.5, grain = 0.8) {
         diffuseColor.rgb *= 1.0 + ${fuzz.toFixed(2)} * edge * edge * edge * fiber;
         totalEmissiveRadiance += diffuseColor.rgb * 0.045;`);
     wrapLight(s, 0.25);
+    addStageLight(s);
   };
   m.customProgramCacheKey = () => `miku-felt-${fuzz}-${grain}`;
   return m;

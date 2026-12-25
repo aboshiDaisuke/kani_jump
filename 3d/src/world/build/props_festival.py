@@ -18,7 +18,7 @@ def small_lantern(r, h, sign="lantern_red", emit=0.8, turn=0.0):
     out = [q.rz(90 + turn)]
     for z in (-0.02, h - 0.015):
         out.append(cyl(r * 0.6, 0.04, 6).at(0, 0, z).mat("plain", "#17120f", 0.4))
-    return [k.at(0, 0, -h - 0.04) for k in out]
+    return [k.at(0, 0, -h - 0.04).wind(hang, False) for k in out]
 
 
 def bulb(p, x, y, z, r=0.055):
@@ -31,7 +31,8 @@ def curtain(p, x0, x1, y, z, h, c1, c2, n, emit=0.0):
     w = (x1 - x0) / n
     for k in range(n):
         fn = lambda u, v, k=k: Vector((x0 + (k + u) * w, y - 0.02 * math.sin((k + u) * 2.6), z + h * v))
-        p.add(fit_normals(sheet(fn, 1, 1, w=w, h=h), (0, -1, 0)).mat("fabric", (c1, c2)[k % 2], 0.9, 0, emit))
+        q = fit_normals(sheet(fn, 1, 2, w=w, h=h), (0, -1, 0)).mat("fabric", (c1, c2)[k % 2], 0.9, 0, emit)
+        p.add(q.wind(lambda v: 0.055 * (1 - (v.z - z) / h)))
 
 
 def stall(name, board, c1, c2, goods, w=3.4, d=2.3):
@@ -340,7 +341,8 @@ for z in (3.48, 2.26):
     p.add(box(2.6 if z > 3 else 2.24, 0.11, 0.12).at(0, 0, z).mat("planks", (1.0, 0.16, 0.06), 0.5, 0, 0.12, turn=True))
 for row, z in enumerate((3.46, 2.24)):
     for k in range(4):
-        p.add(*[q.at(-0.81 + k * 0.54, 0, z) for q in lantern(0.255, 1.08, "lantern_red" if (k + row) % 2 == 0 else "lantern_white", 12, 0, 0.9)])
+        # くぐる障害物なので、ゆれは小さく
+        p.add(*[q.wind(lambda v: -v.z * 0.14, False).at(-0.81 + k * 0.54, 0, z) for q in lantern(0.255, 1.08, "lantern_red" if (k + row) % 2 == 0 else "lantern_white", 12, 0, 0.9)])
         p.glow((-0.81 + k * 0.54, -0.2, z - 0.62), "#ff7a34" if (k + row) % 2 == 0 else "#ffc987", 0.62)
 
 # 屋台
@@ -351,16 +353,39 @@ for s in (-1, 1):
         p.add(box(0.08, 0.08, 2.9).at(s * 0.94, y, 0).mat("hinoki", (0.86, 0.66, 0.46), 0.8))
     for q in wheel(0.36, 0.1, "#8a5a33"):
         p.add(q.at(s * 0.98, 0.7, 0))
-    q = fit_normals(sheet(lambda u, v, s=s: Vector((s * 0.95, -1.5 + 3.0 * u, 0.3 + 2.5 * v)), 3, 2, w=3, h=2.5), (s, 0, 0))
-    p.add(q.mat("fabric", "#fff3dc", 0.9, 0, 0.35))
-p.add(box(w, d, 0.55).at(0, 0, 0.3).mat("hinoki", (0.9, 0.62, 0.4), 0.7))
+    # 横の幕: 紅白のしま。上で吊って、下へいくほどひだがゆれる
+    n = 8
+    for k in range(n):
+        def fold(u, v, k=k, s=s):
+            t = (k + u) / n
+            return Vector((s * (0.950 + 0.026 * (1 - 0.75 * v) * math.sin(t * 2 * PI * n * 0.75)), -1.47 + 2.94 * t, 0.88 + 1.92 * v))
+        p.add(fit_normals(sheet(fold, 3, 2, w=0.37, h=1.92), (s, 0, 0)).mat("fabric", ("#e23222", "#fff6e6")[k % 2], 0.9, 0, 0.16).wind(lambda v: 0.05 * math.sin(PI * min(1, max(0, (v.z - 0.88) / 1.92)))))
+    # 幕を吊る竹ざお、板張りの下半分と、押さえの木
+    p.add(cyl(0.028, 3.1, 7).rx(90).at(s * 0.965, 1.55, 2.80).mat("bamboo", (1.1, 0.95, 0.6), 0.7))
+    for z in (0.32, 0.80):
+        p.add(box(0.05, 3.06, 0.075, 0.012).at(s * 0.985, 0, z).mat("hinoki", (0.62, 0.40, 0.26), 0.7))
+    # のぼりの絵と、横にも下がるちょうちん
+    p.add(box(0.03, 0.52, 1.50, 0.01).at(s * 0.985, 0.62, 1.05).mat("hinoki", (0.62, 0.40, 0.26), 0.7))
+    p.add(plate("n_takoyaki", 0.44, 1.42).rz(90 * s).at(s * 1.004, 0.62, 1.09).mat("plain", (1, 1, 1), 0.7, 0, 0.35))
+    for y in (-1.05, -0.35):
+        p.add(*[q.at(s * 0.99, y, 2.74) for q in lantern(0.105, 0.30, "lantern_red" if y < -0.7 else "lantern_white", 10, 90 * s, 0.75, 6)])
+p.add(box(w, d, 0.55).at(0, 0, 0.3).mat("planks", (0.95, 0.66, 0.44), 0.75))
 curtain(p, -0.97, 0.97, -1.58, 0.18, 0.95, "#e23222", "#fff6e6", 6, 0.3)
 p.add(box(2.06, 0.5, 0.07, 0.01).at(0, -1.5, 1.14).mat("hinoki", (0.98, 0.8, 0.58), 0.6))
-p.add(box(1.86, 0.1, 1.1).at(0, -0.95, 1.2).mat("fabric", "#ffd9a0", 0.9, 0, 0.75))
+# 店の中: 板の壁に、品書きと棚。明かりで白くとばないよう、光らせすぎない
+p.add(box(1.86, 0.1, 1.12).at(0, -0.95, 1.2).mat("hinoki", (1.15, 0.86, 0.58), 0.8, 0, 0.20))
+for x, sign in ((-0.62, "poster1"), (0.0, "menu"), (0.62, "poster2")):
+    p.add(plate(sign, 0.40, 0.54).at(x, -1.012, 1.66).mat("plain", (1, 1, 1), 0.7, 0, 0.30))
+p.add(box(1.80, 0.16, 0.035).at(0, -1.06, 1.60).mat("hinoki", (0.75, 0.5, 0.32), 0.7))
+for k, c in enumerate(("#d9402a", "#f2b52a", "#5a9a3a", "#d9402a", "#f4ead2")):
+    p.add(lathe([(0.036, 0), (0.038, 0.10), (0.014, 0.135), (0.012, 0.17)], 8).at(0.42 + k * 0.095, -1.07, 1.63).mat("plain", c, 0.3, 0, 0.12))
 p.add(box(1.0, 0.36, 0.1, 0.01).at(-0.35, -1.5, 1.2).mat("plain", "#23262a", 0.35, 0.7))
 for i in range(5):
     for j in range(2):
-        p.add(ball(0.075, 7, 5).at(-0.74 + i * 0.19, -1.58 + j * 0.17, 1.33).mat("plain", "#d98232", 0.4, 0, 0.25))
+        # 上半分にソースがかかった、まんまるのたこ焼き
+        sauce = lambda v, i=i: srgb("#6b2d10") if v.z > 1.352 + 0.012 * math.sin(v.x * 70 + i) else srgb("#e29442")
+        p.add(ball(0.078, 14, 9).at(-0.74 + i * 0.19, -1.58 + j * 0.17, 1.33).mat("plain", "#d98232", 0.28, 0, 0.12).grade(sauce))
+        p.add(box(0.05, 0.012, 0.004).rz(35 * (i + j) % 90).at(-0.74 + i * 0.19, -1.58 + j * 0.17, 1.408).mat("plain", "#4f8f3a", 0.8, 0, 0.1))
 for k in range(2):
     p.add(box(0.36, 0.3, 0.09).at(0.62, -1.5, 1.21 + k * 0.1).mat("plain", "#fbe9c4", 0.7, 0, 0.3))
 p.add(box(2.0, 0.12, 0.6).at(0, -1.62, 2.3).mat("plain", "#7a1a12", 0.6), plate("takoyaki", 1.94, 0.54).at(0, -1.69, 2.33).mat("plain", (1, 1, 1), 0.5, 0, 0.85))
@@ -373,13 +398,61 @@ for k in range(n):
 for s in (-1, 1):
     p.add(*[q.at(s * 0.92, -1.78, 2.35) for q in lantern(0.17, 0.48, "lantern_red", 12, 0, 0.9)])
     p.glow((s * 0.92, -1.98, 2.05), "#ff7a34", 0.6)
-p.glow((0, -1.75, 1.95), "#ffc070", 0.8).light((0, -1.9, 1.7), (1.0, 0.55, 0.22), 1.6)
+p.glow((0, -1.75, 2.02), "#ffb45e", 0.42).light((0, -1.9, 1.7), (1.0, 0.55, 0.22), 1.6)
 
 # ころがるだるま
 p = Prop("festival_mover", ao=0.3, ground=False)
 prof = [(0, -0.70), (0.30, -0.66), (0.54, -0.50), (0.69, -0.20), (0.70, 0.08), (0.60, 0.38), (0.40, 0.60), (0.18, 0.69), (0, 0.705)]
-b = lathe(prof, 26, False, sharp=180)
-p.add(b.mat("plain", "#e01a16", 0.22, 0, 0.22))
+
+
+def smooth(profile, k=3):
+    """(半径, 高さ) の並びを、なめらかな曲線でこまかくする (Catmull-Rom)"""
+    out = []
+    q = [profile[0]] + profile + [profile[-1]]
+    for a, b, c, d in zip(q, q[1:], q[2:], q[3:]):
+        for i in range(k):
+            t = i / k
+            out.append(tuple(max(0.0, x) if n == 0 else x for n, x in enumerate(
+                0.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t ** 3) for j in (0, 1))))
+    return out + [profile[-1]]
+
+
+prof = smooth(prof, 2)
+b = lathe(prof, 32, False, sharp=180)
+p.add(b.mat("plain", "#e01a16", 0.22, 0, 0.16))
+
+
+def girth(z):
+    for (r0, z0), (r1, z1) in zip(prof, prof[1:]):
+        if z0 <= z <= z1:
+            return r0 + (r1 - r0) * (z - z0) / max(1e-6, z1 - z0)
+    return 0.0
+
+
+def gold(points, r=0.017):
+    """胴のふくらみに沿った金の線。points = (正面からの角度, 高さ)"""
+    pts = [Vector((math.sin(a) * (girth(z) + 0.004), -math.cos(a) * (girth(z) + 0.004), z)) for a, z in points]
+    p.add(tube(pts, [r * (0.45 + 0.55 * math.sin(PI * (i + 0.5) / len(pts))) for i in range(len(pts))], 5).mat("plain", "#ffce4a", 0.28, 0.45, 0.25))
+
+
+# 背中: 金の輪の中に巴の紋。まわりに雲のような渦と、おなかの波
+gold([(PI + 0.52 * math.cos(t / 20 * 2 * PI), 0.04 + 0.34 * math.sin(t / 20 * 2 * PI)) for t in range(21)], 0.024)
+
+
+def badge(u, v):
+    z, a = 0.04 + 0.31 * v * math.sin(u * 2 * PI), PI + 0.47 * v * math.cos(u * 2 * PI)
+    return Vector((math.sin(a) * (girth(z) + 0.010), -math.cos(a) * (girth(z) + 0.010), z))
+
+
+crest = sheet(badge, 24, 3, w=1, h=1)  # 丸い絵の外を写さないよう、円の形に貼る
+crest.uv = [[(0.5 + 0.47 * v * math.cos(u * 2 * PI), 0.5 + 0.47 * v * math.sin(u * 2 * PI)) for u, v in q] for q in crest.uv]
+crest.sharp = 180
+p.add(fit_normals(wrap(crest, "drum", (1, 1)), (0, 1, 0)).mat("plain", (1.0, 0.82, 0.42), 0.3, 0, 0.2))
+for s in (-1, 1):
+    for k in range(4):  # 背中の両わきに流れる線
+        gold([(PI + s * (0.84 + 0.17 * k + 0.10 * math.sin(i / 7 * PI)), -0.30 + 0.07 * k + 0.60 * i / 7 * (1 - 0.16 * k)) for i in range(8)])
+gold([(i / 40 * 2 * PI, -0.52 + 0.022 * math.sin(i / 40 * 2 * PI * 10)) for i in range(41)], 0.02)
+gold([(i / 30 * 2 * PI, 0.565) for i in range(31)], 0.016)
 
 
 def onbody(u, v):
@@ -396,10 +469,6 @@ def onbody(u, v):
 f = sheet(onbody, 12, 10, w=1, h=1)
 f.sharp = 180
 p.add(fit_normals(wrap(f, "daruma", (1, 1)), (0, -1, 0)).mat("plain", (1, 1, 1), 0.25, 0, 0.4))
-for s in (-1, 1):
-    for k in range(3):
-        a = s * (1.5 + 0.28 * k)
-        p.add(tube([Vector((math.sin(a) * 0.71, -math.cos(a) * 0.71, -0.30 + 0.05 * k)), Vector((math.sin(a + s * 0.05) * 0.72, -math.cos(a + s * 0.05) * 0.72, 0.0)), Vector((math.sin(a) * 0.67, -math.cos(a) * 0.67, 0.26 - 0.05 * k))], 0.022, 5).mat("plain", "#ffce4a", 0.3, 0.4, 0.3))
 
 # ちびおばけ
 p = Prop("festival_critter", ao=0.3)
