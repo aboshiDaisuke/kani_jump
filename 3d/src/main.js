@@ -1184,6 +1184,7 @@ async function boot() {
   last = performance.now();
   requestAnimationFrame(frame);
   document.documentElement.dataset.ready = 'true';
+  if (new URLSearchParams(location.search).has('check')) import('./check.js').then((m) => m.showCheck(view, canvas));
   // 通信なしで遊ぶための先読み (音もふくめ約 20 MB)。最初の読みこみと取り合わないよう、遊べるようになってから始める
   if (import.meta.env.PROD) navigator.serviceWorker?.register('./sw.js').catch(() => {});
 }

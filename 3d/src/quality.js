@@ -20,6 +20,7 @@ const LOW_COST = 0.8; // 同じ点の数でも、low は high の約 8 割の重
 const TARGET = 0.78; // 段を選ぶとき、ねらう重さ。残りは、ブラウザがページを重ね合わせるぶん
 const START = 1.08; // はじめに測って、これより重ければ下げる (描き終わりを待って測るので少し長めに出る。きわどいときは遊びながら決める)
 const LIGHT = 0.54; // これより軽いのにおくれるなら、絵のせいとは限らない
+const FINE = 2; // 60fps は出ているが、144Hz などのモニターの速さには足りないとき、下げてよい段の下限 (材質は high のまま)
 const PROBES = 3; // 段を下げる前に、重さを測るコマの数
 const TRIALS = 2; // 絵は軽いのにおくれるとき、ためしに下げる回数
 const RECHECK = 5; // 絵のせいではなかったとき、次に見るまでの秒数
@@ -37,10 +38,10 @@ function load(i, screen) {
 }
 
 /** いまの段の重さを rate 倍にしたいとき、次に試す段。軽くならない段はとばす。もう下がないときは、いまの段のまま */
-export function lowerFrom(level, rate, screen) {
+export function lowerFrom(level, rate, screen, floor = LEVELS.length - 1) {
   const goal = load(level, screen) * Math.min(1, rate);
   let best = level;
-  for (let i = level + 1; i < LEVELS.length; i++) {
+  for (let i = level + 1; i <= floor; i++) {
     if (load(i, screen) > load(best, screen) * 0.97) continue;
     best = i;
     if (load(i, screen) <= goal) break;
@@ -53,16 +54,18 @@ export function lowerFrom(level, rate, screen) {
  * api: { level(), screen(), setLevel(段), measure() → 1 コマの ms, period: モニターの更新の間隔 (ms) }
  */
 export function createAuto({ level, screen, setLevel, measure, period = 1000 / 60 }) {
-  const budget = Math.max(1000 / 60, period); // 144Hz でも 60fps 出ればよい。30Hz のモニターや省電力なら、30fps でおくれていない
-  let time; let frames; let late; let costs;
+  const budget = Math.max(1000 / 60, period); // 30Hz のモニターや省電力なら、30fps でおくれていない
+  const quick = period < 14; // 60Hz より速いモニター
+  let time; let frames; let late; let skips; let costs;
+  let onlyQuick = false; // 60fps は出ていて、モニターの速さにだけ足りない
   let share = 0; // 直前の 1 秒で、おくれたコマの割合
   let trials = 0;
   let before = Infinity; // ためしに下げたときの share
-  const rest = (seconds = 0.4) => { time = -seconds; frames = 0; late = 0; costs = null; }; // 切りかえ直後は数えない
+  const rest = (seconds = 0.4) => { time = -seconds; frames = 0; late = 0; skips = 0; costs = null; }; // 切りかえ直後は数えない
   rest();
 
-  function lower(rate) {
-    const next = lowerFrom(level(), rate, screen());
+  function lower(rate, floor) {
+    const next = lowerFrom(level(), rate, screen(), floor);
     if (next === level()) return rest(RECHECK);
     setLevel(next);
     rest();
@@ -90,7 +93,10 @@ export function createAuto({ level, screen, setLevel, measure, period = 1000 / 6
       costs.push(cost);
       if (costs.length < PROBES) return;
       const best = Math.min(...costs);
-      if (best >= budget * LIGHT) {
+      if (onlyQuick) {
+        if (best < period * LIGHT) rest(RECHECK);
+        else lower((period * TARGET) / best, FINE);
+      } else if (best >= budget * LIGHT) {
         lower((budget * TARGET) / best);
       } else if (trials < TRIALS && share < before * 0.7) { // 4K の重ね合わせで いっぱいなのかもしれない。下げて楽になるなら続ける
         trials += 1;
@@ -105,10 +111,12 @@ export function createAuto({ level, screen, setLevel, measure, period = 1000 / 6
       if (time < 0) return;
       frames += 1;
       if (dt * 1000 > budget * 1.2) late += 1;
+      if (dt * 1000 > period * 1.5) skips += 1;
       if (time < 1) return;
       share = late / frames;
-      time = 0; frames = 0; late = 0;
-      if (share > 0.2) costs = [];
+      onlyQuick = share <= 0.2 && quick && skips > frames * 0.2 && level() < FINE;
+      time = 0; frames = 0; late = 0; skips = 0;
+      if (share > 0.2 || onlyQuick) costs = [];
     },
   };
 }

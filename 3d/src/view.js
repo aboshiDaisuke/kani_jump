@@ -12,7 +12,7 @@ import { createFx, DUST as dust } from './fx.js';
 import { placeCamera, whip } from './movie.js';
 import { mark, restart } from './world/trail.js';
 import { WORLDS, OBSTACLES, ITEMS, LETTERS, HATS } from './config.js';
-import { paceOf } from './sim.js';
+import { paceOf, movePlayerLane, moverPosition } from './sim.js';
 import { LEVELS, LOW, ratioOf, createAuto, watchPeriod } from './quality.js';
 
 const damp = (a, b, rate, dt) => a + (b - a) * (1 - Math.exp(-rate * dt));
@@ -584,6 +584,16 @@ export async function createView({ canvas, look, onProgress }) {
     return clamp(Math.min(near, ((aside - 0.84 * body.scale) * depth) / SHELL_R), 0.01, 1);
   }
 
+  /**
+   * ルールは 1/120 秒ずつ進むので、そのまま描くと、コマによって 1 回も進まなかったり 2 回進んだりして、動きが間引かれて見える。
+   * 半端に残った時間 (lead) のぶんだけ先の、みくちゃんの場所を出す
+   */
+  function ahead(p, lead) {
+    const at = { lane: p.lane, x: p.x };
+    movePlayerLane(at, lead);
+    return { ...p, x: at.x, y: Math.max(0, p.y + (p.mode === 'air' ? p.vy * lead : 0)) };
+  }
+
   function syncRun(run, dt) {
     const s = run.state;
     const travel = s.travel + s.speed * run.lead;
@@ -593,7 +603,8 @@ export async function createView({ canvas, look, onProgress }) {
       if (fallen && travel - o.d > -0.4) continue; // 倒れたみくちゃんの手前に立つ物は片づける
       let v = live.get(o.id);
       if (!v) live.set(o.id, (v = obstacleView(o.kind, o.world)));
-      const z = dir * (travel - o.d);
+      const d = o.state === 'on' && !o.prop && !fallen ? moverPosition(o, travel, s.speed) : o.d; // 迫ってくる物も、半端な時間のぶん先へ
+      const z = dir * (travel - d);
       const spec = OBSTACLES[o.kind];
       v.root.position.set(o.x, o.y + (spec.bottom > 0 && dir > 0 ? outOfSight(z, spec.bottom) : 0), z);
       v.root.rotation.y = dir < 0 && spec.approach ? Math.PI : 0; // 迫ってくる物は、進む向きに顔を向ける
@@ -627,7 +638,7 @@ export async function createView({ canvas, look, onProgress }) {
   function syncPlay(pg, dt) {
     for (const b of pg.state.balls) {
       const mesh = balls[b.id];
-      mesh.position.set(b.x, b.y, b.z);
+      mesh.position.set(b.x + b.vx * pg.lead, Math.max(b.r, b.y + b.vy * pg.lead), b.z + b.vz * pg.lead);
       mesh.rotateOnWorldAxis(AXIS_Z, (-b.vx / b.r) * dt);
       mesh.rotateOnWorldAxis(AXIS_X, (b.vz / b.r) * dt);
     }
@@ -694,7 +705,7 @@ export async function createView({ canvas, look, onProgress }) {
     fx,
     miku,
     get level() { return level; },
-    get info() { return { ...renderer.info.render, ratio: renderer.getPixelRatio(), quality }; },
+    get info() { return { ...renderer.info.render, ratio: renderer.getPixelRatio(), quality, period }; },
     get worldId() { return worldId; },
     /** 道のりの差 (手前が +) → 画面の奥行き z */
     zOf: (gap) => dir * gap,
@@ -861,38 +872,37 @@ export async function createView({ canvas, look, onProgress }) {
       let speed = 0;
       if (current === 'movie') {
         const s = take.run.state;
-        const p = s.player;
+        const p = ahead(s.player, take.run.lead);
         speed = s.speed;
         flow = dir * speed;
         syncRun(take.run, dt);
-        const y = Math.max(0, p.y + (p.mode === 'air' ? p.vy * take.run.lead : 0));
         poseMiku(dt, {
-          x: p.x, y, mode: p.mode, yaw: (dir > 0 ? Math.PI : 0) + take.yaw, running: speed > 0.5, speed, gliding: p.gliding,
+          x: p.x, y: p.y, mode: p.mode, yaw: (dir > 0 ? Math.PI : 0) + take.yaw, running: speed > 0.5, speed, gliding: p.gliding,
           scale: p.scale > 1 ? FEVER_SCALE : 1, cheer: s.powers.fever || take.shot.burst || take.shot.cheer ? 1 : cheer,
         });
         if (s.powers.fever) fx.trail(p.x, p.y + 1, 0.4, clock);
         if (speed > 0.5 && p.mode !== 'air' && Math.random() < dt * (p.mode === 'slide' ? 60 : 26)) fx.dust(p.x, 1, 0, dust[worldId]);
         fx.wind(dt, { world: worldId, near: cam.z, flow, gust: take.shot.wind });
-        const shot = placeCamera(take.camera, { x: body.x, y }, { width, height, free });
+        const shot = placeCamera(take.camera, { x: body.x, y: p.y }, { width, height, free });
         shot.ox += whip(take) * width * (take.side ?? 1);
         moveCamera({ tz: 0, ...shot }, real, Infinity);
       } else if (current === 'title') {
         const p = playground.state.player;
+        const { lead } = playground;
         syncPlay(playground, dt);
-        poseMiku(dt, { x: p.x, y: p.y, mode: p.mode, yaw: clamp(p.vx * 0.16, -0.8, 0.8) + gaze * 0.35, running: Math.abs(p.vx) > 0.6, speed: Math.abs(p.vx) * 2.4, gliding: p.gliding, cheer });
+        poseMiku(dt, { x: p.x + p.vx * lead, y: Math.max(0, p.y + (p.mode === 'air' ? p.vy * lead : 0)), mode: p.mode, yaw: clamp(p.vx * 0.16, -0.8, 0.8) + gaze * 0.35, running: Math.abs(p.vx) > 0.6, speed: Math.abs(p.vx) * 2.4, gliding: p.gliding, cheer });
         const frame = frameSubject(TITLE_FRAME());
         if (!calm) frame.x += Math.sin(clock * 0.45) * 0.5; // ゆっくり ただよう
         moveCamera(frame, dt, 8);
       } else if (current === 'run') {
         const s = run.state;
-        const p = s.player;
         const down = s.phase === 'down' || s.phase === 'offer';
+        const p = ahead(s.player, moving && !down ? run.lead : 0);
         speed = s.speed * moving;
         flow = speed;
         syncRun(run, dt);
-        const lead = moving ? run.lead : 0;
         poseMiku(dt, {
-          x: p.x, y: Math.max(0, p.y + (p.mode === 'air' ? p.vy * lead : 0)), mode: p.mode, yaw: down ? Math.PI * 2 : Math.PI, running: speed > 0.5, speed, gliding: p.gliding,
+          x: p.x, y: p.y, mode: p.mode, yaw: down ? Math.PI * 2 : Math.PI, running: speed > 0.5, speed, gliding: p.gliding,
           scale: p.scale > 1 ? FEVER_SCALE : 1, cheer, down: s.phase === 'down', back: down ? KNOCK_BACK : 0, blink: s.safe > 0 && !down && !calm && Math.sin(clock * 42) > 0.45,
         });
         bubble.visible = Boolean(s.powers.bubble) && !down;

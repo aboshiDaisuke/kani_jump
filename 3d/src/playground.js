@@ -194,6 +194,9 @@ export function createPlayground({ seed = 1, color = 'pink', width = 1.4, at = {
       return ev;
     },
 
+    /** 半端に残った時間。絵は、このぶんだけ先を見せる (動きをなめらかにする) */
+    get lead() { return leftover; },
+
     /** 地面や空をタップ: そこへ向かって跳ねる */
     tap(x) {
       goTo(x);

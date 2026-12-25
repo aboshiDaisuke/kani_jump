@@ -72,6 +72,13 @@ test('ほかのアプリのせいでおくれるときは、1 段ためすだけ
   assert.ok(computer({ screen: SCREENS.fourK, msPerM: 2, busy: 0.4 }).run(120).level <= 1);
 });
 
+test('144Hz のモニターでは、60fps 出ていても、材質を変えない段までは下げて なめらかさをとる', () => {
+  const pc = computer({ screen: SCREENS.fourK, msPerM: 2.6, hz: 144, page: 0.5 });
+  assert.equal(pc.fps(), 72);
+  assert.equal(pc.run(4).fps(), 144);
+  assert.equal(computer({ screen: SCREENS.fourK, msPerM: 5, hz: 144 }).run(60).level, 2);
+});
+
 test('「かるい」から始めても、足りなければさらに下がる', () => {
   const pc = computer({ screen: SCREENS.note, msPerM: 22, fixed: 2, level: LOW });
   assert.ok(pc.level > LOW);
