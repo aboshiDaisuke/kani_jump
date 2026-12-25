@@ -270,14 +270,14 @@ export function createWorld({ scene, renderer, camera, quality = 'high' }) {
   return world;
 }
 
-/** 初めて見える瞬間に引っかからないよう、全部の材質・絵・形を先に GPU へ送っておく */
+/**
+ * 初めて見える瞬間に引っかからないよう、全部の材質・絵・形を先に GPU へ送っておく。
+ * 描く先が画面でないと別のシェーダーになり、遊んでいる途中で作り直しになるので、(読みこみ画面のうしろの) 画面へ描く
+ */
 function warmUp({ renderer, scene, slots, ambient, world }) {
   const eye = new THREE.PerspectiveCamera(60, 1, 0.1, 400);
   eye.position.set(0, 5, 8);
   eye.updateMatrixWorld();
-  const target = new THREE.WebGLRenderTarget(4, 4);
-  const before = renderer.getRenderTarget();
-  renderer.setRenderTarget(target);
   world.update(0, 0, 0);
   for (const { id } of WORLDS) {
     ambient.weight(id, 1);
@@ -292,8 +292,6 @@ function warmUp({ renderer, scene, slots, ambient, world }) {
     s.root.traverse((o) => { o.frustumCulled = true; });
     s.index = null;
   });
-  renderer.setRenderTarget(before);
-  target.dispose();
 }
 
 /** 岸の近くは細かく、沖は粗い海面の格子 (カメラと一緒に動かず、z = 0 に固定) */

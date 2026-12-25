@@ -49,7 +49,7 @@ npm run preview   # ビルド結果の確認（Service Worker も動く）
 | `src/sim.js`・`patterns.js`・`missions.js` | ルールとコース。画面にも three.js にもさわらない |
 | `src/story.js`・`scenes.js`・`theater.js` | お話のことば・見せ方・進行 |
 | `src/lobby.js`・`movie.js`・`playground.js` | スタート画面のムービーと遊び場 |
-| `src/view.js`・`fx.js`・`reactions.js` | カメラ・粒・反応。画質の自動調整は `view.js` の `LEVELS` |
+| `src/view.js`・`quality.js`・`fx.js`・`reactions.js` | カメラ・粒・反応。画質の段と自動調整の判断は `quality.js` |
 | `src/mikuchan.js` | みくちゃんの毛並みと動き |
 | `src/world.js`・`src/world/` | 4 つの世界 |
 | `src/ui.js`・`input.js`・`save.js`・`style.css` | 画面・操作・記録・見た目 |

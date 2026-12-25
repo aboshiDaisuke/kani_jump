@@ -13,6 +13,7 @@ import { placeCamera, whip } from './movie.js';
 import { mark, restart } from './world/trail.js';
 import { WORLDS, OBSTACLES, ITEMS, LETTERS, HATS } from './config.js';
 import { paceOf } from './sim.js';
+import { LEVELS, LOW, ratioOf, createAuto, watchPeriod } from './quality.js';
 
 const damp = (a, b, rate, dt) => a + (b - a) * (1 - Math.exp(-rate * dt));
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
@@ -24,19 +25,6 @@ const YARN = { pink: ['#ffc2cf', '#f58ea5', '#ffffff'], yellow: ['#ffe98f', '#f6
 const CHUNK = 30; // 景色の 1 区切り (m)。世界の門は、この境目に立つ
 const GLIDE = 0.95; // 場面が変わったとき、カメラが次の場所へ着くまでの秒数
 const easeInOut = (k) => (k < 0.5 ? 4 * k ** 3 : 1 - (2 - 2 * k) ** 3 / 2);
-
-/**
- * 画質の段。自動のときは、重ければ下の段へ移る。
- * 重さはほぼ「描く点の数」で決まる (M4 で約 400 万点から 60fps を割る) ので、画面が大きくても pixels を超えないようにする
- */
-const LEVELS = [
-  { quality: 'high', ratio: 2, pixels: 3.0e6 },
-  { quality: 'high', ratio: 1.6, pixels: 2.1e6 },
-  { quality: 'high', ratio: 1.3, pixels: 1.4e6 },
-  { quality: 'low', ratio: 1.3, pixels: 1.4e6 },
-  { quality: 'low', ratio: 1, pixels: 0.9e6 },
-];
-const LOW = 3; // 設定で「かるい」を選んだときの段
 
 function canvasTexture(w, h, draw) {
   const c = document.createElement('canvas');
@@ -239,7 +227,9 @@ export async function createView({ canvas, look, onProgress }) {
     progress[i] = v;
     onProgress(progress[0] * 0.4 + progress[1] * 0.55);
   };
+  const stopWatch = watchPeriod();
   await Promise.all([loadMikuchan(report(0)), loadWorld(report(1))]);
+  const period = stopWatch();
 
   let level = 0;
   let quality = LEVELS[0].quality;
@@ -357,17 +347,24 @@ export async function createView({ canvas, look, onProgress }) {
   // ---- 画面の大きさ・画質 ----
   let width = 1;
   let height = 1;
+  const screenSize = () => ({ width, height, dpr: window.devicePixelRatio || 1 });
   function resize() {
     width = window.innerWidth;
     height = window.innerHeight;
-    const { ratio, pixels } = LEVELS[level];
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, ratio, Math.sqrt(pixels / (width * height))));
+    renderer.setPixelRatio(ratioOf(level, screenSize()));
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
   }
-  function setLevel(next) {
-    level = clamp(next, 0, LEVELS.length - 1);
+  /**
+   * 点の数はすぐ変える。材質の作り直し (applyQuality) は、Windows では何秒も止まることがあるので、
+   * later なら、走りもムービーも終わって画面が止まるとき (enter) まで待つ
+   */
+  function setLevel(next, later = false) {
+    level = next;
     resize();
+    if (!later) applyQuality();
+  }
+  function applyQuality() {
     if (LEVELS[level].quality === quality) return;
     quality = LEVELS[level].quality;
     miku.setQuality(quality);
@@ -378,41 +375,51 @@ export async function createView({ canvas, look, onProgress }) {
       world.update(0, road, clock);
       renderer.render(scene, camera);
     }
+    auto.rest();
   }
   window.addEventListener('resize', resize);
   resize();
 
-  // 自動画質: 1 秒ごとに見て、おくれたコマが多ければ 1 段下げる。
-  // いちばん下でも速くならなければ、端末が 30fps に決めている (省電力など) ので、きれいな段へ戻してやめる。
-  const auto = { on: true };
-  const watchAgain = (settled = false) => Object.assign(auto, { settled, waiting: false, frames: 0, late: 0, time: -0.4, first: 0 }); // 切りかえ直後の 0.4 秒は数えない
-  watchAgain();
-  function watchSpeed(dt) {
-    if (!auto.on || auto.settled || auto.waiting || document.hidden) return;
-    auto.time += dt;
-    if (auto.time < 0) return;
-    auto.frames += 1;
-    if (dt > 0.02) auto.late += 1;
-    if (auto.time < 1) return;
-    const { first, frames, time } = auto;
-    const slow = auto.late > frames * 0.2;
-    const ms = (time / frames) * 1000;
-    const next = LEVELS[level + 1];
-    Object.assign(auto, { frames: 0, late: 0, time: 0 });
-    if (!slow) return;
-    if (!next) {
-      const capped = first && ms > first * 0.92;
-      watchAgain(true);
-      if (capped) setLevel(1);
+  // ---- 自動画質 (判断は quality.js) ----
+  const gl = renderer.getContext();
+  const onePixel = new Uint8Array(4);
+  const drain = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, onePixel); // 読みとると、描き終わるまで待つ
+  /** いまの絵を 1 枚描ききるのにかかる ms */
+  function timedRender() {
+    drain();
+    const from = performance.now();
+    renderer.render(scene, camera);
+    drain();
+    return performance.now() - from;
+  }
+  const auto = createAuto({
+    period,
+    level: () => level,
+    screen: screenSize,
+    setLevel: (next) => setLevel(next, !tuning),
+    measure() {
+      renderer.render(scene, camera); // 1 枚目は材質の用意で遅いので、数えない
+      return Math.min(timedRender(), timedRender(), timedRender()); // ほかの処理に じゃまされたコマを よける
+    },
+  });
+  let watching = true;
+  let untuned = false; // 次のコマで、はじめの画質を決める
+  let tuning = false;
+  function draw(real) {
+    if (untuned) {
+      untuned = false;
+      tuning = true;
+      auto.tune();
+      tuning = false;
       return;
     }
-    auto.first = first || ms;
-    if (next.quality === quality) lowerLevel();
-    else auto.waiting = true; // 材質の作り直しは一瞬止まるので、場面かカットの切れ目まで待つ
-  }
-  function lowerLevel() {
-    setLevel(level + 1);
-    Object.assign(auto, { waiting: false, frames: 0, late: 0, time: -0.4 });
+    if (watching && auto.probing) {
+      auto.probed(timedRender());
+      if (!auto.probing) renderer.render(scene, camera); // 段が変わると画面が消えるので、描き直す
+      return;
+    }
+    renderer.render(scene, camera);
+    if (watching && !document.hidden) auto.watch(real);
   }
 
   // ---- カメラ ----
@@ -699,8 +706,9 @@ export async function createView({ canvas, look, onProgress }) {
     },
     /** mode: 'auto' | 'high' | 'low' */
     setQuality(mode) {
-      auto.on = mode === 'auto';
-      watchAgain();
+      watching = mode !== 'high'; // 「かるい」でも足りなければ、さらに下げる
+      untuned = watching;
+      auto.rest();
       setLevel(mode === 'low' ? LOW : 0);
     },
     setWorld(id, instant = false) {
@@ -764,7 +772,7 @@ export async function createView({ canvas, look, onProgress }) {
     /** 場面を切りかえる。cut: カメラをつなげず、すぐ切りかえる */
     enter(name, { cut = false, startDist = 0 } = {}) {
       if (current === name) return;
-      if (auto.waiting && name !== 'run') lowerLevel();
+      if (name !== 'run' && name !== 'movie') applyQuality();
       current = name;
       glide = cut || name === 'movie' ? null : { from: { ...cam }, t: 0 };
       flag.group.visible = false;
@@ -791,7 +799,6 @@ export async function createView({ canvas, look, onProgress }) {
     },
     /** ムービーの新しいカットへ。前のカットの物は残さない */
     cut(take) {
-      if (auto.waiting) lowerLevel();
       clearThings();
       fx.clear();
       dir = take.shot.dir;
@@ -927,8 +934,7 @@ export async function createView({ canvas, look, onProgress }) {
       if (me && me.mode !== 'air' && Math.abs(flow) > 0.5) fx.kick(dt, body.x, Math.sign(flow), worldId, me.mode === 'slide');
       world.update(dt, road, clock);
       lightMiku(shot);
-      renderer.render(scene, camera);
-      watchSpeed(real);
+      draw(real);
     },
 
     /** いまの絵をそのまま写しとる (写真用) */
