@@ -11,7 +11,7 @@ const OPEN = 20000; // BGM のこもり具合 (Hz)。一時停止中は低くし
 const MUFFLED = 520;
 const DECODE_RATE = 32000; // 曲はこの細かさで展開して、スマホのメモリを節約する
 
-/** 曲の速さと小節数 (audio/songs.py と同じ値) */
+/** 曲の速さと小節数 (audio/bgm/ の譜面と同じ値) */
 const TRACKS = {
   title: { bpm: 102, bars: 24 },
   beach: { bpm: 128, bars: 32 },
@@ -202,7 +202,7 @@ export const sfx = {
 };
 
 // ---------------------------------------------------------------------------
-// BGM (継ぎ目のない録音のくり返し。盛り上がりの手拍子は別の録音を重ねる)
+// BGM (継ぎ目のない録音のくり返し。盛り上がりの層は別の録音を重ねる)
 // ---------------------------------------------------------------------------
 
 const decoded = new Map(); // 曲名 → Promise<{ main, hot }>。新しい 3 曲だけ覚えておく
@@ -265,7 +265,7 @@ export const bgm = {
     this.fade(this.ending, 0.25);
     this.deck = this.ending = null;
   },
-  /** 0〜1。スピードに合わせて少しだけ速くし、手拍子を足していく */
+  /** 0〜1。スピードに合わせて少しだけ速くし、打楽器を足していく */
   setIntensity(x) {
     const next = Math.min(Math.max(x, 0), 1);
     if (Math.abs(next - this.intensity) < 0.01) return;
