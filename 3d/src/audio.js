@@ -6,7 +6,7 @@ const FILES = import.meta.glob('./sounds/*.mp3', { eager: true, query: '?url', i
 const urlOf = (name) => FILES[`./sounds/${name}.mp3`];
 
 const SFX_VOLUME = 0.8;
-const BGM_VOLUME = 0.5;
+const BGM_VOLUME = 0.6;
 const OPEN = 20000; // BGM のこもり具合 (Hz)。一時停止中は低くしてこもらせる
 const MUFFLED = 520;
 const DECODE_RATE = 32000; // 曲はこの細かさで展開して、スマホのメモリを節約する
