@@ -146,6 +146,7 @@ export function createInput({ canvas, buttons, mode, onAction, onTap, onSpin, on
     touches.clear();
     heldKeys.clear();
     buttonHold = false;
+    for (const el of buttons) el.classList.remove('pressed'); // かくれたボタンには、指を離した知らせが来ない
   }
   window.addEventListener('blur', clear);
 

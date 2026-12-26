@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
-import { createRun, difficultyOf, layoutPattern, patternsFor, distAfter, speedAt, worldAt, TUTORIAL, TICK } from '../src/sim.js';
+import { createRun, difficultyOf, layoutPattern, patternsFor, distAfter, speedAt, worldAt, TUTORIAL, TICK, isDusk } from '../src/sim.js';
 import { PATTERNS } from '../src/patterns.js';
 import { COLORS, DIFFICULTIES, LANES, LETTERS, OBSTACLES, PHYSICS, SCORE, WORLDS, WORLD_LENGTH, ITEMS } from '../src/config.js';
 import { nextLetterOf, startWorldOf, SCENES } from '../src/story.js';
@@ -661,3 +661,8 @@ for (const { id: color, name } of COLORS) {
     assert.deepEqual(failed, []);
   });
 }
+
+test('世界: 1 周目は昼、2 周目は夕暮れ、3 周目でまた昼にもどる', () => {
+  const lap = WORLD_LENGTH * WORLDS.length;
+  assert.deepEqual([0, lap - 1, lap, lap * 2 - 1, lap * 2].map(isDusk), [false, false, true, true, false]);
+});

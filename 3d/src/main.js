@@ -5,8 +5,8 @@
 //             title → run ⇄ pause、run → offer → run | over、over → run | title | shop
 //             お話の場面 (story) は、はじめての run の前と、文字を見つけた run のあと。records ⇄ album → story → album
 
-import { CONTINUE_PRICES, DIFFICULTIES, HATS, HINTS, ITEMS, LETTERS, OBSTACLES, UPGRADE_PRICES, WORLDS, WORLD_LENGTH, STORAGE } from './config.js';
-import { createRun, paceOf, worldAt, worldIndexAt } from './sim.js';
+import { CONTINUE_PRICES, DIFFICULTIES, HATS, HINTS, ITEMS, LETTERS, OBSTACLES, PHYSICS, UPGRADE_PRICES, WORLDS, WORLD_LENGTH, STORAGE } from './config.js';
+import { createRun, paceOf, isDusk, worldAt, worldIndexAt } from './sim.js';
 import { createPlayground } from './playground.js';
 import { openSave, POWERS } from './save.js';
 import { createInput } from './input.js';
@@ -157,6 +157,7 @@ window.addEventListener('resize', () => requestAnimationFrame(layout));
 
 function refresh() {
   const { data } = save;
+  missionsSeen = Math.min(missionsSeen, data.missions.done.length); // 全部けしたときと、ミッションが 1 周したときは、数が減る
   ui.look(data);
   ui.wallet(data.shells);
   ui.mode(save.mode, save.record.best);
@@ -324,7 +325,7 @@ function startRun({ tutorial = !save.data.tutorialDone, startDist = 0, seed = Da
   if (fromTitle) {
     // カメラが後ろへ回りこむ間に走りだす。ちがう世界にいたときは、布の裏で替える
     view.enter('run', { startDist });
-    if (view.worldId !== world) wipe.start(world, () => view.setWorld(world, true));
+    if (view.worldId !== world || view.dusk) wipe.start(world, () => view.setWorld(world, true));
   } else {
     wipe.start(world, null, { covered: true });
     view.enter('run', { cut: true, startDist });
@@ -479,7 +480,8 @@ const onRunEvent = {
   phase({ phase }) {
     if (phase === 'run') {
       ui.count('ゴー！', true);
-      setTimeout(() => { if (screen === 'run' && resumeLeft <= 0) ui.count(''); }, 750);
+      const mine = run;
+      setTimeout(() => { if (run === mine && screen === 'run' && resumeLeft <= 0) ui.count(''); }, 750);
       sfx.go();
       bgm.play(run.state.world);
       view.miku.setMood('normal');
@@ -622,7 +624,7 @@ function announceWorld() {
   const ahead = next * WORLD_LENGTH - dist;
   if (phase === 'tutorial' || next === announced || ahead > 200) return;
   announced = next;
-  view.nextWorld(worldAt(next * WORLD_LENGTH, firstWorld), ahead);
+  view.nextWorld(worldAt(next * WORLD_LENGTH, firstWorld), ahead, isDusk(next * WORLD_LENGTH));
 }
 
 // ---------------------------------------------------------------------------
@@ -672,6 +674,7 @@ const hints = {
 function touchTitle(px, py) {
   const { x, part } = view.pick(px, py);
   lobby.touch();
+  if (!toy) return; // 布でかくれていて、まだ遊び場がない
   if (!part) {
     toy.tap(x);
     return;
@@ -1010,6 +1013,7 @@ async function shareResult() {
 
 function stepRun(dt) {
   if (resumeLeft > 0) {
+    if (resumeLeft > PHYSICS.inputBuffer) queue.length = 0; // 数えている間の操作は、ためない。走りだす直前だけは間に合う
     const before = Math.ceil(resumeLeft / RESUME_STEP);
     resumeLeft -= dt;
     const now = Math.ceil(resumeLeft / RESUME_STEP);

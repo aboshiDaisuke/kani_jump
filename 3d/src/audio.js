@@ -119,7 +119,7 @@ const lastTake = {};
 
 /** name の音を鳴らす。index を渡すとその番号 (高さちがい)、渡さなければ録り直しの中から前と違うもの */
 function play(name, { index, vol = 1, rate = 1 } = {}) {
-  if (!effects || !sfxOn || ctx.state !== 'running') return;
+  if (!effects || !sfxOn || ctx.state !== 'running') return null;
   const takes = REGIONS[name];
   let i = index;
   if (i === undefined) {
@@ -135,7 +135,10 @@ function play(name, { index, vol = 1, rate = 1 } = {}) {
   gain.gain.value = vol;
   src.connect(gain).connect(sfxBus);
   src.start(0, Math.max(0, at + effects.shift), dur);
+  return gain;
 }
+
+let gliding = null; // ふわふわ・風の音。とちゅうで着地したら、そこで消す
 
 const simple = (name, options) => () => play(name, options);
 
@@ -143,7 +146,10 @@ export const sfx = {
   // うごき
   jump: simple('jump'),
   doubleJump: simple('doubleJump'),
-  glide: (on = true) => on && play('glide'),
+  glide: (on = true) => {
+    gliding?.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
+    gliding = on ? play('glide') : null;
+  },
   fastFall: simple('fastFall'),
   land: simple('land'),
   step: simple('step'),
@@ -227,6 +233,7 @@ export const bgm = {
   intensity: 0,
   feverOn: false,
   ticket: 0,
+  ending: null, // 小節の終わりまで鳴って、つぎの曲に替わる deck
 
   get fever() { return this.feverOn; },
   set fever(on) {
@@ -255,7 +262,8 @@ export const bgm = {
     this.feverOn = false;
     this.ticket += 1;
     this.fade(this.deck, 0.25);
-    this.deck = null;
+    this.fade(this.ending, 0.25);
+    this.deck = this.ending = null;
   },
   /** 0〜1。スピードに合わせて少しだけ速くし、手拍子を足していく */
   setIntensity(x) {
@@ -297,7 +305,9 @@ export const bgm = {
       const pos = old.pos + (at - old.at) * old.rate;
       at += (bar - (pos % bar)) / old.rate;
     }
+    this.fade(this.ending, 0.3);
     this.fade(this.deck, onBar ? 0.5 : 0.3, at);
+    this.ending = onBar ? this.deck : null;
     const gain = ctx.createGain();
     gain.gain.value = 1;
     gain.connect(bgmBus);
@@ -335,8 +345,10 @@ export const bgm = {
 
   fade(deck, sec, at = ctx?.currentTime) {
     if (!deck) return;
-    deck.gain.gain.setValueAtTime(1, at);
-    deck.gain.gain.linearRampToValueAtTime(0, at + sec);
+    const { gain } = deck.gain;
+    gain.cancelScheduledValues(ctx.currentTime); // 先の小節で消す予約が入っていても、いまの音量から消す
+    gain.setValueAtTime(gain.value, at);
+    gain.linearRampToValueAtTime(0, at + sec);
     for (const src of deck.sources) src.stop(at + sec + 0.05);
   },
 };

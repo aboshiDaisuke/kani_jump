@@ -462,8 +462,9 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
     miku.setQuality(quality);
     world.setQuality(quality);
     // 画質が変わると材質が作り直される。世界が変わる所で ひっかからないよう、全部の世界を先に 1 度ずつ描いておく
+    const { dusk } = world;
     for (const { id } of [...WORLDS, { id: worldId }]) {
-      world.setWorld(id, { instant: true });
+      world.setWorld(id, { instant: true, dusk });
       world.update(0, road, clock);
       renderer.render(scene, camera);
     }
@@ -864,13 +865,15 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
       watching = untuned = false;
       setLevel(next);
     },
+    /** いま夕暮れか (2 周目) */
+    get dusk() { return world.dusk; },
     setWorld(id, instant = false) {
       worldId = id;
       if (instant) world.setWorld(id, { instant });
     },
     /** つぎの世界の門を、ahead m 先に立てる */
-    nextWorld(id, ahead) {
-      world.setWorld(id, { at: road + drift + ahead });
+    nextWorld(id, ahead, dusk) {
+      world.setWorld(id, { at: road + drift + ahead, dusk });
     },
     /** パネルなどでかくれている幅 (px) */
     setFree(insets) {
@@ -1061,6 +1064,7 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
         magnet.group.visible = Boolean(s.powers.magnet) && !down;
         magnet.update(clock);
         if (s.powers.fever && !calm) fx.trail(p.x, p.y + 1, 0.4, clock);
+        if (s.powers.double && !down) fx.orbit(p.x, p.y + 0.75 * body.scale, 0, clock, body.scale, s.powers.double.left);
         moveCamera(down ? { ...frameSubject({ x: p.x, w: 4.2, h: 3.4, y: -0.5, lift: 0.7, fov: 40 }) } : runCamera(p, speed), dt, down ? 5 : 11);
       } else {
         // きせかえ・結果: こちらを向いて立つ

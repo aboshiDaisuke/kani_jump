@@ -280,6 +280,14 @@ export function createFx(scene) {
         emit(x + Math.cos(a) * 0.72, y + Math.sin(a) * 0.09, z + Math.sin(a) * 0.45, { color: '#ffd23f', sprite: 'star', size: 0.26, time: 0.05, angle: a });
       }
     },
+    /** スコア2倍のあいだ、金の星が まわりを回る。left: 残りの秒数 (終わりぎわは またたく) */
+    orbit(x, y, z, t, scale, left) {
+      if (left < 1.5 && Math.sin(t * 20) < 0) return;
+      for (let i = 0; i < (calm ? 2 : 5); i++) {
+        const a = t * 3.2 + (i * Math.PI * 2) / (calm ? 2 : 5);
+        emit(x + Math.cos(a) * 1.15 * scale, y + Math.sin(a * 2) * 0.16, z + Math.sin(a) * 0.8 * scale, { color: i % 2 ? '#fff3b0' : '#ffc928', sprite: 'star', size: 0.3 * scale, glow: 0.35, time: 0.05, angle: a });
+      }
+    },
     bubbles(x, y, z, n = 12) {
       for (let i = 0; i < (calm ? 4 : n); i++) {
         const a = Math.random() * Math.PI * 2;

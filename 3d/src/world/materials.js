@@ -28,6 +28,8 @@ export const uniforms = {
   uSkyB: { value: null },
   uSkyMix: { value: 0 },
   uSkyGain: { value: 1 },
+  uSkyLow: { value: new THREE.Color(1, 1, 1) }, // 空の絵への掛け率。地平線のあたり
+  uSkyTop: { value: new THREE.Color(1, 1, 1) }, // 同じく、頭の上
   uMoon: { value: 0 },
   uShade: { value: new THREE.Color() }, // 足もとの陰の色 (雪の上では青い)
 };
@@ -499,7 +501,7 @@ vec3 moon(vec3 c, vec3 d) {
 }`;
 
 export function skyMaterial(env = false) {
-  const own = env ? { uSkyA: { value: null }, uSkyB: { value: null }, uSkyMix: { value: 0 }, uFog: { value: new THREE.Color() }, uSkyGain: { value: 1 }, uMoon: { value: 0 } } : uniforms;
+  const own = env ? { uSkyA: { value: null }, uSkyB: { value: null }, uSkyMix: { value: 0 }, uFog: { value: new THREE.Color() }, uSkyGain: { value: 1 }, uSkyLow: { value: new THREE.Color(1, 1, 1) }, uSkyTop: { value: new THREE.Color(1, 1, 1) }, uMoon: { value: 0 } } : uniforms;
   return new THREE.ShaderMaterial({
     uniforms: { ...own, uGround: { value: new THREE.Color() } },
     side: THREE.BackSide, depthWrite: false, depthTest: !env,
@@ -511,7 +513,7 @@ export function skyMaterial(env = false) {
         gl_Position = ${env ? 'p' : 'p.xyww'};
       }`,
     fragmentShader: /* glsl */ `
-      varying vec3 vDir; uniform sampler2D uSkyA; uniform sampler2D uSkyB; uniform float uSkyMix; uniform vec3 uFog; uniform float uSkyGain; uniform vec3 uGround; uniform float uMoon;
+      varying vec3 vDir; uniform sampler2D uSkyA; uniform sampler2D uSkyB; uniform float uSkyMix; uniform vec3 uFog; uniform float uSkyGain; uniform vec3 uSkyLow; uniform vec3 uSkyTop; uniform vec3 uGround; uniform float uMoon;
       ${SKY_UV}
       ${MOON}
       void main() {
@@ -519,6 +521,7 @@ export function skyMaterial(env = false) {
         vec2 uv = skyUV(d);
         vec3 c = texture2D(uSkyA, uv).rgb;
         if (uSkyMix > 0.001) c = mix(c, texture2D(uSkyB, uv).rgb, uSkyMix);
+        c *= mix(uSkyLow, uSkyTop, smoothstep(0.02, 0.5, d.y));
         ${env
     ? 'c = mix(uGround, c, smoothstep(-0.08, 0.04, d.y)) * uSkyGain;'
     : 'c = moon(c, d); c = mix(uFog, c * uSkyGain, smoothstep(-0.004, 0.034, d.y) * 0.9 + 0.1 * step(0.0, d.y));'}
@@ -551,7 +554,7 @@ function waterMaterial(tex) {
         gl_Position = projectionMatrix * viewMatrix * w;
       }`,
     fragmentShader: /* glsl */ `
-      uniform float uTime; uniform float uDist; uniform sampler2D uMap; uniform sampler2D uSkyA; uniform sampler2D uSkyB; uniform float uSkyMix; uniform vec3 uSunColor; uniform float uShow; uniform float uFrom; uniform float uTo;
+      uniform float uTime; uniform float uDist; uniform sampler2D uMap; uniform sampler2D uSkyA; uniform sampler2D uSkyB; uniform float uSkyMix; uniform vec3 uSkyLow; uniform vec3 uSkyTop; uniform vec3 uSunColor; uniform float uShow; uniform float uFrom; uniform float uTo;
       varying vec2 vS; varying float vCrest;
       ${FOG_PARS}
       ${SKY_UV}
@@ -577,7 +580,7 @@ function waterMaterial(tex) {
         vec3 r = reflect(-v, n);
         r.y = abs(r.y) + 0.02;
         vec2 suv = skyUV(normalize(r));
-        vec3 sky = mix(texture2D(uSkyA, suv).rgb, texture2D(uSkyB, suv).rgb, uSkyMix);
+        vec3 sky = mix(texture2D(uSkyA, suv).rgb, texture2D(uSkyB, suv).rgb, uSkyMix) * mix(uSkyLow, uSkyTop, smoothstep(0.02, 0.5, r.y));
         // 深さで色が変わる (浅瀬は砂が透けた青緑、沖は濃い青)
         float depth = max(s, 0.0);
         vec3 shallow = vec3(0.24, 0.62, 0.60), mid = vec3(0.045, 0.36, 0.44), deep = vec3(0.012, 0.105, 0.21);

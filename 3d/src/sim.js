@@ -66,6 +66,9 @@ export const worldIndexAt = (dist) => Math.floor(Math.max(0, dist) / WORLD_LENGT
 /** first: 走りはじめの世界が WORLDS の何番目か (お話のとちゅうは、つぎの文字のある世界から始まる) */
 export const worldAt = (dist, first = 0) => WORLDS[(worldIndexAt(dist) + first) % WORLDS.length].id;
 
+/** 4 つの世界をひとまわりするごとに、昼と夕暮れが入れかわる */
+export const isDusk = (dist) => Math.floor(worldIndexAt(dist) / WORLDS.length) % 2 === 1;
+
 /** dist から t 秒走ったあとの距離 (だんだん速くなるぶんも正確に入れる) */
 export function distAfter(dist, t, difficulty) {
   const { maxSpeed, speedPerMeter: k } = difficulty;

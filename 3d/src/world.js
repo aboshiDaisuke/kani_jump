@@ -6,7 +6,7 @@ import { loadAssets, textures, horizonColor, skyAmbient, props } from './world/a
 import { materials, uniforms, setMaterialQuality, skyMaterial } from './world/materials.js';
 import { ambient as liteAmbient } from './world/lite.js';
 import { Builder, Slot, LENGTH, singleGeometry } from './world/chunks.js';
-import { LOOKS, blendLook, emptyLook, toward } from './world/looks.js';
+import { LOOKS, lookOf, blendLook, emptyLook, toward } from './world/looks.js';
 import { Stamp, setRenderer, dropBatches } from './world/batch.js';
 import { Ambient } from './world/ambient.js';
 import { LAYOUTS } from './world/layout/index.js';
@@ -100,6 +100,7 @@ export function createWorld({ scene, renderer, camera, quality = 'high' }) {
   let segments = [{ from: -Infinity, id: WORLDS[0].id }];
   let current = WORLDS[0].id; // 光がいま向かっている世界
   let previous = current;
+  let dusk = false; // 光がいま、夕暮れに向かっているか
   let t = 1; // 光の切り替わり具合 0..1
   let pending = null; // 境目まで来たら切り替える { id, at }
   let dist = 0;
@@ -115,20 +116,22 @@ export function createWorld({ scene, renderer, camera, quality = 'high' }) {
     return list[((index % n) + n) % n];
   };
 
-  const startLook = (id) => {
-    if (id === current && t >= 1) return;
+  const startLook = (id, late) => {
+    if (id === current && late === dusk && t >= 1) return;
     blendLook(from, look, look, 0);
     fogFrom.copy(fog);
     previous = uniforms.uSkyMix.value > 0.5 || t >= 1 ? current : previous;
     current = id;
+    dusk = late;
     t = 0;
   };
 
   const applyLook = () => {
     const k = t * t * (3 - 2 * t);
-    blendLook(look, from, LOOKS[current], k);
+    const goal = lookOf(current, dusk);
+    blendLook(look, from, goal, k);
     if (stageSun) look.sun.copy(stageSun);
-    fog.copy(horizon[current]).multiply(LOOKS[current].hazeTint).multiplyScalar(LOOKS[current].skyGain);
+    fog.copy(horizon[current]).multiply(goal.hazeTint).multiplyScalar(goal.skyGain);
     if (k < 1) fog.lerpColors(fogFrom, fog, k);
     sun.color.copy(look.sunColor);
     sun.intensity = look.sunPower;
@@ -153,6 +156,8 @@ export function createWorld({ scene, renderer, camera, quality = 'high' }) {
     uniforms.uLocal.value = look.local;
     uniforms.uWind.value = look.wind;
     uniforms.uSkyGain.value = look.skyGain;
+    uniforms.uSkyLow.value.copy(look.skyLow);
+    uniforms.uSkyTop.value.copy(look.skyTop);
     uniforms.uMoon.value = look.moon;
     uniforms.uShade.value.copy(look.shade);
     uniforms.uSunDir.value.copy(look.sun);
@@ -190,6 +195,7 @@ export function createWorld({ scene, renderer, camera, quality = 'high' }) {
   const world = {
     /** いまの光と空気の値 (looks.js の表と同じ形) */
     get look() { return look; },
+    get dusk() { return dusk; },
     /** ムービーのカットだけ、太陽の向きを変える。[方角, 高さ]。null でもとに戻す */
     /** みくちゃんが走る勢い (向き × 速さ)。横を通った旗やちょうちんが あおられる */
     setWake(speed) { uniforms.uWake.value = speed / 20; },
@@ -199,8 +205,9 @@ export function createWorld({ scene, renderer, camera, quality = 'high' }) {
      * 世界を切り替える。instant なら今すぐ全部。
      * そうでなければ光と空が 2 秒で変わり、新しい景色は遠くから (境目の門と一緒に) やってくる。
      * at (道のり m) を渡すと、門をそこに置き、光は門の手前で変わり始める。
+     * dusk: 夕暮れの光にする (2 周目)。
      */
-    setWorld(id, { instant = false, at } = {}) {
+    setWorld(id, { instant = false, at, dusk: late = false } = {}) {
       if (!LOOKS[id]) throw new Error(`知らない世界: ${id}`);
       if (instant) {
         segments = [{ from: -Infinity, id }];
@@ -208,16 +215,17 @@ export function createWorld({ scene, renderer, camera, quality = 'high' }) {
         lastShown = -Infinity;
         pending = null;
         previous = current = id;
+        dusk = late;
         t = 1;
-        blendLook(from, LOOKS[id], LOOKS[id], 0);
+        blendLook(from, lookOf(id, late), lookOf(id, late), 0);
         return;
       }
       if (segments.at(-1).id === id) return;
       const border = at === undefined ? lastShown + 1 : Math.round(at / LENGTH);
       segments = [...segments.filter((s) => s.from < border).slice(-3), { from: border, id }];
       slots.forEach((s) => { if (s.index !== null && s.index >= border) s.index = null; });
-      if (at === undefined) startLook(id);
-      else pending = { id, at };
+      if (at === undefined) startLook(id, late);
+      else pending = { id, at, late };
     },
 
     setQuality(name) {
@@ -232,7 +240,7 @@ export function createWorld({ scene, renderer, camera, quality = 'high' }) {
     update(dt, d, clock) {
       dist = d;
       if (pending && dist > pending.at - 16) {
-        startLook(pending.id);
+        startLook(pending.id, pending.late);
         pending = null;
       }
       if (t < 1) t = Math.min(1, t + dt / TRANSITION);
