@@ -1,7 +1,8 @@
 // みくちゃんの旅の 5 曲。作曲・編曲はすべてこのゲームのためのオリジナル。
 // どの曲も「みくちゃん」の 4 つの音 (ソ・ラ・ド・ソ) の節で始まる。調・速さ・弾き方だけが変わる。
+// 48 小節の道すじ: A (0-7) → A' (8-15) → B (16-23) → 静かな間 (24-31) → もりあがる A (32-39) → しめ (40-47)。タイトルだけ 32-39 が B の かざり直し、40-47 が A
 // play(t, h, song): t = 本体、h = にじスターと高速のときに重なる層。b は小節 (0 始まり)
-const { touch, below, low } = require('./score.js');
+const { readNotes, grid, inner, replies, above, bassline, touch, below } = require('./score.js');
 
 const range = (a, b) => Array.from({ length: b - a }, (_, i) => a + i);
 const sing = (song, from, to, fn) => song.notes.slice(from, to).flat().forEach(fn);
@@ -9,41 +10,85 @@ const sing = (song, from, to, fn) => song.notes.slice(from, to).flat().forEach(f
 /** 旋律の 1 オクターブ上を、そっと重ねる。録音のある高さ (88) をこえる音は重ねない */
 const high = (t, n, e, v) => { if (e.m + 12 <= 88) t.pno(n, e.m + 12, Math.min(e.len, 1.2) * 0.8, v); };
 
+/** 伴奏の音が、のびている主役と半音でこすれるなら、すぐ下の和音の音へよける */
+function clear(song, n, m, len) {
+  const rubs = (k) => song.notes[Math.floor(n / 4) % song.bars].some((e) => [1, 11, 13].includes(Math.abs(e.m - k)) && Math.min(e.n + e.len, n + len) - Math.max(e.n, n) >= 0.45);
+  if (!rubs(m)) return m;
+  for (let k = m - 1; k > m - 6; k--) if (song.at(n).tones.includes(k % 12) && !rubs(k)) return k;
+  return m;
+}
+
 /** ピアノの合いの手。cells: 小節ごとの [拍, 長さ, 強さ] を順にくり返す */
 function comp(t, song, from, to, cells, g = 1, top = 4) {
   for (const b of range(from, to)) {
     for (const [x, len, v] of cells[(b - from) % cells.length]) {
       const n = b * 4 + x;
-      song.at(x % 1 >= 0.5 ? n + 0.5 : n).voice.slice(0, top).forEach((m, j) => t.pno(t.sw(n), m, len, v * g, { lag: j * 28 }));
+      const at = x % 1 >= 0.5 ? n + 0.5 : n;
+      [...new Set(song.at(at).voice.slice(0, top).map((m) => clear(song, at, m, len)))].forEach((m, j) => t.pno(t.sw(n), m, len, v * g, { lag: j * 28 }));
     }
   }
 }
-/** 和音をばらして、8 分音符でころころ弾く */
-function ripple(play, t, song, from, to, order, v, up = 12, len = 0.9) {
-  for (const b of range(from, to)) for (let i = 0; i < 8; i++) {
-    const k = order[(i + (b % 2) * 3) % order.length];
-    if (k === null) continue;
-    const n = b * 4 + i / 2;
-    play(t.sw(n), song.at(n).voice[k] + up, len, v * (i % 4 ? 0.88 : 1.05));
+/** 弱い打楽器から太鼓まで、譜面の行の名前と鳴らし方 */
+const HIT = {
+  kick: (t, n, v) => t.kick(n, v), hat: (t, n, v) => t.hat(n, v), rim: (t, n, v) => t.rim(n, v), tap: (t, n, v) => t.tap(n, v), ride: (t, n, v) => t.ride(n, v), pedal: (t, n, v) => t.pedal(n, v), crash: (t, n, v) => t.crash(n, v),
+  sh: (t, n, v) => t.perc(n % 1 > 0.3 ? 'shU' : 'shD', n, v), bel: (t, n, v) => t.perc('bel', n, v, { len: 0.7 }), tb: (t, n, v) => t.perc('tbH', n, v, { len: 0.8 }), tbS: (t, n, v) => t.perc('tbS', n, v, { len: 0.4 }), trM: (t, n, v) => t.perc('trM', n, v, { len: 0.7 }),
+};
+/** kit: { 楽器: 行の配列 }。1 行 = 1 小節 (8 か 16 マス、数字 = 強さ)。行の数だけ小節ごとに形が変わる */
+function groove(t, from, to, kit, g = 1) {
+  for (const [name, rows] of Object.entries(kit)) for (const b of range(from, to)) {
+    grid(t, b, rows[(b - from) % rows.length], (n, v) => (HIT[name] ? HIT[name](t, n, v * g) : t.perc(name, n, v * g)));
   }
 }
-/** 盛り上げの層: ライドの刻み・タンバリン・シェイカー・ビブラフォンの飾り */
-function lift(h, song, { up = 12, bells = false } = {}) {
-  for (const b of range(0, song.bars)) {
-    const o = b * 4;
-    for (let i = 0; i < 8; i++) {
-      h.ride(h.sw(o + i / 2), i % 2 ? 0.42 : 0.66);
-      h.perc(i % 2 ? 'shU' : 'shD', h.sw(o + i / 2), i % 4 === 2 ? 0.75 : 0.5);
-    }
-    for (const x of [1, 3]) h.perc(bells ? 'bel' : 'tbH', o + x, 0.8, { len: 0.8 });
-    if (b % 2) h.perc(bells ? 'bel' : 'tbS', h.sw(o + 3.5), 0.45, { len: 0.4 });
-    for (const x of [0, 2]) h.kick(o + x, 0.5);
-    const v = song.at(o + 2).voice;
-    if (b % 2) [0, 1, 2, 3].forEach((k) => h.vib(h.sw(o + 2 + k / 2), v[k] + up, 1, 0.5 + k * 0.04));
-    else h.vib(h.sw(o + 2.5), v[3] + up, 1.4, 0.45);
-    if (b % 8 === 0) h.crash(o, 0.6);
-    if (b % 8 === 7) for (let i = 0; i < 6; i++) h.tap(o + 2 + i / 3, 0.35 + i * 0.06);
+/** 和音の分け方を小節ごとに変える伴奏。行の数字 = 和音の下から何番目か */
+function figure(play, t, song, from, to, rows, v, up = 0, len = 0.8) {
+  for (const b of range(from, to)) grid(t, b, rows[(b - from) % rows.length], (n, k) => {
+    const x = Math.round(n * 2) / 2;
+    play(n, clear(song, x, song.at(x).voice[Math.round(k * 10)] + up, len), len, v * (x % 2 ? 0.88 : 1.05));
+  });
+}
+const on = (t, kind) => (n, m, len, v) => t.tone(kind, n, m, len, v);
+/** 8 小節の対旋律を、from 小節目から弾く。主役と同じ高さの音は 1 オクターブずらさず休む */
+function answer(t, song, text, from, play, v, up = 0) {
+  const tune = song.notes.slice(from, from + 8).flat();
+  for (const e of readNotes(text.trim().split('\n')).flat()) {
+    const n = from * 4 + e.n;
+    if (tune.some((x) => x.n < n + e.len && x.n + x.len > n && [0, 1].includes(Math.abs(x.m - e.m)))) continue;
+    const { tones } = song.at(n); // 和音の音と半音でぶつかる音も休む (和音を替えた小節のため)
+    if (!tones.includes(e.m % 12) && [1, 11].some((d) => tones.includes((e.m + d) % 12))) continue;
+    play(t.sw(n), e.m + up, e.len, v * (n % 2 ? 0.92 : 1));
   }
+}
+const speak = (t, list, play, v) => list.forEach((e) => play(t.sw(e.n), e.m, e.len, v * (e.last ? 1.08 : 0.95)));
+/** のばす内声。すこしずつ ふくらませる */
+const hum = (t, list, kind, v) => list.forEach((e) => t.tone(kind, e.n, e.m, e.len * 0.96, v * (1 + 0.12 * Math.sin((Math.PI * (e.n % 32)) / 32))));
+/** 和音を 2 オクターブ、さっとかけのぼる */
+const sweep = (play, t, song, n, v, up = 12) => { const c = song.at(n).voice; [...c, ...c.map((m) => m + 12)].forEach((m, i) => play(n + i / 6, m + up - 12, 1.6, v * (0.75 + i * 0.05))); };
+
+/** 盛り上げの層。A 合いの手 → A' 対旋律 → B 上のハモり → 静かな間は すず と きらきら → もりあがる A 対旋律をふたりで → しめ */
+function lift(h, song, text, { lead, pair, bells = false, up = 0, pairUp = 0 }) {
+  const jing = bells ? 'bel' : 'tb';
+  const vib = (n, m, len, v) => h.vib(n, m, len, v);
+  const ride = ['6.6464.4', '6464.464', '64.46.64', '6.646464'];
+  const sh = ['57475747', '57.75747', '5747.747', '57475777'];
+  groove(h, 0, 8, { ride: ['6...6...', '6..46...', '6...6.4.', '6..46.4.'], sh, [jing]: ['..8...8.', '..8...84', '..8...8.', '..8..48.'], kick: ['5...5...'] });
+  groove(h, 8, 16, { ride, sh, [jing]: ['..8...8.', '..8...84', '..8.4.8.', '..8...84'], kick: ['5...5...', '5..45...'] });
+  groove(h, 16, 24, { ride: ['6.4.6.44', '6.446.4.'], sh, [jing]: ['..8...8.', '..84..8.', '..8...8.', '..8..484'], kick: ['5...5...', '5...5..4'] });
+  groove(h, 24, 31, { sh: ['4.6.4.6.', '4.6.4.66'], trM: ['3.......', '....3...'], [jing]: ['......5.'] });
+  groove(h, 32, 40, { ride, sh, [jing]: ['..8.4.84', '..84..84', '..8.4.8.', '..84.484'], kick: ['5...5...', '5..45...', '5...5..4', '5..45.4.'] });
+  groove(h, 40, 47, { ride, sh, [jing]: ['4.8.4.84', '..84..84', '4.8...8.', '..84.484'], kick: ['5..45...', '5...5..4'] });
+  for (const b of [7, 15, 23, 39]) groove(h, b, b + 1, { tap: ['........34456678'] });
+  groove(h, 31, 32, { tap: ['....2.3.3.4.5567'], sh: ['4.6.5677'], [jing]: ['..5...78'] });
+  groove(h, 47, 48, { ride: ['6...4...'], sh: ['57475.4.'], [jing]: ['..8.....'], tap: ['........4.3.4.5.'] });
+  for (const b of [0, 8, 16, 32, 40]) h.crash(b * 4, b >= 32 ? 0.72 : 0.55);
+  speak(h, replies(song, 0, 8, 72), vib, 0.5);
+  answer(h, song, text, 8, lead, 0.62, up);
+  sing(song, 16, 24, (e) => { if (e.len >= 1 && above(song, e) <= 91) vib(h.sw(e.n), above(song, e), e.len, 0.46); });
+  speak(h, replies(song, 16, 24, 74), lead, 0.56);
+  figure(vib, h, song, 24, 32, ['....0.2.', '..1...3.', '....2.3.', '..3.2.1.'], 0.42, 12, 1.6);
+  answer(h, song, text, 32, lead, 0.68, up);
+  answer(h, song, text, 32, pair, 0.46, pairUp);
+  sing(song, 40, 47, (e) => { if (e.len >= 1 && above(song, e) <= 91) vib(h.sw(e.n), above(song, e), e.len, 0.48); });
+  speak(h, replies(song, 40, 48, 74), pair, 0.52);
 }
 
 module.exports = {
@@ -51,9 +96,12 @@ module.exports = {
   // タイトルとお話: ひだまりの棚の上。ピアノがそっと歌い、ビブラフォンが こたえる
   // -------------------------------------------------------------------------
   title: {
-    bpm: 102, swing: 0.56, seed: 12, mix: {},
+    bpm: 102, swing: 0.56, seed: 15, hotSeed: 205, mix: { str: 0.72, plk: 2.6 }, hot: { plk: 3.4 },
     chords: `EbM7 Cm7 AbM7 Bb7 Gm7n Cm7 Fm7,Bb7 Eb6
       AbM7 Bb7 Gm7n Cm7 AbM7 Gm7n,C7 Fm7 Bbsus,Bb7
+      EbM7 Cm7 AbM7 Bb7 Gm7n Cm7 Fm7,Bb7 Eb6,Bbsus
+      Cm7 Gm7n AbM7 Eb6 Fm7 Gm7n AbM7 Bbsus,Bb7
+      AbM7 Bb7 Gm7n Cm7 AbM7 Adim Eb6,C7 Fm7,Bb7
       EbM7 Cm7 AbM7 Bb7 Gm7n Cm7 Fm7,Bb7 Eb6,Bbsus`,
     melody: `Bb4/1 C5/1 Eb5/1.5 Bb4/.5
       G4/1.5 Bb4/.5 C5/2
@@ -78,29 +126,85 @@ module.exports = {
       Bb4/1 C5/1 F5/1 D5/1
       Eb5/1.5 D5/.5 C5/1 G4/1
       Ab4/1 C5/1 D5/1 F5/1
+      Eb5/2 r/2
+      Bb4/1 C5/1 Eb5/2
+      D5/3 Bb4/1
+      C5/1 Eb5/1 G5/2
+      Eb5/3 r/1
+      Ab4/1 C5/1 Eb5/2
+      D5/2 F5/2
+      G5/1.5 F5/.5 Eb5/1 C5/1
+      F5/2 D5/1 r/1
+      C5/1.5 Eb5/.5 G5/2
+      F5/1 D5/1 Bb4/2
+      D5/1.5 F5/.5 Bb5/2
+      G5/1 Eb5/1 C5/2
+      C5/1 Eb5/1 Ab5/1 G5/1
+      Gb5/2 Eb5/1 C5/1
+      Bb5/1.5 G5/.5 E5/1 G5/1
+      Ab5/1 C6/1 Bb5/1 D5/1
+      Bb4/1 C5/1 Eb5/1.5 Bb4/.5
+      G5/1.5 F5/.5 Eb5/2
+      C5/1 Eb5/1 G5/1.5 C6/.5
+      Bb5/1 Ab5/1 F5/2
+      Bb4/1 C5/1 F5/1 D5/1
+      Eb5/1.5 D5/.5 C5/1 G4/1
+      Ab4/1 C5/1 D5/1 F5/1
       Eb5/2 r/2`,
+    // 盛り上げの層と「もりあがる A」で、主役の上に重なる対旋律 (A の 8 小節ぶん)
+    answer: `r/2 G5/1 Bb5/1
+      C6/2 Eb5/1 G5/1
+      r/1 Ab5/1 C6/2
+      Bb5/2 F5/1 Ab5/1
+      r/2 Bb5/1 F5/1
+      G5/2 Eb5/1 Bb5/1
+      Ab5/2 F5/1 Ab5/1
+      G5/1 Bb5/1 C6/1 Bb5/1`,
     play(t, h, song) {
-      sing(song, 0, 8, (e) => t.pno(t.sw(e.n), e.m, e.len, touch(e, 0.62)));
-      sing(song, 8, 16, (e) => { t.vib(t.sw(e.n), e.m, e.len, touch(e, 0.6)); if (e.len >= 1) t.pno(t.sw(e.n), below(song, e), e.len, 0.36); });
-      sing(song, 16, 24, (e) => { t.pno(t.sw(e.n), e.m, e.len, touch(e, 0.64)); if (e.len >= 1) t.vib(t.sw(e.n), below(song, e), e.len, 0.36); });
-      ripple(t.pno, t, song, 0, 24, [0, 2, 1, 3, 2, 1], 0.33, 0, 1.2);
-      for (const [n, k] of [[14, 2], [14.5, 3], [30, 1], [30.5, 2], [31, 3], [94, 1], [94.5, 2], [95, 3]]) t.vib(t.sw(n), song.at(n).voice[k] + 12, 1.6, 0.42);
-      for (const b of range(0, 24)) {
-        const o = b * 4;
-        t.ub(o, low(song.at(o), 0), 1.9, 0.72);
-        t.ub(o + 2, song.at(o) === song.at(o + 2) || song.at(o).root === song.at(o + 2).root ? low(song.at(o + 2), 2, 31) : low(song.at(o + 2), 0), 1.5, 0.62);
-        if (b % 2) t.ub(t.sw(o + 3.5), low(song.at(o + 4), 0) + (b % 4 === 1 ? 2 : -1), 0.4, 0.45);
-        t.kick(o, 0.42);
-        t.pedal(o + 1, 0.55);
-        t.pedal(o + 3, 0.6);
-        for (const x of [0.5, 1.5, 2.5, 3.5]) t.perc('shU', t.sw(o + x), 0.3);
-        t.tap(o + 1, 0.3);
-        t.tap(o + 3, 0.34);
-        if (b % 8 === 7) t.fill(o + 2, 0.45);
-        if (b % 8 === 0) t.perc('tri', o, 0.3);
-      }
+      const p = (n, m, len, v) => t.pno(n, m, len, v), vib = (n, m, len, v) => t.vib(n, m, len, v), harp = on(t, 'harp');
+      sing(song, 0, 8, (e) => p(t.sw(e.n), e.m, e.len, touch(e, 0.62)));
+      sing(song, 8, 16, (e) => { vib(t.sw(e.n), e.m, e.len, touch(e, 0.6)); if (e.len >= 1) p(t.sw(e.n), below(song, e), e.len, 0.36); });
+      sing(song, 16, 24, (e) => { p(t.sw(e.n), e.m, e.len, touch(e, 0.64)); if (e.len >= 1) vib(t.sw(e.n), below(song, e), e.len, 0.36); });
+      sing(song, 24, 32, (e) => p(t.sw(e.n), e.m, e.len, touch(e, 0.64)));
+      sing(song, 32, 40, (e) => { vib(t.sw(e.n), e.m, e.len, touch(e, 0.62)); p(t.sw(e.n), e.m, e.len, touch(e, 0.56)); if (e.len >= 1) p(t.sw(e.n), below(song, e), e.len, 0.4); });
+      sing(song, 40, 48, (e) => { p(t.sw(e.n), e.m, e.len, touch(e, 0.74)); high(t, t.sw(e.n), e, 0.4); if (e.len >= 1) vib(t.sw(e.n), below(song, e), e.len, 0.4); });
+      // ピアノの左手。4 小節ごとに形が変わり、静かな間は 2 分音符だけ
+      figure(p, t, song, 0, 8, ['02132103', '0213.213', '02310213', '021.3120'], 0.33, 0, 1.2);
+      figure(p, t, song, 8, 16, ['0.213.12', '02.13.21', '0.231.23', '02.1321.'], 0.33, 0, 1.3);
+      figure(p, t, song, 16, 24, ['02132132', '0231.213', '02132.31', '0213.12.'], 0.34, 0, 1.2);
+      figure(p, t, song, 24, 32, ['0...2...', '1...3...', '0...2.3.', '1...2...'], 0.3, 0, 2);
+      figure(p, t, song, 32, 40, ['0.21.321', '02.13.23', '0.231.32', '02132123'], 0.35, 0, 1.2);
+      figure(p, t, song, 40, 48, ['02132123', '0213.231', '02312132', '0213.2..'], 0.36, 0, 1.2);
+      for (const [n, k] of [[14, 2], [14.5, 3], [30, 1], [30.5, 2], [31, 3], [94, 1], [94.5, 2], [95, 3], [190, 1], [190.5, 2], [191, 3]]) vib(t.sw(n), song.at(n).voice[k] + 12, 1.6, 0.42);
+      // 弦: 5 小節目から そっと入り、静かな間で主役のまわりを つつむ
+      hum(t, inner(song, 4, 8, 55, 66), 'asu', 0.4);
+      hum(t, inner(song, 8, 24, 50, 62), 'csu', 0.42);
+      hum(t, inner(song, 12, 24, 60, 70), 'asu', 0.4);
+      hum(t, inner(song, 24, 48, 48, 58), 'csu', 0.54);
+      hum(t, inner(song, 24, 48, 58, 67), 'asu', 0.52);
+      hum(t, inner(song, 28, 47, 65, 76), 'vsu', 0.44);
+      // ハープ: くり返しの A で返事をして、場面の変わり目をつなぐ
+      speak(t, replies(song, 16, 23, 70), harp, 0.5);
+      figure(harp, t, song, 24, 31, ['..0.1.2.', '..1.2.3.'], 0.44, 12, 2);
+      speak(t, replies(song, 40, 47, 70), harp, 0.56);
+      sweep(harp, t, song, 62, 0.42); sweep(harp, t, song, 126, 0.52); sweep(harp, t, song, 158, 0.5);
+      const step = [[[0, 0, 1.9, 0.72], [2, 'f', 1.5, 0.62]], [[0, 0, 1.9, 0.7], [2, 'f', 1.3, 0.62], [3.5, 'z', 0.4, 0.45]], [[0, 0, 1.4, 0.72], [1.5, 2, 0.4, 0.42], [2, 'f', 1.5, 0.62]], [[0, 0, 1.4, 0.7], [2, 'f', 0.9, 0.62], [3, 1, 0.9, 0.52]]];
+      const stroll = [[[0, 0, 1.4, 0.74], [1.5, 0, 0.4, 0.44], [2, 'f', 0.9, 0.64], [3, 1, 0.9, 0.54]], [[0, 0, 0.9, 0.74], [1, 1, 0.9, 0.52], [2, 'f', 0.9, 0.64], [3, 'a', 0.9, 0.54]], [[0, 0, 1.4, 0.74], [2, 'f', 1.3, 0.64], [3.5, 'z', 0.4, 0.46]], [[0, 0, 0.9, 0.74], [1.5, 2, 0.4, 0.46], [2, 'f', 0.9, 0.64], [3, 'o', 0.4, 0.5], [3.5, 'a', 0.4, 0.46]]];
+      bassline(t, song, 0, 24, step);
+      bassline(t, song, 24, 31, [[[0, 0, 3.6, 0.6]], [[0, 0, 2.6, 0.56], [3, 2, 0.8, 0.42]]]);
+      bassline(t, song, 31, 32, [[[0, 0, 1.8, 0.62], [2, 0, 0.9, 0.6], [3, 2, 0.45, 0.52], [3.5, 'a', 0.4, 0.5]]]);
+      bassline(t, song, 32, 47, stroll);
+      bassline(t, song, 47, 48, [[[0, 0, 1.9, 0.7], [2, 'f', 1.8, 0.58]]]);
+      const soft = { kick: ['4.......', '4....3..', '4.......', '4...3...'], pedal: ['..6...6.'], tap: ['..3...3.', '..3...32', '..3..23.', '..32..3.'], sh: ['.3.3.3.3', '.3.3.323', '.3.323.3', '.3.3.3.3'] };
+      groove(t, 0, 24, soft);
+      groove(t, 31, 32, { sh: ['....2334'], tap: ['....2.2.2.3.3.4.'] });
+      groove(t, 32, 47, { ...soft, kick: ['5...3...', '5..3.3..', '5...3...', '5..34...'], tap: ['..4...4.', '..4..243', '..42..4.', '..4.2.43'], ride: ['4...3...', '4...3.2.'] });
+      groove(t, 47, 48, { kick: ['4.......'], pedal: ['..6...6.'], tap: ['..3...2.'], sh: ['.3.3.2.2'] });
+      groove(t, 7, 8, { tap: ['........2.3.2.3.'] }); groove(t, 15, 16, { tap: ['........2.332.34'] }); groove(t, 23, 24, { tap: ['........3.2.2...'] }); groove(t, 39, 40, { tap: ['........33433445'] });
+      for (const b of [0, 8, 16, 32, 40]) t.perc('tri', b * 4, 0.3);
       t.stir(0, 96, 0.55);
-      lift(h, song);
+      t.stir(128, 192, 0.6);
+      lift(h, song, this.answer, { lead: on(h, 'vpz'), pair: on(h, 'harp') });
     },
   },
 
@@ -108,11 +212,13 @@ module.exports = {
   // なみうちビーチ: 波うちぎわの、軽いボサノバ。はねずに、さらさら進む
   // -------------------------------------------------------------------------
   beach: {
-    bpm: 128, swing: 0.5, seed: 22, mix: {},
+    bpm: 128, swing: 0.5, seed: 30, mix: { mal: 2.5 }, hot: { mal: 2.8 },
     chords: `DM7 D6 Em7 A7 F#m7n Bm7 Em7,A7 D6
       DM7 D6 Em7 A7 F#m7n Bm7 Em7,A7 D6
       GM7 A7 F#m7n Bm7 GM7 F#7 Bm7,E7 Asus,A7
-      DM7 D6 Em7 A7 F#m7n Bm7 Em7,A7 D6,A7`,
+      Bm7 F#m7n GM7 D6 Em7 F#m7n GM7 Asus,A7
+      DM7 D6,Bm7 Em7 A7 F#m7n,A7 Bm7,E7 Em7,A7 D6,D7
+      GM7 A7 F#m7n B7 Em7,Gm6 F#m7n,Bm7 Em7,A7 D6,A7`,
     melody: `A4/.5 B4/.5 D5/1 r/.5 A4/1 F#4/.5
       A4/1.5 F#4/.5 E4/1 F#4/1
       G4/.5 B4/.5 D5/1 r/.5 E5/1 D5/.5
@@ -137,6 +243,14 @@ module.exports = {
       F#5/1 E5/.5 C#5/.5 A#4/2
       B4/1 D5/1 E5/1 G#5/1
       A5/1.5 G5/.5 E5/1 C#5/1
+      A4/1 B4/1 D5/2
+      C#5/1.5 A4/.5 F#4/2
+      G4/1 B4/1 F#5/2
+      D5/3 r/1
+      B4/1 D5/1 G5/2
+      E5/1.5 C#5/.5 A4/2
+      B4/1 D5/1 F#5/1 B5/1
+      A5/1.5 G5/.5 E5/1 r/1
       A4/.5 B4/.5 D5/1 r/.5 A4/1 F#4/.5
       D5/1.5 F#5/.5 E5/1 D5/1
       G4/.5 B4/.5 D5/1 r/.5 E5/1 D5/.5
@@ -144,29 +258,74 @@ module.exports = {
       A4/.5 C#5/.5 E5/1 r/.5 C#5/1 A4/.5
       B4/.5 D5/.5 F#5/1.5 E5/.5 D5/1
       E5/1 D5/.5 B4/.5 C#5/.5 E5/1 G5/.5
+      F#5/.5 D5/1.5 r/2
+      D5/.5 F#5/.5 B5/1 r/.5 A5/1 F#5/.5
+      E5/1 G5/.5 A5/1 r/.5 E5/1
+      F#5/.5 A5/.5 C#6/1 r/.5 A5/1 E5/.5
+      D#5/1 F#5/.5 A5/1 B5/1.5
+      G5/1 E5/.5 D5/.5 E5/1 Bb4/1
+      A4/.5 C#5/.5 E5/1 D5/1 F#5/1
+      E5/1 D5/.5 B4/.5 C#5/.5 E5/1 G5/.5
       F#5/.5 D5/1.5 r/2`,
+    // 盛り上げの層と「もりあがる A」で、主役の上に重なる対旋律 (A の 8 小節ぶん)
+    answer: `r/2 F#5/.5 A5/.5 D6/1
+      B5/1 A5/1 r/.5 D5/.5 F#5/1
+      r/2 G5/.5 B5/.5 D6/1
+      E5/.5 G5/.5 A5/1 C#6/1 A5/1
+      r/2 A5/.5 C#6/.5 E5/1
+      D6/1 B5/1 r/.5 F#5/.5 B5/1
+      r/1 G5/.5 B5/.5 A5/1 C#6/1
+      D6/1 A5/.5 F#5/.5 A5/2`,
     play(t, h, song) {
-      sing(song, 0, 16, (e) => { t.pno(e.n, e.m, Math.min(e.len, 1.2), touch(e, 0.66)); high(t, e.n, e, 0.44); if (e.n >= 32) t.vib(e.n, below(song, e), e.len, 0.42); });
-      sing(song, 16, 24, (e) => { t.vib(e.n, e.m, e.len, touch(e, 0.68)); if (e.len >= 1) t.vib(e.n, below(song, e), e.len, 0.42); });
-      sing(song, 24, 32, (e) => { t.pno(e.n, e.m, Math.min(e.len, 1.2), touch(e, 0.7)); high(t, e.n, e, 0.48); t.vib(e.n, e.m, e.len, 0.46); });
-      comp(t, song, 0, 16, [[[0, 0.4, 0.46], [1.5, 0.4, 0.5], [3, 0.6, 0.48]], [[0.5, 0.4, 0.44], [2, 0.4, 0.5], [3.5, 0.8, 0.46]]], 0.95);
-      comp(t, song, 16, 24, [[[0, 1.2, 0.48], [1.5, 0.4, 0.5], [2.5, 0.4, 0.46], [3.5, 0.6, 0.48]]], 1);
-      ripple(t.pno, t, song, 16, 24, [null, 0, 2, 3, null, 1, 3, 2], 0.34, 12, 0.5);
-      comp(t, song, 24, 32, [[[0, 0.4, 0.48], [1.5, 0.4, 0.52], [3, 0.6, 0.5]], [[0.5, 0.4, 0.46], [2, 0.4, 0.52], [3.5, 0.8, 0.48]]], 1);
-      for (const b of range(0, 32)) {
-        const o = b * 4, same = song.at(o).root === song.at(o + 2).root;
-        t.ub(o, low(song.at(o), 0), 1.35, 0.82);
-        t.ub(o + 1.5, low(song.at(o), 2, 31), 0.42, 0.6);
-        t.ub(o + 2, same ? low(song.at(o), 2, 31) : low(song.at(o + 2), 0), 1.35, 0.76);
-        t.ub(o + 3.5, same ? low(song.at(o), 0) : low(song.at(o + 2), 2, 31), 0.42, 0.6);
-        for (let i = 0; i < 8; i++) { t.hat(o + i / 2, i % 2 ? 0.26 : 0.4); t.perc(i % 2 ? 'shU' : 'shD', o + i / 2, i % 4 === 2 ? 0.55 : 0.36); }
-        for (const x of b % 2 ? [1, 2.5] : [0, 1.5, 3]) t.rim(o + x, 0.42);
-        t.kick(o, 0.55); t.kick(o + 1.5, 0.3); t.kick(o + 2, 0.5); t.kick(o + 3.5, 0.3);
-        for (const [k, x, v] of [['cgM', 1, 0.35], ['cgO', 3, 0.42], ['cgO', 3.5, 0.5]]) t.perc(k, o + x, v);
-        if (b % 8 === 7) for (const [k, x] of [['cgO', 2], ['cgO', 2.5], ['cgL', 3], ['cgL', 3.5]]) t.perc(k, o + x, 0.6);
-        if (b % 8 === 0) t.perc('tri', o, 0.35);
-      }
-      lift(h, song);
+      const p = (n, m, len, v) => t.pno(n, m, len, v), vib = (n, m, len, v) => t.vib(n, m, len, v), mar = on(t, 'mar');
+      const lead = (from, to, v, oct) => sing(song, from, to, (e) => { p(e.n, e.m, Math.min(e.len, 1.2), touch(e, v)); if (oct) high(t, e.n, e, oct); });
+      lead(0, 16, 0.66, 0.44);
+      sing(song, 8, 16, (e) => { if (e.len >= 1) vib(e.n, below(song, e), e.len, 0.42); });
+      sing(song, 16, 24, (e) => { vib(e.n, e.m, e.len, touch(e, 0.84)); if (e.len >= 1) vib(e.n, below(song, e), e.len, 0.38); });
+      sing(song, 24, 32, (e) => p(e.n, e.m, e.len, touch(e, 0.66)));
+      lead(32, 48, 0.71, 0.48);
+      sing(song, 32, 48, (e) => vib(e.n, e.m, e.len, 0.46));
+      sing(song, 40, 48, (e) => { if (e.len >= 1) p(e.n, below(song, e), e.len * 0.8, 0.44); });
+      // ボサノバの左手: 4 小節でひとまわり。先取りの場所を少しずつ変える
+      const bossa = [[[0, 0.4, 0.46], [1.5, 0.4, 0.5], [3, 0.6, 0.48]], [[0.5, 0.4, 0.44], [2, 0.4, 0.5], [3.5, 0.8, 0.46]], [[0, 0.4, 0.46], [1.5, 0.9, 0.5], [3.5, 0.5, 0.46]], [[1, 0.4, 0.46], [2.5, 0.4, 0.5], [3.5, 0.6, 0.44]]];
+      const wide = [[[0, 1.2, 0.48], [1.5, 0.4, 0.5], [2.5, 0.4, 0.46], [3.5, 0.6, 0.48]], [[0, 0.8, 0.48], [1, 0.4, 0.44], [2.5, 0.9, 0.5]], [[0, 1.2, 0.48], [1.5, 0.9, 0.5], [3, 0.4, 0.46], [3.5, 0.5, 0.48]], [[0.5, 0.8, 0.46], [2, 0.8, 0.5], [3, 0.8, 0.46]]];
+      comp(t, song, 0, 8, bossa, 0.95); comp(t, song, 8, 16, [bossa[2], bossa[1], bossa[0], bossa[3]], 0.95);
+      comp(t, song, 16, 24, wide, 1);
+      comp(t, song, 24, 31, [[[0, 3.4, 0.38]], [[0, 1.8, 0.36], [2.5, 1.2, 0.34]]], 1); comp(t, song, 31, 32, [[[0, 1.6, 0.42], [2, 0.8, 0.46], [3, 0.4, 0.5], [3.5, 0.4, 0.54]]], 1);
+      comp(t, song, 32, 40, [bossa[0], bossa[3], bossa[2], bossa[1]], 1.02); comp(t, song, 40, 47, wide, 1.02); comp(t, song, 47, 48, [[[0, 1.4, 0.48], [2, 0.8, 0.44], [3.5, 0.4, 0.46]]], 1);
+      figure(p, t, song, 16, 24, ['.023.132', '.02.3.12', '.0231.32', '.0.2.132'], 0.33, 12, 0.5);
+      // マリンバ: 低めの音で、波のように上がって下がる。静かな間では ひとりでゆれる
+      figure(mar, t, song, 4, 8, ['0...2...', '....1.2.', '0...2.1.', '..1.2.3.'], 0.46, 0, 1);
+      figure(mar, t, song, 8, 16, ['0.213...', '..1.2.31', '0.2.3.1.', '.1.2.321'], 0.5, 0, 0.8);
+      figure(mar, t, song, 16, 24, ['0.2.1...', '0..2..1.', '0.2.1.3.', '0..1..2.'], 0.48, 0, 0.8);
+      figure(mar, t, song, 24, 32, ['0.12321.', '0.21.321', '01.2.312', '0.123.2.'], 0.56, 0, 1);
+      answer(t, song, this.answer, 32, mar, 0.6, 0);
+      figure(mar, t, song, 32, 40, ['0..2..1.', '0...2..1', '0..1..3.', '0..2.1..'], 0.46, 0, 0.8);
+      speak(t, replies(song, 40, 48, 69), mar, 0.62);
+      figure(mar, t, song, 40, 48, ['0.2.1.3.', '0..2.31.', '0.213.2.', '0..1.2..'], 0.48, 0, 0.8);
+      const bass = [[[0, 0, 1.35, 0.82], [1.5, 2, 0.42, 0.6], [2, 'f', 1.35, 0.76], [3.5, 0, 0.42, 0.6]], [[0, 0, 1.35, 0.82], [1.5, 0, 0.42, 0.56], [2, 'f', 0.9, 0.76], [3, 1, 0.42, 0.56], [3.5, 'a', 0.42, 0.6]], [[0, 0, 1.35, 0.82], [1.5, 2, 0.42, 0.6], [2, 'f', 1.35, 0.76], [3.5, 'z', 0.42, 0.58]], [[0, 0, 0.9, 0.82], [1, 2, 0.42, 0.56], [1.5, 'o', 0.42, 0.6], [2, 'f', 1.35, 0.76], [3.5, 'a', 0.42, 0.6]]];
+      bassline(t, song, 0, 24, bass);
+      bassline(t, song, 24, 31, [[[0, 0, 3.4, 0.62]], [[0, 0, 1.9, 0.62], [2.5, 2, 1.3, 0.5]]]);
+      bassline(t, song, 31, 32, [[[0, 0, 1.8, 0.66], [2, 0, 0.45, 0.66], [2.5, 1, 0.45, 0.64], [3, 2, 0.45, 0.7], [3.5, 'a', 0.42, 0.72]]]);
+      bassline(t, song, 32, 47, bass, 1.05);
+      bassline(t, song, 47, 48, [[[0, 0, 1.35, 0.82], [1.5, 2, 0.42, 0.58], [2, 0, 1.2, 0.74], [3.5, 'a', 0.42, 0.62]]]);
+      const kit = {
+        hat: ['43434343', '4343.343', '43.34343', '434343.3'], sh: ['46564656', '4656.656', '46564656', '46.64656'],
+        rim: ['4..4..4.', '..4..4..', '4..4..4.', '..4.4..4'], kick: ['5..35..3', '5..35...', '5..35..3', '5...5.33'],
+        cgM: ['..4.....', '..4.....', '..3...3.', '..4.....'], cgO: ['......45', '...3..45', '....3..5', '......55'],
+      };
+      groove(t, 0, 7, { ...kit, cgO: ['......4.', '......45'] }); groove(t, 8, 15, kit);
+      groove(t, 16, 23, { ...kit, rim: ['..4...4.', '..4...43'], cgO: ['......45', '.3....45', '...3..45', '......55'], ride: ['4...4...', '4..34...'] });
+      groove(t, 32, 39, kit, 1.08); groove(t, 40, 47, { ...kit, ride: ['4.3.4.3.', '4.334...'], rim: ['4..4..4.', '..4..4.4'] }, 1.08);
+      groove(t, 7, 8, { hat: ['4343....'], sh: ['46564656'], kick: ['5..3....'], rim: ['4..4....'], cgO: ['....55..'], cgL: ['......66'] });
+      groove(t, 15, 16, { hat: ['434343..'], sh: ['46564656'], kick: ['5..35...'], cgL: ['......5.....6.6.'], cgO: ['..4.....5.55....'] });
+      groove(t, 23, 24, { hat: ['43434...'], sh: ['4656464.'], kick: ['5..35...'], cgO: ['....54..'], cgL: ['......4.'] });
+      groove(t, 24, 31, { sh: ['3...4...', '3...4.3.'], tri: ['3.......', '........'] });
+      groove(t, 31, 32, { sh: ['34455667'], cgO: ['....4.5.'], cgL: ['.....5.6'], tap: ['........2.3.3445'] });
+      groove(t, 39, 40, { hat: ['434343..'], sh: ['46564656'], kick: ['5..35.5.'], rim: ['4..4....'], cgO: ['........66..6...'], cgL: ['...........6..66'] });
+      groove(t, 47, 48, { hat: ['434343.3'], sh: ['46564636'], kick: ['5..34...'], rim: ['4..4....'], cgO: ['......3.'] });
+      for (const b of [0, 8, 16, 32, 40]) t.perc('tri', b * 4, 0.35);
+      lift(h, song, this.answer, { lead: on(h, 'mar'), pair: (n, m, len, v) => h.vib(n, m, len, v) });
     },
   },
 
@@ -174,11 +333,13 @@ module.exports = {
   // にぎやかタウン: 商店街をおさんぽ。小さなピアノトリオ (はねは ひかえめ)
   // -------------------------------------------------------------------------
   town: {
-    bpm: 138, swing: 0.57, seed: 31, mix: {},
+    bpm: 138, swing: 0.57, seed: 31, hotSeed: 139, mix: { plk: 2.4, str: 1.3 }, hot: { plk: 3 },
     chords: `F6 Dm7 Gm7 C7 Am7n D7 Gm7,C7 F6
       F6 Dm7 Gm7 C7 Am7n D7 Gm7,C7 F6
       BbM7 Bdim F6 D7 Gm7 C7 Am7n,D7 Gm7,C7
-      F6 Dm7 Gm7 C7 Am7n D7 Gm7,C7 F6,C7`,
+      Dm7 Am7n BbM7 F6 Gm7 Am7n BbM7 Csus,C7
+      F6 Dm7 Gm7 C7 Am7n,Adim D7 Gm7,C7 F6,F7
+      BbM7 Bdim Am7n D7 Gm7,C7 Am7n,D7 Gm7,C7 F6,C7`,
     melody: `C5/.5 D5/.5 F5/1 C5/1 A4/1
       D5/1 F5/.5 D5/.5 A4/2
       Bb4/.5 D5/.5 F5/1 D5/1 Bb4/1
@@ -203,6 +364,14 @@ module.exports = {
       E5/1 G5/1 Bb5/1.5 G5/.5
       A5/1 E5/1 F#5/1 C5/1
       D5/.5 F5/.5 Bb5/1 G5/.5 E5/.5 C5/1
+      C5/.5 D5/.5 F5/1 D5/2
+      E5/1 C5/1 A4/2
+      Bb4/.5 D5/.5 F5/1 A5/2
+      C5/3 r/1
+      D5/1 Bb4/.5 D5/.5 G5/2
+      E5/1 G5/.5 E5/.5 C5/2
+      D5/1 F5/1 A5/1 F5/1
+      G5/1.5 F5/.5 E5/1 r/1
       C5/.5 D5/.5 F5/1 C5/1 A4/1
       A5/1 F5/.5 D5/.5 C5/2
       Bb4/.5 D5/.5 F5/1 D5/1 Bb4/1
@@ -210,40 +379,76 @@ module.exports = {
       E5/.5 G5/.5 E5/1 C5/1 A4/1
       F#5/1.5 D5/.5 A4/1 C5/1
       Bb4/1 D5/1 E5/.5 G5/.5 Bb5/1
-      A5/.5 F5/1 r/2.5`,
+      A5/.5 F5/1 r/2.5
+      F5/.5 A5/.5 Bb5/1 A5/1 F5/1
+      G#5/1 F5/.5 D5/.5 B4/1 D5/1
+      C5/.5 E5/.5 G5/1 A5/1 G5/1
+      F#5/1.5 A5/.5 C6/2
+      Bb5/1 G5/.5 D5/.5 E5/.5 G5/.5 Bb5/1
+      A5/1 E5/1 F#5/.5 A5/.5 D5/1
+      Bb4/1 D5/1 E5/.5 D5/.5 C5/1
+      F5/1 C5/.5 F4/.5 r/2`,
+    // 盛り上げの層と「もりあがる A」で、主役の上に重なる対旋律 (A の 8 小節ぶん)
+    answer: `r/2 A5/.5 C6/.5 F5/1
+      r/1 A5/.5 F5/.5 D5/1 F5/1
+      r/2 F5/.5 G5/.5 Bb5/1
+      E5/.5 G5/.5 Bb5/1 C6/1 G5/1
+      r/2 G5/.5 A5/.5 E5/1
+      A5/.5 F#5/.5 D5/1 F#5/.5 A5/.5 C6/1
+      D5/.5 F5/.5 Bb5/1 G5/1 E5/1
+      A5/.5 C6/.5 F5/1 D5/.5 C5/.5 F5/1`,
     play(t, h, song) {
+      const p = (n, m, len, v) => t.pno(n, m, len, v), pz = on(t, 'apz'), vz = on(t, 'vpz');
       const short = (e) => (e.len <= 0.5 ? 0.3 : e.len * 0.8);
-      sing(song, 0, 32, (e) => {
-        const b = Math.floor(e.n / 4);
-        t.pno(t.sw(e.n), e.m, short(e), touch(e, b < 8 ? 0.68 : 0.72));
-        if (b >= 16 && b < 24 && e.len >= 1) t.pno(t.sw(e.n), below(song, e), short(e), 0.5);
-        if (b >= 24) high(t, t.sw(e.n), e, 0.46);
+      sing(song, 0, 48, (e) => {
+        const b = Math.floor(e.n / 4), quiet = b >= 24 && b < 32;
+        p(t.sw(e.n), e.m, quiet ? e.len * 0.95 : short(e), touch(e, b < 8 ? 0.68 : quiet ? 0.65 : b < 16 ? 0.72 : 0.77));
+        if (((b >= 16 && b < 24) || b >= 40) && e.len >= 1) p(t.sw(e.n), below(song, e), short(e), 0.5);
+        if (b >= 32) high(t, t.sw(e.n), e, 0.46);
       });
-      const cells = [[[1, 0.3, 0.46], [2.5, 0.9, 0.48]], [[0.5, 0.3, 0.42], [2, 0.4, 0.48], [3.5, 0.5, 0.46]]];
-      comp(t, song, 0, 16, cells, 0.95);
-      comp(t, song, 16, 24, [[[0.5, 0.4, 0.48], [1.5, 0.4, 0.46], [3, 0.7, 0.48]]], 1);
-      comp(t, song, 24, 32, cells, 1.05);
-      // 弾き終わりのすきまに、ひとこと
-      for (const [n, ks] of [[30, [0, 1, 2]], [62, [1, 2, 3]], [126, [0, 2, 3]]]) ks.forEach((k, i) => t.pno(t.sw(n + i / 2), song.at(n).voice[k] + 12, 0.35, 0.55 + i * 0.05));
-      for (const b of range(0, 32)) {
-        const o = b * 4;
-        for (let i = 0; i < 4; i++) { // 歩くベース。4 拍目は、つぎの和音の半音となりから入る
-          const c = song.at(o + i), next = low(song.at(o + 4), 0);
-          const halves = song.at(o).root !== song.at(o + 2).root;
-          const m = i === 3 ? (next + (b % 2 ? 1 : -1)) : halves ? low(c, i % 2 ? 2 : 0) : low(c, [0, 1, 2][i], i ? 31 : 29);
-          t.ub(o + i, Math.max(28, m), 0.88, i % 2 ? 0.78 : 0.86);
-        }
-        if (b % 4 === 2) t.ub(t.sw(o + 2.5), low(song.at(o + 2), 2, 31), 0.25, 0.45);
-        for (let i = 0; i < 4; i++) { t.hat(o + i, i % 2 ? 0.5 : 0.34); if (i % 2) t.hat(t.sw(o + i + 0.5), 0.26); }
-        t.pedal(o + 1, 0.6); t.pedal(o + 3, 0.6);
-        t.tap(o + 1, 0.42); t.tap(o + 3, 0.46); if (b % 2) t.tap(t.sw(o + 2.5), 0.26);
-        t.kick(o, 0.5); t.kick(o + 2, 0.44); if (b % 4 === 3) t.kick(t.sw(o + 3.5), 0.34);
-        if (b >= 16 && b < 24) { t.ride(o, 0.4); t.ride(o + 2, 0.4); }
-        if (b % 8 === 7) t.fill(o + 2, 0.75);
-        if (b % 8 === 0) t.crash(o, 0.3);
-      }
-      t.stir(0, 128, 0.6);
-      lift(h, song);
+      // ピアノの合いの手は 4 小節でひとまわり
+      const cells = [[[1, 0.3, 0.46], [2.5, 0.9, 0.48]], [[0.5, 0.3, 0.42], [2, 0.4, 0.48], [3.5, 0.5, 0.46]], [[1.5, 0.9, 0.46], [3, 0.3, 0.46]], [[0, 0.3, 0.46], [1.5, 0.3, 0.44], [2.5, 0.3, 0.46], [3.5, 0.5, 0.48]]];
+      const bridge = [[[0.5, 0.4, 0.48], [1.5, 0.4, 0.46], [3, 0.7, 0.48]], [[0, 1.2, 0.46], [2.5, 0.9, 0.48]], [[0.5, 0.4, 0.46], [2, 0.9, 0.48], [3.5, 0.4, 0.46]], [[0, 0.8, 0.48], [1.5, 0.4, 0.46], [2.5, 0.4, 0.48], [3.5, 0.4, 0.48]]];
+      comp(t, song, 0, 8, cells, 0.95); comp(t, song, 8, 16, [cells[2], cells[1], cells[3], cells[0]], 0.95);
+      comp(t, song, 16, 24, bridge, 1);
+      comp(t, song, 24, 31, [[[0, 2.8, 0.36]], [[0, 1.4, 0.36], [2.5, 1.2, 0.34]]], 1);
+      comp(t, song, 31, 32, [[[0, 1.4, 0.42], [2, 0.3, 0.46], [2.5, 0.3, 0.48], [3, 0.3, 0.5], [3.5, 0.3, 0.54]]], 1);
+      comp(t, song, 32, 40, [cells[0], cells[3], cells[2], cells[1]], 1.05); comp(t, song, 40, 47, bridge, 1.04); comp(t, song, 47, 48, [[[0, 0.4, 0.5], [1.5, 0.4, 0.46], [3, 0.6, 0.46]]], 1);
+      for (const [n, ks] of [[30, [0, 1, 2]], [62, [1, 2, 3]], [158, [0, 2, 3]], [190, [0, 1, 2]]]) ks.forEach((k, i) => p(t.sw(n + i / 2), song.at(n).voice[k] + 12, 0.35, 0.55 + i * 0.05));
+      // つまびきの弦: ビオラが うらを刻み、バイオリンが返事をする。静かな間は弦だけで歩く
+      figure(pz, t, song, 4, 8, ['..1...2.', '..2...1.', '..1..32.', '..2.1.3.'], 0.46, 0, 0.5);
+      figure(pz, t, song, 8, 16, ['.1.2.1.3', '..2.13..', '.1.3.2.1', '..1.2.3.'], 0.5, 0, 0.5);
+      speak(t, replies(song, 8, 16, 70), vz, 0.54);
+      hum(t, inner(song, 16, 24, 52, 64), 'asu', 0.42);
+      figure(pz, t, song, 16, 24, ['0.2.1.3.', '0..2.1..', '0.1.2.3.', '0..3.2.1'], 0.46, 0, 0.5);
+      figure(pz, t, song, 24, 32, ['0.2.1.2.', '0.1.3.21', '0.2.3.1.', '01.2.3.2'], 0.58, 0, 0.6);
+      speak(t, replies(song, 24, 32, 72), vz, 0.56);
+      figure(pz, t, song, 32, 40, ['.1.2.1.3', '..2.1.3.', '.1.3.2.1', '.2.1.32.'], 0.5, 0, 0.5);
+      answer(t, song, this.answer, 32, vz, 0.6);
+      hum(t, inner(song, 40, 47, 52, 64), 'asu', 0.46);
+      figure(pz, t, song, 40, 48, ['0.2.1.3.', '0.1.3.2.', '0.2.3.21', '0.3.2...'], 0.5, 0, 0.5);
+      speak(t, replies(song, 40, 48, 72), vz, 0.6);
+      // 歩くベース。4 拍目は、つぎの和音の半音となりから入る。4 小節で道すじが変わる
+      const walk = [[[0, 0, 0.88, 0.86], [1, 1, 0.88, 0.78], [2, 'f', 0.88, 0.86], [3, 'a', 0.88, 0.78]], [[0, 0, 0.88, 0.86], [1, 2, 0.88, 0.78], [2, 'f', 0.88, 0.84], [2.5, 0, 0.25, 0.45], [3, 'z', 0.88, 0.78]], [[0, 0, 0.88, 0.86], [1, 'o', 0.88, 0.74], [2, 'f', 0.88, 0.86], [3, 'a', 0.88, 0.78]], [[0, 0, 0.88, 0.86], [1, 1, 0.88, 0.78], [2, 'f', 0.88, 0.86], [3, 3, 0.45, 0.74], [3.5, 'z', 0.4, 0.62]]];
+      const two = [[[0, 0, 1.7, 0.84], [2, 'f', 1.4, 0.8], [3.5, 'a', 0.4, 0.56]], [[0, 0, 1.4, 0.84], [1.5, 0, 0.3, 0.5], [2, 'f', 0.9, 0.8], [3, 1, 0.88, 0.74]]];
+      bassline(t, song, 0, 16, walk); bassline(t, song, 16, 24, two);
+      bassline(t, song, 24, 31, [[[0, 0, 1.8, 0.6], [2, 2, 1.6, 0.5]], [[0, 0, 2.8, 0.6]]]);
+      bassline(t, song, 31, 32, [[[0, 0, 0.9, 0.66], [1, 2, 0.9, 0.6], [2, 0, 0.45, 0.68], [2.5, 1, 0.4, 0.66], [3, 2, 0.45, 0.72], [3.5, 'a', 0.4, 0.74]]]);
+      bassline(t, song, 32, 40, walk, 1.05); bassline(t, song, 40, 47, [walk[2], walk[0], walk[3], walk[1]], 1.05);
+      bassline(t, song, 47, 48, [[[0, 0, 0.88, 0.86], [1, 2, 0.88, 0.76], [2, 0, 0.88, 0.8], [3, 'a', 0.88, 0.7]]]);
+      const kit = { hat: ['3.533.53', '3.5.3.53', '3.533.5.', '3.5.3353'], pedal: ['..6...6.'], tap: ['..4...5.', '..4..35.', '..42..5.', '..4..352'], kick: ['5...4...', '5...4..3', '5..34...', '5...43..'] };
+      groove(t, 0, 7, kit); groove(t, 8, 15, kit);
+      groove(t, 16, 23, { ...kit, hat: ['..5...5.', '..5...53'], ride: ['4.3.4.3.', '4..34.3.'] });
+      groove(t, 32, 39, kit, 1.1); groove(t, 40, 47, { ...kit, ride: ['4.434.43', '4.4.4.43'] }, 1.1);
+      const last = { hat: ['3.53....'], pedal: ['..6...6.'], kick: ['5...4...'] };
+      groove(t, 7, 8, { ...last, tap: ['..4.....3.4.35..'] }); groove(t, 15, 16, { ...last, tap: ['..4.....34.54.6.'] }); groove(t, 23, 24, { ...last, tap: ['..4.....5.4.3...'] });
+      groove(t, 24, 31, { pedal: ['..5...5.'], wod: ['......3.', '..3.....'], sh: ['..3...3.', '..3..23.'] });
+      groove(t, 31, 32, { pedal: ['..5...6.'], tap: ['....2.3.3.4.4556'], kick: ['....3.4.'] });
+      groove(t, 39, 40, { ...last, kick: ['5...4.5.'], tap: ['..4...4.55.64567'] }); groove(t, 47, 48, { hat: ['3.533.4.'], pedal: ['..6...6.'], kick: ['5...4...'], tap: ['..4...3.'] });
+      for (const [b, v] of [[0, 0.3], [8, 0.3], [16, 0.36], [32, 0.44], [40, 0.4]]) t.crash(b * 4, v);
+      t.stir(0, 96, 0.6);
+      t.stir(128, 192, 0.6);
+      lift(h, song, this.answer, { lead: on(h, 'vpz'), pair: (n, m, len, v) => h.vib(n, m, len, v) });
     },
   },
 
@@ -251,11 +456,13 @@ module.exports = {
   // よるの おまつり: ちょうちんの下を小走り。ヨナ抜きの節に、太鼓と鉦の合いの手
   // -------------------------------------------------------------------------
   festival: {
-    bpm: 126, swing: 0.5, seed: 41, mix: {},
+    bpm: 126, swing: 0.5, seed: 51, hotSeed: 142, mix: { plk: 1.9, perc: 1.8 }, hot: { plk: 2.4 },
     chords: `Am7n FM7 G6 Em7n Am7n FM7 Dm7,Gsus Am7n
       Am7n FM7 G6 Em7n Am7n FM7 Dm7,Gsus Am7n
       FM7 G6 Em7n Am7n FM7 G6 C6 E7
-      Am7n FM7 G6 Em7n Am7n FM7 Dm7,Gsus Am7n`,
+      Am7n FM7 C6 G6 Dm7 Em7n FM7 Gsus,E7
+      Am7n FM7 G6,Em7n Em7n Am7n,C6 FM7 Dm7,Gsus Am7n
+      FM7 G6 Am7n C6 Dm7 Em7n FM7,G6 Am7n`,
     melody: `G4/.5 A4/.5 C5/1 G4/.5 A4/1.5
       C5/.5 D5/.5 E5/1 C5/1 A4/1
       D5/1 E5/.5 D5/.5 G4/2
@@ -280,6 +487,14 @@ module.exports = {
       G5/1 A5/.5 G5/.5 D5/2
       G5/.5 A5/.5 C6/1 G5/2
       E5/1 G#5/1 B5/1 r/1
+      G4/1 A4/1 C5/2
+      E5/1.5 D5/.5 C5/2
+      G5/1 A5/1 E5/2
+      D5/3 r/1
+      A4/1 C5/1 D5/2
+      G5/1.5 E5/.5 D5/2
+      A5/1 E5/1 C5/1 A4/1
+      G4/1 C5/.5 D5/.5 E5/1 r/1
       G4/.5 A4/.5 C5/1 G4/.5 A4/1.5
       E5/1 G5/.5 E5/.5 D5/.5 C5/1.5
       D5/1 E5/.5 D5/.5 G4/2
@@ -287,39 +502,73 @@ module.exports = {
       A5/1 G5/.5 E5/.5 C5/1 A4/1
       C5/1 D5/.5 C5/.5 A4/1 G4/1
       A4/.5 C5/.5 D5/1 E5/.5 D5/.5 C5/1
+      A4/1 C5/.5 A4/1 r/1.5
+      A5/1 C6/.5 A5/.5 G5/1 E5/1
+      D5/.5 E5/.5 G5/1 D5/1 G5/1
+      A5/1.5 G5/.5 E5/1 C5/1
+      E5/.5 G5/.5 A5/1 G5/2
+      A5/1 D5/.5 C5/.5 D5/1 A4/1
+      G4/.5 D5/.5 E5/1 G5/1 E5/1
+      C5/1 A4/.5 C5/.5 D5/.5 E5/.5 D5/1
       A4/1 C5/.5 A4/1 r/1.5`,
+    // 盛り上げの層と「もりあがる A」で、主役の上に重なる対旋律 (A の 8 小節ぶん)
+    answer: `r/2 E5/.5 G5/.5 A5/1
+      A5/.5 G5/.5 E5/1 r/2
+      r/2 D5/.5 E5/.5 G5/1
+      G5/.5 E5/.5 D5/1 r/.5 D5/.5 E5/1
+      r/2 E5/.5 G5/.5 C6/1
+      A5/1 E5/.5 C5/.5 r/1 E5/1
+      D5/.5 C5/.5 A5/1 G5/1 D5/1
+      E5/.5 G5/.5 A5/1 G5/.5 E5/.5 A5/1`,
     play(t, h, song) {
+      const p = (n, m, len, v) => t.pno(n, m, len, v), vib = (n, m, len, v) => t.vib(n, m, len, v), koto = on(t, 'tranh');
       const len = (e) => Math.min(e.len, 1.4) * 0.85;
-      sing(song, 0, 32, (e) => {
-        const b = Math.floor(e.n / 4);
-        if (b < 16 || b >= 24) {
-          t.pno(e.n, e.m, len(e), touch(e, 0.7));
-          high(t, e.n, e, 0.5);
-          if (e.len >= 1 && b >= 8) t.pno(e.n - 0.09, e.m + 14, 0.08, 0.3); // 前打音
-          if (b >= 24) t.vib(e.n, e.m, e.len, 0.44);
-        } else {
-          t.vib(e.n, e.m, e.len, touch(e, 0.7));
-          if (e.len >= 1) t.pno(e.n, below(song, e), e.len, 0.42);
-        }
+      const lead = (from, to, v) => sing(song, from, to, (e) => {
+        p(e.n, e.m, len(e), touch(e, v));
+        high(t, e.n, e, 0.5);
+        if (e.len >= 1 && from >= 8) p(e.n - 0.09, e.m + 14 > 88 ? e.m + 2 : e.m + 14, 0.08, 0.3); // 前打音
       });
-      const cells = [[[0.5, 0.3, 0.48], [1.5, 0.3, 0.48], [3, 0.5, 0.5]], [[0.5, 0.3, 0.46], [2, 0.3, 0.5], [3.5, 0.4, 0.5]]];
-      comp(t, song, 0, 16, cells, 1);
-      comp(t, song, 16, 24, [[[0, 0.9, 0.5], [1.5, 0.4, 0.5], [3, 0.7, 0.5]]], 1);
-      comp(t, song, 24, 32, cells, 1.05);
-      for (const [n, ks] of [[30, [3, 2, 0]], [62.5, [1, 2, 3]], [94.5, [1, 2, 3]], [126.5, [3, 2, 1]]]) ks.forEach((k, i) => t.vib(n + i / 2, song.at(n).voice[k] + 12, 1, 0.5));
-      for (const b of range(0, 32)) {
-        const o = b * 4, two = song.at(o).root !== song.at(o + 2).root;
-        for (const [x, s, l, v] of [[0, 0, 1.3, 0.86], [1.5, 0, 0.42, 0.6], [2, two ? 0 : 2, 0.9, 0.8], [3, two ? 2 : 0, 0.45, 0.66], [3.5, two ? 0 : 2, 0.42, 0.6]]) t.ub(o + x, low(song.at(o + x), s, s ? 31 : 28), l, v);
-        t.kick(o, 0.7); t.kick(o + 1.5, 0.4); t.kick(o + 2, 0.58);
-        for (const [k, x, v] of [['cgL', 0, 0.75], ['cgO', 1, 0.45], ['cgO', 1.5, 0.55], ['cgL', 2, 0.65], ['cgO', 3, 0.6], ['cgO', 3.5, 0.45]]) t.perc(k, o + x, v);
-        for (const [x, k, v] of [[0, 'tri', 0.2], [1, 'trM', 0.34], [1.5, 'trM', 0.26], [2, 'trM', 0.34], [3, 'trM', 0.34], [3.5, 'trM', 0.26]]) t.perc(k, o + x, v, { len: 0.7 });
-        for (let i = 0; i < 8; i++) t.hat(o + i / 2, i % 4 === 2 ? 0.46 : 0.28);
-        t.rim(o + 1, 0.36); t.rim(o + 3, 0.4);
-        if (b % 4 === 3) for (const x of [2.5, 3.25]) t.perc('wod', o + x, 0.4);
-        if (b % 8 === 7) for (const [x, k] of [[2, 'cgO'], [2.25, 'cgO'], [2.5, 'cgO'], [3, 'cgL'], [3.25, 'cgL'], [3.5, 'cgL']]) t.perc(k, o + x, 0.7);
-        if (b % 8 === 0) t.crash(o, 0.32);
-      }
-      lift(h, song);
+      lead(0, 8, 0.7); lead(8, 16, 0.7); lead(32, 48, 0.73);
+      sing(song, 16, 24, (e) => { vib(e.n, e.m, e.len, touch(e, 0.86)); if (e.len >= 1) p(e.n, below(song, e), e.len, 0.4); });
+      sing(song, 24, 32, (e) => { koto(e.n, e.m, e.len + 0.6, touch(e, 0.86)); p(e.n, e.m, e.len, 0.5); }); // 静かな間は弦をつまびく音が主役
+      sing(song, 32, 48, (e) => { vib(e.n, e.m, e.len, 0.44); if (e.len >= 1 && e.n >= 160) p(e.n, below(song, e), len(e), 0.44); });
+      const cells = [[[0.5, 0.3, 0.48], [1.5, 0.3, 0.48], [3, 0.5, 0.5]], [[0.5, 0.3, 0.46], [2, 0.3, 0.5], [3.5, 0.4, 0.5]], [[0.5, 0.3, 0.48], [1.5, 0.3, 0.48], [2.5, 0.3, 0.46], [3.5, 0.4, 0.5]], [[1, 0.3, 0.48], [2, 0.3, 0.48], [3, 0.6, 0.5]]];
+      const open = [[[0, 0.9, 0.5], [1.5, 0.4, 0.5], [3, 0.7, 0.5]], [[0, 0.9, 0.5], [2, 0.4, 0.48], [2.5, 0.8, 0.5]], [[0, 1.3, 0.5], [1.5, 0.9, 0.48], [3.5, 0.4, 0.5]], [[0.5, 0.4, 0.48], [1.5, 0.4, 0.5], [2.5, 0.4, 0.5], [3.5, 0.4, 0.52]]];
+      comp(t, song, 0, 8, cells, 1); comp(t, song, 8, 16, [cells[2], cells[1], cells[0], cells[3]], 1); comp(t, song, 16, 24, open, 1);
+      comp(t, song, 24, 31, [[[0, 3.2, 0.36]], [[0, 1.8, 0.36], [2, 1.6, 0.32]]], 1); comp(t, song, 31, 32, [[[0, 1.6, 0.42], [2, 0.8, 0.46], [3, 0.4, 0.5], [3.5, 0.4, 0.54]]], 1);
+      comp(t, song, 32, 40, [cells[0], cells[3], cells[2], cells[1]], 1.05); comp(t, song, 40, 47, open, 1.03); comp(t, song, 47, 48, [[[0, 0.4, 0.5], [1.5, 0.4, 0.46], [3, 0.4, 0.46]]], 1);
+      for (const [n, ks] of [[30, [3, 2, 0]], [62.5, [1, 2, 3]], [94.5, [1, 2, 3]], [158.5, [3, 2, 1]], [190, [3, 2, 0]]]) ks.forEach((k, i) => vib(n + i / 2, song.at(n).voice[k] + 12, 1, 0.5));
+      // 箏に近い撥弦: 合いの手 → ちらし → 対旋律
+      speak(t, replies(song, 0, 8, 64), koto, 0.56);
+      figure(koto, t, song, 8, 16, ['0.2.3...', '..1.3.2.', '0.23..1.', '.1.2.3.2'], 0.52, 0, 1);
+      figure(koto, t, song, 16, 24, ['0..2..3.', '0.1.2.3.', '0..3.2.1', '0.2.3.2.'], 0.54, 0, 1);
+      figure(koto, t, song, 24, 32, ['0...2...', '..1...2.', '0...1...', '..2...1.'], 0.5, -12, 2);
+      answer(t, song, this.answer, 32, koto, 0.64);
+      figure(koto, t, song, 40, 48, ['0.2.3.2.', '0..2.31.', '0.1.3.2.', '0.2.1...'], 0.54, 0, 1);
+      speak(t, replies(song, 40, 48, 67), koto, 0.6);
+      const bass = [[[0, 0, 1.3, 0.86], [1.5, 0, 0.42, 0.6], [2, 'f', 0.9, 0.8], [3, 0, 0.45, 0.66], [3.5, 2, 0.42, 0.6]], [[0, 0, 1.3, 0.86], [1.5, 2, 0.42, 0.6], [2, 'f', 0.9, 0.8], [3, 'o', 0.45, 0.62], [3.5, 'z', 0.42, 0.6]], [[0, 0, 0.9, 0.86], [1, 0, 0.42, 0.56], [1.5, 2, 0.42, 0.62], [2, 'f', 1.3, 0.8], [3.5, 0, 0.42, 0.6]], [[0, 0, 1.3, 0.86], [1.5, 0, 0.42, 0.6], [2, 'f', 0.45, 0.78], [2.5, 3, 0.42, 0.6], [3, 2, 0.45, 0.7], [3.5, 'a', 0.42, 0.62]]];
+      bassline(t, song, 0, 24, bass);
+      bassline(t, song, 24, 31, [[[0, 0, 3.2, 0.62]], [[0, 0, 1.8, 0.62], [2.5, 2, 1.2, 0.48]]]);
+      bassline(t, song, 31, 32, [[[0, 0, 1.8, 0.66], [2, 0, 0.45, 0.7], [2.5, 0, 0.45, 0.66], [3, 2, 0.45, 0.72], [3.5, 'a', 0.42, 0.74]]]);
+      bassline(t, song, 32, 47, bass, 1.05); bassline(t, song, 47, 48, [[[0, 0, 1.3, 0.86], [1.5, 2, 0.42, 0.6], [2, 0, 1.4, 0.76], [3.5, 2, 0.42, 0.56]]]);
+      // 太鼓: 大きいのは 1 拍目、小さい 2 つがその間をしゃべる
+      const kit = {
+        kick: ['7..46...', '7..46..3'], cgO: ['..5.....', '..56..5.', '..5...64', '...5..6.'], cgL: ['7...6...', '7.......', '6...6...', '7...6..4'],
+        trM: ['..3...3.', '..33..33', '..3..33.', '.33...33'], hat: ['3.533.53', '3353.353', '3.533353', '33533.5.'], rim: ['..4...4.', '..4...43', '..4...4.', '..43..4.'],
+      };
+      const taiko = { don: ['7.......', '7.....4.', '7...5...', '7..4....'], tkL: ['....5...', '......5.5.......', '......5.', '....5..5'], tkH: ['......44', '..4.......4.4...', '..4..4..', '......4.4.4.....'] };
+      groove(t, 0, 7, kit); groove(t, 4, 7, { don: ['6.......', '6...4...'] }); groove(t, 8, 15, { ...kit, ...taiko });
+      groove(t, 16, 23, { ...kit, hat: ['..5...5.', '..5..35.'], don: ['7...5...', '7.....5.'], tkH: ['...4..4.', '..4..4..'] });
+      groove(t, 32, 39, { ...kit, ...taiko }, 1.1); groove(t, 40, 47, { ...kit, ...taiko, don: ['7..45...', '7...5.4.'], ride: ['4...4...'] }, 1.1);
+      groove(t, 7, 8, { kick: ['7..46...'], trM: ['..3.....'], hat: ['3.53....'], tkH: ['........55......'], tkL: ['..........5.5.6.'], cgO: ['..5.....'], don: ['6.......'] });
+      groove(t, 15, 16, { kick: ['7..46...'], trM: ['..3.....'], hat: ['3.53....'], tkH: ['......4.5.55....'], tkL: ['............5.66'], don: ['7.....5.'], wod: ['....4.4.'] });
+      groove(t, 23, 24, { kick: ['7...5...'], hat: ['..53....'], tkH: ['....5...4.......'], tkL: ['........5...4...'], don: ['7.......'] });
+      groove(t, 24, 31, { don: ['4.......', '........'], trM: ['....3...', '..3...3.'], wod: ['......3.', '........'] });
+      groove(t, 31, 32, { don: ['3...4.5.'], tkL: ['....3...4...5.5.'], tkH: ['......3...4.4.56'], trM: ['..3...3.'] });
+      groove(t, 39, 40, { kick: ['7..46.6.'], trM: ['..3...3.'], hat: ['3.53....'], tkH: ['....5.5.66..5...'], tkL: ['..........66..66'], don: ['7...5...'] });
+      groove(t, 47, 48, { kick: ['7..45...'], hat: ['3.533.4.'], trM: ['..3...3.'], cgL: ['7...5...'], cgO: ['..5...4.'], don: ['6.......'] });
+      for (const [b, v] of [[0, 0.32], [8, 0.32], [16, 0.34], [32, 0.42], [40, 0.38]]) t.crash(b * 4, v);
+      lift(h, song, this.answer, { lead: on(h, 'tranh'), pair: (n, m, len, v) => h.vib(n, m, len, v) });
     },
   },
 
@@ -327,11 +576,13 @@ module.exports = {
   // ゆきの くに: ビブラフォンの粉雪から始まり、だんだん ぎゅっと あたたかくなる
   // -------------------------------------------------------------------------
   snow: {
-    bpm: 122, swing: 0.5, seed: 51, mix: {},
+    bpm: 122, swing: 0.5, seed: 51, hotSeed: 201, mix: { plk: 1.9, mal: 2.4 }, hot: { plk: 2.6, mal: 2.6 },
     chords: `GM7 Bm7n Em7 CM7 Bm7n Em7 Am7,D7 G6
       GM7 Bm7n Em7 CM7 Bm7n Em7 Am7,D7 G6
       CM7 D7 Bm7n Em7 CM7 Cm6 G6,E7 Am7,D7
-      GM7 Bm7n Em7 CM7 Bm7n Em7 Am7,D7 G6,D7`,
+      Em7 Bm7n CM7 G6 Am7 Bm7n CM7 Dsus,D7
+      GM7 Bm7n Em7 CM7,Cm6 Bm7n Em7,A7 Am7,D7 G6,G7
+      CM7 D7 Bm7n Em7 CM7,Cm6 Bm7n,E7 Am7,D7 G6,D7`,
     melody: `D5/1 E5/1 G5/1 D5/1
       B4/1.5 D5/.5 F#5/2
       G5/1 F#5/.5 E5/.5 B4/2
@@ -356,6 +607,14 @@ module.exports = {
       A5/1.5 G5/.5 Eb5/2
       D5/1 G5/1 G#5/1 B5/1
       A5/1 E5/1 F#5/1 A5/1
+      D5/1 E5/1 G5/2
+      F#5/3 D5/1
+      E5/1 G5/1 B5/2
+      G5/2 D5/1 r/1
+      C5/1 E5/1 G5/2
+      F#5/1.5 A5/.5 F#5/2
+      E5/1 G5/1 B5/1 G5/1
+      A5/2 F#5/1 r/1
       D5/1 E5/1 G5/1 D5/1
       F#5/1.5 A5/.5 D5/2
       G5/1 F#5/.5 E5/.5 B4/2
@@ -363,36 +622,77 @@ module.exports = {
       D5/1 E5/1 A5/1 F#5/1
       G5/1.5 E5/.5 B4/2
       C5/1 E5/1 F#5/1 A5/1
-      G5/2 r/2`,
+      G5/2 r/2
+      E5/1 G5/1 B5/1 G5/1
+      A5/1.5 F#5/.5 D5/2
+      D5/1 F#5/1 B5/1 A5/1
+      G5/1.5 F#5/.5 E5/2
+      C5/1 E5/1 G5/1 Eb5/1
+      D5/1 F#5/1 G#5/1 B5/1
+      A5/1 E5/1 F#5/1 C5/1
+      B4/2 r/2`,
+    // 盛り上げの層と「もりあがる A」で、主役の上に重なる対旋律 (A の 8 小節ぶん)
+    answer: `r/2 B5/1 D6/1
+      F#5/2 A5/1 B5/1
+      r/2 G5/1 B5/1
+      G5/2 B5/1 C6/1
+      r/2 D6/1 B5/1
+      B5/2 G5/1 E5/1
+      C6/2 A5/1 F#5/1
+      B5/1 D6/1 G5/2`,
     play(t, h, song) {
-      sing(song, 0, 32, (e) => {
-        const b = Math.floor(e.n / 4);
-        if (b < 16) t.vib(e.n, e.m, e.len + 0.3, touch(e, 0.66));
-        else t.pno(e.n, e.m, e.len, touch(e, 0.68));
-        if (b >= 8 && b < 16 && e.len >= 1) t.pno(e.n, below(song, e), e.len, 0.42);
-        if (b >= 16 && b < 24 && e.len >= 1) t.pno(e.n, below(song, e), e.len, 0.5);
-        if (b >= 24) { t.vib(e.n, e.m, e.len, 0.52); high(t, e.n, e, 0.42); }
+      const p = (n, m, len, v) => t.pno(n, m, len, v), vib = (n, m, len, v) => t.vib(n, m, len, v), harp = on(t, 'harp'), glk = on(t, 'glk');
+      sing(song, 0, 48, (e) => {
+        const b = Math.floor(e.n / 4), quiet = b >= 24 && b < 32;
+        if (b < 16) vib(e.n, e.m, e.len + 0.3, touch(e, 0.66));
+        else p(e.n, e.m, e.len, touch(e, quiet ? 0.66 : b < 24 ? 0.76 : 0.75));
+        if (b >= 8 && b < 16 && e.len >= 1) p(e.n, below(song, e), e.len, 0.42);
+        if (((b >= 16 && b < 24) || b >= 40) && e.len >= 1) p(e.n, below(song, e), e.len, 0.5);
+        if (b >= 32) { vib(e.n, e.m, e.len, 0.52); high(t, e.n, e, 0.42); }
       });
-      ripple(t.pno, t, song, 0, 32, [0, 2, 3, 1, 2, 3, 1, 3], 0.4, 12, 0.7);
-      comp(t, song, 0, 16, [[[0, 1.8, 0.42], [2, 1.6, 0.38]]], 1);
-      comp(t, song, 16, 32, [[[0, 1.4, 0.48], [1.5, 0.4, 0.44], [2.5, 1.2, 0.46]]], 1);
-      ripple(t.vib, t, song, 16, 24, [3, null, null, 1, null, null, 2, null], 0.36, 12, 1.4);
-      for (const b of range(0, 32)) {
-        const o = b * 4, two = song.at(o).root !== song.at(o + 2).root;
-        t.ub(o, low(song.at(o), 0), 1.4, 0.8);
-        t.ub(o + 1.5, low(song.at(o), two ? 0 : 2, 31), 0.45, 0.56);
-        t.ub(o + 2, two ? low(song.at(o + 2), 0) : low(song.at(o), 0), 1.4, 0.74);
-        t.ub(o + 3.5, low(song.at(o + 2), 2, 31), 0.42, 0.52);
-        t.kick(o, 0.5); t.kick(o + 2, 0.42);
-        for (let i = 0; i < 8; i++) t.perc(i % 2 ? 'shU' : 'shD', o + i / 2, i % 4 === 2 ? 0.5 : 0.32);
-        t.perc('bel', o + 1, 0.3, { len: 0.7 }); t.perc('bel', o + 3, 0.34, { len: 0.7 });
-        t.tap(o + 1, 0.34); t.tap(o + 3, 0.4); if (b % 2) t.tap(o + 2.5, 0.24);
-        if (b >= 16) for (let i = 0; i < 4; i++) t.hat(o + i, i % 2 ? 0.4 : 0.26);
-        if (b % 4 === 0) t.perc('tri', o, 0.32);
-        if (b % 8 === 7) t.fill(o + 2, 0.55);
-      }
-      t.stir(0, 128, 0.6);
-      lift(h, song, { bells: true });
+      // 粉雪のピアノ。ふり方が小節ごとに変わり、静かな間は やむ
+      figure(p, t, song, 0, 8, ['02312313', '0231.313', '02.12313', '0231231.'], 0.4, 12, 0.7);
+      figure(p, t, song, 8, 16, ['02312.13', '0.312313', '02313213', '02.3.213'], 0.4, 12, 0.7);
+      figure(p, t, song, 16, 24, ['0231.3.3', '02.123.3', '0.312.13', '023.2313'], 0.4, 12, 0.7);
+      figure(p, t, song, 32, 40, ['02312313', '02313.13', '0.312313', '023123.3'], 0.42, 12, 0.7);
+      figure(p, t, song, 40, 47, ['0231.313', '02312313', '02.12313', '02313213'], 0.42, 12, 0.7);
+      const warm = [[[0, 1.4, 0.48], [1.5, 0.4, 0.44], [2.5, 1.2, 0.46]], [[0, 1.8, 0.48], [2, 0.8, 0.44], [3.5, 0.4, 0.44]], [[0, 1.4, 0.48], [1.5, 1.2, 0.46], [3, 0.8, 0.44]], [[0, 0.9, 0.48], [1, 0.8, 0.42], [2.5, 1.2, 0.46]]];
+      comp(t, song, 0, 16, [[[0, 1.8, 0.42], [2, 1.6, 0.38]], [[0, 3.4, 0.4]], [[0, 1.8, 0.42], [2.5, 1.2, 0.38]], [[0, 1.4, 0.42], [2, 0.9, 0.38], [3, 0.8, 0.38]]], 1);
+      comp(t, song, 16, 24, warm, 1);
+      comp(t, song, 24, 31, [[[0, 3.4, 0.36]], [[0, 1.8, 0.36], [2, 1.8, 0.32]]], 1); comp(t, song, 31, 32, [[[0, 1.8, 0.4], [2, 0.9, 0.44], [3, 0.8, 0.48]]], 1);
+      comp(t, song, 32, 47, warm, 1.03); comp(t, song, 47, 48, [[[0, 1.8, 0.46], [2, 1.7, 0.4]]], 1);
+      figure(vib, t, song, 16, 24, ['3..1..2.', '..2..3..', '3...1..2', '..1.3...'], 0.36, 12, 1.4);
+      // ハープ: 低い所から波のように上がり、静かな間を あたためる
+      figure(harp, t, song, 4, 8, ['0...2...', '0...1.2.', '0...3...', '0.1.2.3.'], 0.46, 0, 2);
+      figure(harp, t, song, 8, 16, ['0.1.2...', '0..2..3.', '0.2.1...', '0.1.2.3.'], 0.5, 0, 1.6);
+      figure(harp, t, song, 16, 24, ['0.123...', '0.2.3.2.', '012.3...', '0.1.3.2.'], 0.5, 0, 1.6);
+      figure(harp, t, song, 24, 32, ['01232...', '0.12321.', '0123.2.1', '01.23.2.'], 0.58, 0, 2);
+      figure(harp, t, song, 32, 40, ['0.1.2.3.', '0.23.1..', '0.2.1.3.', '012.3...'], 0.5, 0, 1.6);
+      answer(t, song, this.answer, 32, harp, 0.56);
+      figure(harp, t, song, 40, 48, ['0.123.2.', '0.2.3.1.', '012.3.2.', '0.1.2...'], 0.52, 0, 1.6);
+      speak(t, replies(song, 40, 48, 71), harp, 0.56);
+      sweep(harp, t, song, 62, 0.46); sweep(harp, t, song, 126, 0.54); sweep(harp, t, song, 158, 0.5);
+      // グロッケン: 氷のひかり。長い音の頭にだけ、ぽつり
+      sing(song, 8, 16, (e) => { if (e.len >= 2) glk(e.n + 1, song.at(e.n + 1).voice[2] + 24, 1.5, 0.34); });
+      figure(glk, t, song, 24, 32, ['........', '....2...', '........', '......3.'], 0.38, 24, 1.5);
+      sing(song, 32, 48, (e) => { if (e.len >= 1.5 && e.m + 12 <= 98) glk(e.n, e.m + 12, 1.5, 0.36); });
+      const bass = [[[0, 0, 1.4, 0.8], [1.5, 2, 0.45, 0.56], [2, 'f', 1.4, 0.74], [3.5, 2, 0.42, 0.52]], [[0, 0, 1.4, 0.8], [1.5, 0, 0.45, 0.54], [2, 'f', 0.9, 0.74], [3, 1, 0.9, 0.58]], [[0, 0, 1.4, 0.8], [1.5, 2, 0.45, 0.56], [2, 'f', 1.4, 0.74], [3.5, 'a', 0.42, 0.54]], [[0, 0, 0.9, 0.8], [1, 1, 0.9, 0.56], [2, 'f', 0.9, 0.74], [3, 'z', 0.9, 0.58]]];
+      bassline(t, song, 0, 24, bass);
+      bassline(t, song, 24, 31, [[[0, 0, 3.4, 0.6]], [[0, 0, 1.9, 0.6], [2.5, 2, 1.3, 0.48]]]);
+      bassline(t, song, 31, 32, [[[0, 0, 1.8, 0.64], [2, 0, 0.9, 0.66], [3, 2, 0.45, 0.64], [3.5, 'a', 0.42, 0.66]]]);
+      bassline(t, song, 32, 47, bass, 1.05); bassline(t, song, 47, 48, [[[0, 0, 1.9, 0.78], [2, 0, 1.4, 0.7], [3.5, 'a', 0.42, 0.5]]]);
+      const kit = { kick: ['5...4...', '5...4..3', '5..34...', '5...4...'], sh: ['34543454', '3454.454', '34543454', '34.43454'], bel: ['..3...3.', '..3...3.', '..3..23.', '..3...32'], tap: ['..3...4.', '..3..24.', '..32..4.', '..3...42'] };
+      const firm = { ...kit, hat: ['3.4.3.4.', '3.4.3.43', '3.4.334.', '3.433.4.'] };
+      groove(t, 0, 7, kit); groove(t, 8, 15, kit); groove(t, 16, 23, firm); groove(t, 32, 39, firm, 1.1); groove(t, 40, 47, { ...firm, ride: ['4...3...', '4...3.3.'] }, 1.1);
+      groove(t, 7, 8, { kick: ['5...4...'], sh: ['34543454'], bel: ['..3...3.'], tap: ['..3.....2.3.3.4.'] }); groove(t, 15, 16, { kick: ['5...4...'], sh: ['34543454'], bel: ['..3...3.'], tap: ['..3.....33.43.5.'] });
+      groove(t, 23, 24, { kick: ['5...4...'], sh: ['3454343.'], bel: ['..3.....'], tap: ['..3.....4.3.2...'] });
+      groove(t, 24, 31, { bel: ['......2.', '..2...2.'], tri: ['3.......', '........', '........', '........'] });
+      groove(t, 31, 32, { sh: ['..3.3445'], bel: ['..2.2.34'], tap: ['....2...2.3.3445'] });
+      groove(t, 39, 40, { kick: ['5...4.4.'], sh: ['34543454'], bel: ['..3...3.'], hat: ['3.4.....'], tap: ['..4...3.44344556'] }); groove(t, 47, 48, { kick: ['5...3...'], sh: ['34543423'], bel: ['..3...3.'], tap: ['..3...3.'] });
+      for (const b of range(0, 48)) if (b % 8 === 0 || (b % 4 === 0 && b < 24)) t.perc('tri', b * 4, 0.32);
+      t.stir(0, 96, 0.6);
+      t.stir(128, 192, 0.6);
+      lift(h, song, this.answer, { lead: on(h, 'harp'), pair: on(h, 'glk'), pairUp: 12, bells: true });
     },
   },
 };

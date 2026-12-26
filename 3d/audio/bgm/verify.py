@@ -3,7 +3,7 @@
 import os, subprocess, sys
 import numpy as np
 SR = 44100
-SONGS = {'title': (102, 24), 'beach': (128, 32), 'town': (138, 32), 'festival': (126, 32), 'snow': (122, 32)}
+SONGS = {'title': (102, 48), 'beach': (128, 48), 'town': (138, 48), 'festival': (126, 48), 'snow': (122, 48)}
 def read(f):
     raw = subprocess.run([os.environ.get('FFMPEG', 'ffmpeg'), '-loglevel', 'error', '-i', f, '-f', 'f32le', '-ac', '2', '-ar', str(SR), '-'], capture_output=True, check=True).stdout
     return np.frombuffer(raw, '<f4').reshape(-1, 2)

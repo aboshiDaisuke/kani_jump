@@ -77,7 +77,7 @@ for (const name of names.length ? names : Object.keys(SONGS)) {
   const song = readSong(def.chords.trim().split(/\s+/), def.melody.trim().split('\n'));
   if (song.notes.length !== song.bars) throw Error(`${name}: 和音 ${song.bars} 小節、旋律 ${song.notes.length} 小節`);
   const make = (seed, mix) => createEngine({ bpm: def.bpm, bars: song.bars, swing: def.swing, seed, mix, dir: DIR });
-  const t = make(def.seed, def.mix), h = make(def.seed + 100, def.hot ?? {});
+  const t = make(def.seed, def.mix), h = make(def.hotSeed ?? def.seed + 100, def.hot ?? {});
   def.play(t, h, song);
   const main = t.finish(), hot = h.finish(), { SR, LOOP } = main;
   scale(main.x, 0.35 / 10 ** ((loudness(main.x, SR) + 15.5) / 20)); // まず同じ大きさにしてから、同じだけおさえる

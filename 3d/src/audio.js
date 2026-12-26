@@ -13,11 +13,11 @@ const DECODE_RATE = 32000; // 曲はこの細かさで展開して、スマホ�
 
 /** 曲の速さと小節数 (audio/bgm/ の譜面と同じ値) */
 const TRACKS = {
-  title: { bpm: 102, bars: 24 },
-  beach: { bpm: 128, bars: 32 },
-  town: { bpm: 138, bars: 32 },
-  festival: { bpm: 126, bars: 32 },
-  snow: { bpm: 122, bars: 32 },
+  title: { bpm: 102, bars: 48 },
+  beach: { bpm: 128, bars: 48 },
+  town: { bpm: 138, bars: 48 },
+  festival: { bpm: 126, bars: 48 },
+  snow: { bpm: 122, bars: 48 },
 };
 const PAD = 0.5; // 曲のファイルの前後に付けた、つながりの余分
 
@@ -205,7 +205,7 @@ export const sfx = {
 // BGM (継ぎ目のない録音のくり返し。盛り上がりの層は別の録音を重ねる)
 // ---------------------------------------------------------------------------
 
-const decoded = new Map(); // 曲名 → Promise<{ main, hot }>。新しい 3 曲だけ覚えておく
+const decoded = new Map(); // 曲名 → Promise<{ main, hot }>。いまの曲と次の曲の 2 曲だけ覚えておく (1 曲で 45〜60MB ある)
 
 async function decode(name) {
   const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
@@ -221,7 +221,7 @@ function track(name) {
   decoded.delete(name);
   decoded.set(name, entry);
   for (const old of decoded.keys()) {
-    if (decoded.size <= 3) break;
+    if (decoded.size <= 2) break;
     if (old !== name && old !== bgm.track) decoded.delete(old);
   }
   return entry;

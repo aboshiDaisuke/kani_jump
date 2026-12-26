@@ -11,6 +11,8 @@
 | [Virtuosity Drums](https://github.com/sfzinstruments/virtuosity_drums) (曲のドラム) | Versilian Studios ほか | CC0 1.0 |
 | [Swirly Drums](https://github.com/sfzinstruments/karoryfer.swirly-drums) (曲のブラシ) | Karoryfer Samples | CC0 1.0 |
 
+曲で使った世界ごとの楽器: マリンバ・ダン・チャイン・ハープ・グロッケン・太鼓 (大太鼓とタム) は VCSL、弦の伸ばしとつまびきは VSCO 2 Community Edition。
+
 ## 作り直し方
 
 ```sh
