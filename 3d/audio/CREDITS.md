@@ -7,11 +7,10 @@
 |---|---|---|
 | [VCSL (Versilian Community Sample Library)](https://github.com/sgossner/VCSL) | Versilian Studios ほか | CC0 1.0 |
 | [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) | Versilian Studios ほか | CC0 1.0 |
-| [Sneakybass](https://github.com/sfzinstruments/karoryfer.sneakybass) (曲のベース) | Karoryfer Samples | CC0 1.0 |
+| [Black And Blue Basses](https://github.com/sfzinstruments/karoryfer.black-and-blue-basses) (曲のベース) | Karoryfer Samples | CC0 1.0 |
 | [Virtuosity Drums](https://github.com/sfzinstruments/virtuosity_drums) (曲のドラム) | Versilian Studios ほか | CC0 1.0 |
-| [Swirly Drums](https://github.com/sfzinstruments/karoryfer.swirly-drums) (曲のブラシ) | Karoryfer Samples | CC0 1.0 |
 
-曲で使った世界ごとの楽器: マリンバ・ダン・チャイン・ハープ・グロッケン・太鼓 (大太鼓とタム) は VCSL、弦の伸ばしとつまびきは VSCO 2 Community Edition。
+曲で使った楽器: ピアノ・マリンバ・ダン・チャイン・ハープ・グロッケン・鈴・タンバリン・太鼓 (大太鼓とタム) は VCSL、ピチカートの弦は VSCO 2 Community Edition、ドラム・シェイカー・ボンゴは Virtuosity Drums。
 
 ## 作り直し方
 

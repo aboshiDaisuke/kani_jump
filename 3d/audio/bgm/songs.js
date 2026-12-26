@@ -1,698 +1,491 @@
-// みくちゃんの旅の 5 曲。作曲・編曲はすべてこのゲームのためのオリジナル。
-// どの曲も「みくちゃん」の 4 つの音 (ソ・ラ・ド・ソ) の節で始まる。調・速さ・弾き方だけが変わる。
-// 48 小節の道すじ: A (0-7) → A' (8-15) → B (16-23) → 静かな間 (24-31) → もりあがる A (32-39) → しめ (40-47)。タイトルだけ 32-39 が B の かざり直し、40-47 が A
+// みくちゃんの旅の 5 曲。作曲・編曲はすべてこのゲームのためのオリジナル。ピアノポップの小さなバンド
+// (明るい 8 分のピアノ・動くエレキベース・スティックのドラム・弦をはじく合いの手)。はねない。
+// どの曲も「みくちゃん」の 4 つの音 (ソ・ラ・ド・ソ) の節で始まる。
+// 48 小節の道すじ: A (0-7) → A' (8-15) → B (16-23) → すこし軽い間 (24-31) → もりあがる A (32-39) → しめ (40-47)
+// タイトルだけ A → B → A → 軽い間 → B → A
 // play(t, h, song): t = 本体、h = にじスターと高速のときに重なる層。b は小節 (0 始まり)
-const { readNotes, grid, inner, replies, above, bassline, touch, below } = require('./score.js');
+const { below, ladder, grid } = require('./score.js');
 
 const range = (a, b) => Array.from({ length: b - a }, (_, i) => a + i);
+const pick = (rows, i) => rows[i % rows.length];
 const sing = (song, from, to, fn) => song.notes.slice(from, to).flat().forEach(fn);
+/** 旋律は短く切ってはずませる */
+const hop = (len) => (len <= 0.5 ? 0.32 : len * 0.62);
+const accent = (n) => (n % 4 === 0 ? 1.06 : n % 1 ? 0.94 : 1);
 
-/** 旋律の 1 オクターブ上を、そっと重ねる。録音のある高さ (88) をこえる音は重ねない */
-const high = (t, n, e, v) => { if (e.m + 12 <= 88) t.pno(n, e.m + 12, Math.min(e.len, 1.2) * 0.8, v); };
-
-/** 伴奏の音が、のびている主役と半音でこすれるなら、すぐ下の和音の音へよける */
-function clear(song, n, m, len) {
-  const rubs = (k) => song.notes[Math.floor(n / 4) % song.bars].some((e) => [1, 11, 13].includes(Math.abs(e.m - k)) && Math.min(e.n + e.len, n + len) - Math.max(e.n, n) >= 0.45);
-  if (!rubs(m)) return m;
-  for (let k = m - 1; k > m - 6; k--) if (song.at(n).tones.includes(k % 12) && !rubs(k)) return k;
-  return m;
-}
-
-/** ピアノの合いの手。cells: 小節ごとの [拍, 長さ, 強さ] を順にくり返す */
-function comp(t, song, from, to, cells, g = 1, top = 4) {
-  for (const b of range(from, to)) {
-    for (const [x, len, v] of cells[(b - from) % cells.length]) {
-      const n = b * 4 + x;
-      const at = x % 1 >= 0.5 ? n + 0.5 : n;
-      [...new Set(song.at(at).voice.slice(0, top).map((m) => clear(song, at, m, len)))].forEach((m, j) => t.pno(t.sw(n), m, len, v * g, { lag: j * 28 }));
-    }
-  }
-}
-/** 弱い打楽器から太鼓まで、譜面の行の名前と鳴らし方 */
-const HIT = {
-  kick: (t, n, v) => t.kick(n, v), hat: (t, n, v) => t.hat(n, v), rim: (t, n, v) => t.rim(n, v), tap: (t, n, v) => t.tap(n, v), ride: (t, n, v) => t.ride(n, v), pedal: (t, n, v) => t.pedal(n, v), crash: (t, n, v) => t.crash(n, v),
-  sh: (t, n, v) => t.perc(n % 1 > 0.3 ? 'shU' : 'shD', n, v), bel: (t, n, v) => t.perc('bel', n, v, { len: 0.7 }), tb: (t, n, v) => t.perc('tbH', n, v, { len: 0.8 }), tbS: (t, n, v) => t.perc('tbS', n, v, { len: 0.4 }), trM: (t, n, v) => t.perc('trM', n, v, { len: 0.7 }),
-};
-/** kit: { 楽器: 行の配列 }。1 行 = 1 小節 (8 か 16 マス、数字 = 強さ)。行の数だけ小節ごとに形が変わる */
-function groove(t, from, to, kit, g = 1) {
-  for (const [name, rows] of Object.entries(kit)) for (const b of range(from, to)) {
-    grid(t, b, rows[(b - from) % rows.length], (n, v) => (HIT[name] ? HIT[name](t, n, v * g) : t.perc(name, n, v * g)));
-  }
-}
-/** 和音の分け方を小節ごとに変える伴奏。行の数字 = 和音の下から何番目か */
-function figure(play, t, song, from, to, rows, v, up = 0, len = 0.8) {
-  for (const b of range(from, to)) grid(t, b, rows[(b - from) % rows.length], (n, k) => {
-    const x = Math.round(n * 2) / 2;
-    play(n, clear(song, x, song.at(x).voice[Math.round(k * 10)] + up, len), len, v * (x % 2 ? 0.88 : 1.05));
+/** ピアノの旋律。oct = 1 オクターブ上を重ねる強さ、third = 下でハモる強さ */
+function lead(t, song, from, to, v, { oct = 0, third = 0 } = {}) {
+  sing(song, from, to, (e) => {
+    t.pno(e.n, e.m, hop(e.len), v * accent(e.n), { pan: 0.05 });
+    if (oct && e.m + 12 <= 88) t.pno(e.n, e.m + 12, hop(e.len), oct * accent(e.n), { pan: 0.05 });
+    if (third) t.pno(e.n, below(song, e), hop(e.len), third * accent(e.n), { pan: 0.05 });
   });
 }
-const on = (t, kind) => (n, m, len, v) => t.tone(kind, n, m, len, v);
-/** 8 小節の対旋律を、from 小節目から弾く。主役と同じ高さの音は 1 オクターブずらさず休む */
-function answer(t, song, text, from, play, v, up = 0) {
-  const tune = song.notes.slice(from, from + 8).flat();
-  for (const e of readNotes(text.trim().split('\n')).flat()) {
-    const n = from * 4 + e.n;
-    if (tune.some((x) => x.n < n + e.len && x.n + x.len > n && [0, 1].includes(Math.abs(x.m - e.m)))) continue;
-    const { tones } = song.at(n); // 和音の音と半音でぶつかる音も休む (和音を替えた小節のため)
-    if (!tones.includes(e.m % 12) && [1, 11].some((d) => tones.includes((e.m + d) % 12))) continue;
-    play(t.sw(n), e.m + up, e.len, v * (n % 2 ? 0.92 : 1));
-  }
+/** 伴奏の音が、鳴っている旋律と半音でこすれるなら、その音だけ休む */
+const rubs = (song, n, m) => song.notes[Math.floor(n / 4)].some((e) => [1, 11, 13].includes(Math.abs(e.m - m)) && e.n < n + 0.4 && e.n + e.len > n);
+/** ピアノの和音の刻み。数字 = 強さ */
+function pulse(t, song, from, to, rows, g = 1, up = 0, len = 0.3) {
+  for (const b of range(from, to)) grid(b, pick(rows, b - from), (n, c) => {
+    song.at(n).voice.map((m) => m + up).filter((m) => !rubs(song, n, m)).forEach((m, j) => t.pno(n, m, len, (Number(c) / 10) * g * 0.9, { lag: j * 20, pan: -0.12 }));
+  });
 }
-const speak = (t, list, play, v) => list.forEach((e) => play(t.sw(e.n), e.m, e.len, v * (e.last ? 1.08 : 0.95)));
-/** のばす内声。すこしずつ ふくらませる */
-const hum = (t, list, kind, v) => list.forEach((e) => t.tone(kind, e.n, e.m, e.len * 0.96, v * (1 + 0.12 * Math.sin((Math.PI * (e.n % 32)) / 32))));
-/** 和音を 2 オクターブ、さっとかけのぼる */
-const sweep = (play, t, song, n, v, up = 12) => { const c = song.at(n).voice; [...c, ...c.map((m) => m + 12)].forEach((m, i) => play(n + i / 6, m + up - 12, 1.6, v * (0.75 + i * 0.05))); };
+/** ベース。1 根音 3 三度 5 五度 8 オクターブ上 a つぎの和音へ半音下から / z 半音上から */
+function bass(t, song, from, to, rows, g = 1) {
+  for (const b of range(from, to)) grid(b, pick(rows, b - from), (n, c, cells, i) => {
+    const step = 4 / cells.length, h = song.at(n), low = (q, lo) => lo + ((q - lo) % 12 + 12) % 12;
+    const root = low(h.bass, 28), next = low(song.at(b * 4 + 4).bass, 28);
+    const m = c === '1' ? root : c === '8' ? root + 12 : c === 'a' ? (next > 28 ? next - 1 : next + 11) : c === 'z' ? next + 1 : low(h.tones[c === '3' ? 1 : 2], root + 1);
+    let hold = 1;
+    while (i + hold < cells.length && cells[i + hold] === '.' && hold * step < 1.5) hold++;
+    t.tone('ebs', n, m, Math.min(hold * step * 0.82, 1.3), g * (n % 4 === 0 ? 0.8 : n % 1 ? 0.64 : 0.72));
+  });
+}
+/** 合いの手。数字 = 和音の音を lo から順に上がった何番目か */
+function chime(t, kind, song, from, to, rows, lo, v, len = 0.4) {
+  for (const b of range(from, to)) grid(b, pick(rows, b - from), (n, c) => {
+    let m = ladder(song, n, lo, Number(c));
+    if (kind === 'tranh' && m > 86) m -= 12; // 録音のある高さまで
+    if (!rubs(song, n, m)) t.tone(kind, n, m, len, v * (n % 1 ? 0.94 : 1.04));
+  });
+}
+const HIT = { kick: 1, snr: 1, hat: 1, ohat: 1, crash: 1, tomH: 1, tomL: 1 };
+/** kit: { 太鼓の名前: 行の配列 }。数字 = 強さ (1〜9)。行の数だけ、小節ごとに形が変わる */
+function beat(t, from, to, kit, g = 1) {
+  for (const [name, rows] of Object.entries(kit)) for (const b of range(from, to)) grid(b, pick(rows, b - from), (n, c) => {
+    const v = (Number(c) / 10) * g;
+    if (name === 'sh') t.perc(n % 0.5 === 0 && n % 1 === 0 ? 'shD' : 'shU', n, v);
+    else if (name === 'ohat') t.hit('ohat', n, v, { len: 0.42 });
+    else if (HIT[name]) t.hit(name, n, v);
+    else t.perc(name, n, v, name === 'tb' || name === 'bel' ? { len: 0.5 } : {});
+  });
+}
 
-/** 盛り上げの層。A 合いの手 → A' 対旋律 → B 上のハモり → 静かな間は すず と きらきら → もりあがる A 対旋律をふたりで → しめ */
-function lift(h, song, text, { lead, pair, bells = false, up = 0, pairUp = 0 }) {
-  const jing = bells ? 'bel' : 'tb';
-  const vib = (n, m, len, v) => h.vib(n, m, len, v);
-  const ride = ['6.6464.4', '6464.464', '64.46.64', '6.646464'];
-  const sh = ['57475747', '57.75747', '5747.747', '57475777'];
-  groove(h, 0, 8, { ride: ['6...6...', '6..46...', '6...6.4.', '6..46.4.'], sh, [jing]: ['..8...8.', '..8...84', '..8...8.', '..8..48.'], kick: ['5...5...'] });
-  groove(h, 8, 16, { ride, sh, [jing]: ['..8...8.', '..8...84', '..8.4.8.', '..8...84'], kick: ['5...5...', '5..45...'] });
-  groove(h, 16, 24, { ride: ['6.4.6.44', '6.446.4.'], sh, [jing]: ['..8...8.', '..84..8.', '..8...8.', '..8..484'], kick: ['5...5...', '5...5..4'] });
-  groove(h, 24, 31, { sh: ['4.6.4.6.', '4.6.4.66'], trM: ['3.......', '....3...'], [jing]: ['......5.'] });
-  groove(h, 32, 40, { ride, sh, [jing]: ['..8.4.84', '..84..84', '..8.4.8.', '..84.484'], kick: ['5...5...', '5..45...', '5...5..4', '5..45.4.'] });
-  groove(h, 40, 47, { ride, sh, [jing]: ['4.8.4.84', '..84..84', '4.8...8.', '..84.484'], kick: ['5..45...', '5...5..4'] });
-  for (const b of [7, 15, 23, 39]) groove(h, b, b + 1, { tap: ['........34456678'] });
-  groove(h, 31, 32, { tap: ['....2.3.3.4.5567'], sh: ['4.6.5677'], [jing]: ['..5...78'] });
-  groove(h, 47, 48, { ride: ['6...4...'], sh: ['57475.4.'], [jing]: ['..8.....'], tap: ['........4.3.4.5.'] });
-  for (const b of [0, 8, 16, 32, 40]) h.crash(b * 4, b >= 32 ? 0.72 : 0.55);
-  speak(h, replies(song, 0, 8, 72), vib, 0.5);
-  answer(h, song, text, 8, lead, 0.62, up);
-  sing(song, 16, 24, (e) => { if (e.len >= 1 && above(song, e) <= 91) vib(h.sw(e.n), above(song, e), e.len, 0.46); });
-  speak(h, replies(song, 16, 24, 74), lead, 0.56);
-  figure(vib, h, song, 24, 32, ['....0.2.', '..1...3.', '....2.3.', '..3.2.1.'], 0.42, 12, 1.6);
-  answer(h, song, text, 32, lead, 0.68, up);
-  answer(h, song, text, 32, pair, 0.46, pairUp);
-  sing(song, 40, 47, (e) => { if (e.len >= 1 && above(song, e) <= 91) vib(h.sw(e.n), above(song, e), e.len, 0.48); });
-  speak(h, replies(song, 40, 48, 74), pair, 0.52);
+/** 5 曲に共通のバンド。s = その曲の刻み方、extra(t, song, 場面, from, to) = その世界の楽器 */
+function band(t, h, song, s, extra) {
+  const plan = s.plan ?? ['A', 'A2', 'B', 'Q', 'A3', 'C'];
+  plan.forEach((part, i) => {
+    const a = i * 8, z = a + 8, wide = part === 'B' || part === 'C';
+    // 主役
+    if (part === 'A') lead(t, song, a, z, 0.74, { oct: 0.4 });
+    if (part === 'A2') lead(t, song, a, z, 0.8, { oct: 0.48 });
+    if (part === 'B') lead(t, song, a, z, 0.82, { oct: 0.44, third: 0.44 });
+    if (part === 'Q') lead(t, song, a, z, 0.78, { oct: 0.44 });
+    if (part === 'A3') lead(t, song, a, z, 0.84, { oct: 0.56, third: 0.42 });
+    if (part === 'C') lead(t, song, a, z, 0.86, { oct: 0.54, third: 0.44 });
+    // 伴奏のピアノとベース
+    if (part === 'Q') { pulse(t, song, a, z - 1, s.pulseQ, 0.94); pulse(t, song, z - 1, z, ['44445566'], 1); } else pulse(t, song, a, z, wide ? s.pulseB : s.pulse, part === 'A3' || part === 'C' ? 1.08 : 1);
+    bass(t, song, a, z - 1, part === 'Q' ? s.bassQ : wide ? s.bassB : s.bass, part === 'Q' ? 0.94 : 1);
+    bass(t, song, z - 1, z, [part === 'Q' ? '1.1.1135' : i === plan.length - 1 ? '1.5.8.5a' : '1.15835a'], 1);
+    // ドラム: 7 小節たたいて、8 小節目はおかず
+    if (part === 'Q') {
+      beat(t, a, z - 1, s.kitQ);
+      beat(t, z - 1, z, { kick: ['7.7.7.7.'], snr: ['4.4.4.4.55556677'], hat: ['5.5.....'] });
+    } else {
+      beat(t, a, z - 1, wide ? s.kitB : s.kit, part === 'A3' || part === 'C' ? 1.05 : 1);
+      beat(t, z - 1, z, s.fills[i % s.fills.length]);
+      t.hit('crash', a * 4, part === 'A3' ? 0.8 : 0.62);
+    }
+    extra(t, song, part, a, z);
+    // もう一段の層: タンバリン・上のピアノ・合いの手
+    beat(h, a, z - 1, { kick: [part === 'Q' ? '4...4...' : '5.5.5.5.'], tb: part === 'Q' ? ['..7...7.', '..7...75'] : ['5.8.5.8.', '558.5.85', '5.8.558.', '558.5585'], sh: ['5464546454645464'], ...(wide ? { ohat: ['.5.5.5.5'] } : {}) });
+    beat(h, z - 1, z, { tb: ['5.8.6.6.55667788'], sh: ['54645464'], tomH: ['........5.5.....'], tomL: ['............5.5.'] });
+    sing(song, a, z, (e) => { const m = e.m + 12 <= 88 ? e.m + 12 : e.m; h.pno(e.n, m, hop(e.len), 0.62 * accent(e.n), { pan: 0.2 }); });
+    pulse(h, song, a, z, wide ? ['.5.5.5.5', '.5.5.555'] : ['..5..5..', '..5..5.5'], 0.9, 12, 0.22);
+    if (part !== 'Q') h.hit('crash', a * 4, 0.6);
+    extra(h, song, `hot-${part}`, a, z);
+  });
 }
+
+const tune = (def) => ({ ...def, play(t, h, song) { band(t, h, song, def.style, def.color); } });
+const FILLS = [
+  { kick: ['7..7....'], hat: ['5.5.....'], snr: ['....7.......7777'], tomH: ['........7.7.....'] },
+  { kick: ['7..7..7.'], hat: ['5.5.....'], snr: ['....7...7.77....'], tomL: ['............7.7.'] },
+  { kick: ['7..7.7..'], hat: ['5.5.5...'], snr: ['....7.....7.7.77'] },
+];
 
 module.exports = {
   // -------------------------------------------------------------------------
-  // タイトルとお話: ひだまりの棚の上。ピアノがそっと歌い、ビブラフォンが こたえる
+  // タイトルとお話: 旅に出る朝。ピチカートとハープが、ピアノのまわりをころころ回る
   // -------------------------------------------------------------------------
-  title: {
-    bpm: 102, swing: 0.56, seed: 15, hotSeed: 205, mix: { str: 0.72, plk: 2.6 }, hot: { plk: 3.4 },
-    chords: `EbM7 Cm7 AbM7 Bb7 Gm7n Cm7 Fm7,Bb7 Eb6
-      AbM7 Bb7 Gm7n Cm7 AbM7 Gm7n,C7 Fm7 Bbsus,Bb7
-      EbM7 Cm7 AbM7 Bb7 Gm7n Cm7 Fm7,Bb7 Eb6,Bbsus
-      Cm7 Gm7n AbM7 Eb6 Fm7 Gm7n AbM7 Bbsus,Bb7
-      AbM7 Bb7 Gm7n Cm7 AbM7 Adim Eb6,C7 Fm7,Bb7
-      EbM7 Cm7 AbM7 Bb7 Gm7n Cm7 Fm7,Bb7 Eb6,Bbsus`,
-    melody: `Bb4/1 C5/1 Eb5/1.5 Bb4/.5
-      G4/1.5 Bb4/.5 C5/2
-      C5/1 Eb5/1 G5/1.5 Eb5/.5
-      D5/1 C5/1 Bb4/2
-      Bb4/1 C5/1 F5/1 D5/1
-      Eb5/1.5 D5/.5 C5/1 G4/1
-      Ab4/1 C5/1 D5/1 F5/1
-      Eb5/3 r/1
-      C5/1.5 Eb5/.5 G5/2
-      F5/1 D5/1 Bb4/2
-      D5/1.5 F5/.5 Bb5/2
-      G5/1 Eb5/1 C5/2
-      C5/1 Eb5/1 Ab5/1 G5/1
-      F5/2 E5/2
-      Ab5/1 G5/.5 F5/.5 C5/2
-      F5/1 Eb5/1 D5/1 Bb4/1
-      Bb4/1 C5/1 Eb5/1.5 Bb4/.5
-      G5/1.5 F5/.5 Eb5/2
-      C5/1 Eb5/1 G5/1.5 C6/.5
-      Bb5/1 Ab5/1 F5/2
-      Bb4/1 C5/1 F5/1 D5/1
-      Eb5/1.5 D5/.5 C5/1 G4/1
-      Ab4/1 C5/1 D5/1 F5/1
-      Eb5/2 r/2
-      Bb4/1 C5/1 Eb5/2
-      D5/3 Bb4/1
-      C5/1 Eb5/1 G5/2
-      Eb5/3 r/1
-      Ab4/1 C5/1 Eb5/2
-      D5/2 F5/2
-      G5/1.5 F5/.5 Eb5/1 C5/1
-      F5/2 D5/1 r/1
-      C5/1.5 Eb5/.5 G5/2
-      F5/1 D5/1 Bb4/2
-      D5/1.5 F5/.5 Bb5/2
-      G5/1 Eb5/1 C5/2
-      C5/1 Eb5/1 Ab5/1 G5/1
-      Gb5/2 Eb5/1 C5/1
-      Bb5/1.5 G5/.5 E5/1 G5/1
-      Ab5/1 C6/1 Bb5/1 D5/1
-      Bb4/1 C5/1 Eb5/1.5 Bb4/.5
-      G5/1.5 F5/.5 Eb5/2
-      C5/1 Eb5/1 G5/1.5 C6/.5
-      Bb5/1 Ab5/1 F5/2
-      Bb4/1 C5/1 F5/1 D5/1
-      Eb5/1.5 D5/.5 C5/1 G4/1
-      Ab4/1 C5/1 D5/1 F5/1
-      Eb5/2 r/2`,
-    // 盛り上げの層と「もりあがる A」で、主役の上に重なる対旋律 (A の 8 小節ぶん)
-    answer: `r/2 G5/1 Bb5/1
-      C6/2 Eb5/1 G5/1
-      r/1 Ab5/1 C6/2
-      Bb5/2 F5/1 Ab5/1
-      r/2 Bb5/1 F5/1
-      G5/2 Eb5/1 Bb5/1
-      Ab5/2 F5/1 Ab5/1
-      G5/1 Bb5/1 C6/1 Bb5/1`,
-    play(t, h, song) {
-      const p = (n, m, len, v) => t.pno(n, m, len, v), vib = (n, m, len, v) => t.vib(n, m, len, v), harp = on(t, 'harp');
-      sing(song, 0, 8, (e) => p(t.sw(e.n), e.m, e.len, touch(e, 0.62)));
-      sing(song, 8, 16, (e) => { vib(t.sw(e.n), e.m, e.len, touch(e, 0.6)); if (e.len >= 1) p(t.sw(e.n), below(song, e), e.len, 0.36); });
-      sing(song, 16, 24, (e) => { p(t.sw(e.n), e.m, e.len, touch(e, 0.64)); if (e.len >= 1) vib(t.sw(e.n), below(song, e), e.len, 0.36); });
-      sing(song, 24, 32, (e) => p(t.sw(e.n), e.m, e.len, touch(e, 0.64)));
-      sing(song, 32, 40, (e) => { vib(t.sw(e.n), e.m, e.len, touch(e, 0.62)); p(t.sw(e.n), e.m, e.len, touch(e, 0.56)); if (e.len >= 1) p(t.sw(e.n), below(song, e), e.len, 0.4); });
-      sing(song, 40, 48, (e) => { p(t.sw(e.n), e.m, e.len, touch(e, 0.74)); high(t, t.sw(e.n), e, 0.4); if (e.len >= 1) vib(t.sw(e.n), below(song, e), e.len, 0.4); });
-      // ピアノの左手。4 小節ごとに形が変わり、静かな間は 2 分音符だけ
-      figure(p, t, song, 0, 8, ['02132103', '0213.213', '02310213', '021.3120'], 0.33, 0, 1.2);
-      figure(p, t, song, 8, 16, ['0.213.12', '02.13.21', '0.231.23', '02.1321.'], 0.33, 0, 1.3);
-      figure(p, t, song, 16, 24, ['02132132', '0231.213', '02132.31', '0213.12.'], 0.34, 0, 1.2);
-      figure(p, t, song, 24, 32, ['0...2...', '1...3...', '0...2.3.', '1...2...'], 0.3, 0, 2);
-      figure(p, t, song, 32, 40, ['0.21.321', '02.13.23', '0.231.32', '02132123'], 0.35, 0, 1.2);
-      figure(p, t, song, 40, 48, ['02132123', '0213.231', '02312132', '0213.2..'], 0.36, 0, 1.2);
-      for (const [n, k] of [[14, 2], [14.5, 3], [30, 1], [30.5, 2], [31, 3], [94, 1], [94.5, 2], [95, 3], [190, 1], [190.5, 2], [191, 3]]) vib(t.sw(n), song.at(n).voice[k] + 12, 1.6, 0.42);
-      // 弦: 5 小節目から そっと入り、静かな間で主役のまわりを つつむ
-      hum(t, inner(song, 4, 8, 55, 66), 'asu', 0.4);
-      hum(t, inner(song, 8, 24, 50, 62), 'csu', 0.42);
-      hum(t, inner(song, 12, 24, 60, 70), 'asu', 0.4);
-      hum(t, inner(song, 24, 48, 48, 58), 'csu', 0.54);
-      hum(t, inner(song, 24, 48, 58, 67), 'asu', 0.52);
-      hum(t, inner(song, 28, 47, 65, 76), 'vsu', 0.44);
-      // ハープ: くり返しの A で返事をして、場面の変わり目をつなぐ
-      speak(t, replies(song, 16, 23, 70), harp, 0.5);
-      figure(harp, t, song, 24, 31, ['..0.1.2.', '..1.2.3.'], 0.44, 12, 2);
-      speak(t, replies(song, 40, 47, 70), harp, 0.56);
-      sweep(harp, t, song, 62, 0.42); sweep(harp, t, song, 126, 0.52); sweep(harp, t, song, 158, 0.5);
-      const step = [[[0, 0, 1.9, 0.72], [2, 'f', 1.5, 0.62]], [[0, 0, 1.9, 0.7], [2, 'f', 1.3, 0.62], [3.5, 'z', 0.4, 0.45]], [[0, 0, 1.4, 0.72], [1.5, 2, 0.4, 0.42], [2, 'f', 1.5, 0.62]], [[0, 0, 1.4, 0.7], [2, 'f', 0.9, 0.62], [3, 1, 0.9, 0.52]]];
-      const stroll = [[[0, 0, 1.4, 0.74], [1.5, 0, 0.4, 0.44], [2, 'f', 0.9, 0.64], [3, 1, 0.9, 0.54]], [[0, 0, 0.9, 0.74], [1, 1, 0.9, 0.52], [2, 'f', 0.9, 0.64], [3, 'a', 0.9, 0.54]], [[0, 0, 1.4, 0.74], [2, 'f', 1.3, 0.64], [3.5, 'z', 0.4, 0.46]], [[0, 0, 0.9, 0.74], [1.5, 2, 0.4, 0.46], [2, 'f', 0.9, 0.64], [3, 'o', 0.4, 0.5], [3.5, 'a', 0.4, 0.46]]];
-      bassline(t, song, 0, 24, step);
-      bassline(t, song, 24, 31, [[[0, 0, 3.6, 0.6]], [[0, 0, 2.6, 0.56], [3, 2, 0.8, 0.42]]]);
-      bassline(t, song, 31, 32, [[[0, 0, 1.8, 0.62], [2, 0, 0.9, 0.6], [3, 2, 0.45, 0.52], [3.5, 'a', 0.4, 0.5]]]);
-      bassline(t, song, 32, 47, stroll);
-      bassline(t, song, 47, 48, [[[0, 0, 1.9, 0.7], [2, 'f', 1.8, 0.58]]]);
-      const soft = { kick: ['4.......', '4....3..', '4.......', '4...3...'], pedal: ['..6...6.'], tap: ['..3...3.', '..3...32', '..3..23.', '..32..3.'], sh: ['.3.3.3.3', '.3.3.323', '.3.323.3', '.3.3.3.3'] };
-      groove(t, 0, 24, soft);
-      groove(t, 31, 32, { sh: ['....2334'], tap: ['....2.2.2.3.3.4.'] });
-      groove(t, 32, 47, { ...soft, kick: ['5...3...', '5..3.3..', '5...3...', '5..34...'], tap: ['..4...4.', '..4..243', '..42..4.', '..4.2.43'], ride: ['4...3...', '4...3.2.'] });
-      groove(t, 47, 48, { kick: ['4.......'], pedal: ['..6...6.'], tap: ['..3...2.'], sh: ['.3.3.2.2'] });
-      groove(t, 7, 8, { tap: ['........2.3.2.3.'] }); groove(t, 15, 16, { tap: ['........2.332.34'] }); groove(t, 23, 24, { tap: ['........3.2.2...'] }); groove(t, 39, 40, { tap: ['........33433445'] });
-      for (const b of [0, 8, 16, 32, 40]) t.perc('tri', b * 4, 0.3);
-      t.stir(0, 96, 0.55);
-      t.stir(128, 192, 0.6);
-      lift(h, song, this.answer, { lead: on(h, 'vpz'), pair: on(h, 'harp') });
+  title: tune({
+    bpm: 102, seed: 4, hotSeed: 1, mix: {},
+    chords: `Eb Cm Ab Bb Eb/G Cm Fm,Bb Eb
+      Ab Bb Gm Cm Ab Gm,C Fm Bb
+      Eb Cm Ab Bb Eb/G Cm Fm,Bb Eb
+      Cm Gm Ab Eb Fm Eb/G Ab Bb
+      Ab Bb Gm Cm Ab Adim Eb/Bb,C Fm,Bb
+      Eb Cm Ab Bb Eb/G Cm Fm,Bb Eb`,
+    melody: `Bb4 C5 Eb5 Eb5 r Bb4 G4/1
+      G4 r G4 Bb4 r C5 C5/1
+      C5 Eb5 r Eb5 Ab5 r Eb5/1
+      D5 D5 r C5 Bb4 r D5/1
+      Bb4 Eb5 r Eb5 G5 r Eb5/1
+      Eb5 Eb5 r D5 C5 r G4/1
+      Ab4 C5 F5 r D5 F5 Bb4 r
+      Eb5 Eb5 r G5 Eb5 r r/1
+      C5 r C5 Eb5 r Ab5 Eb5/1
+      F5 F5 r D5 r Bb4 D5/1
+      D5 r D5 G5 r Bb5 Bb5/1
+      G5 G5 r Eb5 r C5 Eb5/1
+      C5 Eb5 r Ab5 r Ab5 C6/1
+      Bb5 r G5 r E5 r G5 r
+      Ab5 Ab5 r G5 F5 r C5/1
+      F5 r D5 r Bb4 D5 F5 r
+      Bb4 C5 Eb5 Eb5 r Bb4 G4/1
+      G5 r G5 F5 r Eb5 Eb5/1
+      C5 Eb5 r Eb5 Ab5 r C6/1
+      D5 D5 r F5 Bb5 r F5/1
+      Bb4 Eb5 r Eb5 G5 r Eb5/1
+      Eb5 Eb5 r D5 C5 r G4/1
+      Ab4 C5 F5 r D5 F5 Bb5 r
+      Eb5 r Eb5 r Eb5 r r/1
+      C5 Eb5/1 C5 r r G4/1
+      Bb4 D5/1 Bb4 r r G4/1
+      C5 Eb5 Ab5/1 r Ab5 Eb5/1
+      Bb4 r G4 r Bb4 r r/1
+      Ab4 C5/1 F5 r r C5/1
+      Bb4 Eb5/1 G5 r r Eb5/1
+      C5 C5 r Eb5 r Eb5 Ab5/1
+      F5 F5 r F5 D5 r r/1
+      C5 r C5 Eb5 r Ab5 Eb5/1
+      F5 F5 r D5 r Bb4 D5/1
+      D5 r D5 G5 r Bb5 Bb5/1
+      G5 G5 r Eb5 r C5 Eb5/1
+      C5 Eb5 r Ab5 r Ab5 C6/1
+      C5 Eb5 r A5 r A5 C6/1
+      Bb5 r G5 r E5 r G5 r
+      Ab5 r C6 r Bb5 r D5 r
+      Bb4 C5 Eb5 Eb5 r Bb4 G4/1
+      G5 r G5 F5 r Eb5 Eb5/1
+      C5 Eb5 r Eb5 Ab5 r C6/1
+      D5 D5 r F5 Bb5 r F5/1
+      Bb4 Eb5 r Eb5 G5 r Eb5/1
+      Eb5 Eb5 r D5 C5 r G4/1
+      Ab4 C5 F5 r D5 F5 Bb5 r
+      Eb5 Eb5 r G5 Eb5 r r/1`,
+    style: {
+      plan: ['A', 'B', 'A2', 'Q', 'C', 'A3'],
+      pulse: ['44443444', '44434443', '44443444', '44434454'], pulseB: ['5.44.45.', '5.45.44.', '5.44.45.', '54.54.54'], pulseQ: ['4.4.4.4.', '4.4.4.44'],
+      bass: ['1..1..5.', '1..1.35a', '1..1..8.', '1..15.8a'], bassB: ['1.8.1.8.', '1.8.1.5a', '1.8.1.8.', '118.1.5z'], bassQ: ['1...5...', '1..1..5.'],
+      kit: { kick: ['7..7..7.', '7..7.7..', '7..7..7.', '7..7.7.6'], snr: ['..7...7.', '..7...7.', '..7...7.', '....7......37...'], hat: ['6354635463546354', '6354635463546354', '6354635463546354', '63546354635463.5'] },
+      kitB: { kick: ['7.6.7.6.', '7.6.7.67'], snr: ['..7...7.', '..7...7.', '..7...7.', '....7..3....7..3'], hat: ['6.6.6.6.'], ohat: ['.5.5.5.5'] },
+      kitQ: { kick: ['7...6...', '7..56...'], snr: ['..5...5.'], hat: ['5.4.5.4.', '5.4.5.44'], sh: ['4353435343534353'] },
+      fills: FILLS,
     },
-  },
+    color(t, s, part, a, z) {
+      if (part === 'A' || part === 'A2' || part === 'A3') chime(t, 'vpz', s, a, z, ['.1.2.1.2', '.1.2.1.3', '.1.2.1.2', '...1..2.0.1.2.3.'], 67, part === 'A' ? 0.6 : 0.68);
+      if (part === 'A2' || part === 'A3') chime(t, 'harp', s, a, z, ['........', '......0.1.2.3.4.', '........', '........01234321'], 63, 0.62, 0.8);
+      if (part === 'B' || part === 'C') { chime(t, 'harp', s, a, z, ['0.1.2.3.2.1.2.3.', '0.2.1.3.2.4.3.2.'], 60, 0.54, 0.7); chime(t, 'vpz', s, a, z, ['..2...2.', '..2...23'], 65, 0.62); }
+      if (part === 'Q') chime(t, 'vpz', s, a, z, ['01213121', '02132132', '01213121', '0213....'], 60, 0.72);
+      if (part.startsWith('hot')) chime(t, 'harp', s, a, z, ['............0123', '........4.3.2.3.', '............0123', '........01234543'], 70, 0.7, 0.6);
+    },
+  }),
 
   // -------------------------------------------------------------------------
-  // なみうちビーチ: 波うちぎわの、軽いボサノバ。はねずに、さらさら進む
+  // なみうちビーチ: 日ざしの下をかけだす。マリンバが、ピアノのすきまで波みたいにころがる
   // -------------------------------------------------------------------------
-  beach: {
-    bpm: 128, swing: 0.5, seed: 30, mix: { mal: 2.5 }, hot: { mal: 2.8 },
-    chords: `DM7 D6 Em7 A7 F#m7n Bm7 Em7,A7 D6
-      DM7 D6 Em7 A7 F#m7n Bm7 Em7,A7 D6
-      GM7 A7 F#m7n Bm7 GM7 F#7 Bm7,E7 Asus,A7
-      Bm7 F#m7n GM7 D6 Em7 F#m7n GM7 Asus,A7
-      DM7 D6,Bm7 Em7 A7 F#m7n,A7 Bm7,E7 Em7,A7 D6,D7
-      GM7 A7 F#m7n B7 Em7,Gm6 F#m7n,Bm7 Em7,A7 D6,A7`,
-    melody: `A4/.5 B4/.5 D5/1 r/.5 A4/1 F#4/.5
-      A4/1.5 F#4/.5 E4/1 F#4/1
-      G4/.5 B4/.5 D5/1 r/.5 E5/1 D5/.5
-      C#5/1.5 B4/.5 A4/2
-      A4/.5 C#5/.5 E5/1 r/.5 C#5/1 A4/.5
-      B4/.5 D5/.5 F#5/1.5 E5/.5 D5/1
-      E5/1 D5/.5 B4/.5 C#5/.5 E5/1 G4/.5
-      F#4/1 A4/.5 D5/1.5 r/1
-      A4/.5 B4/.5 D5/1 r/.5 A4/1 F#4/.5
-      D5/1.5 F#5/.5 E5/1 D5/1
-      G4/.5 B4/.5 D5/1 r/.5 E5/1 D5/.5
-      C#5/1.5 E5/.5 A5/2
-      A4/.5 C#5/.5 E5/1 r/.5 C#5/1 A4/.5
-      B4/.5 D5/.5 F#5/1.5 E5/.5 D5/1
-      E5/1 D5/.5 B4/.5 C#5/.5 E5/1 G5/.5
-      F#5/.5 D5/2 r/1.5
-      D5/1.5 B4/.5 F#5/2
-      E5/1 C#5/.5 E5/.5 G5/2
-      F#5/1 E5/.5 C#5/.5 A4/2
-      B4/.5 C#5/.5 D5/1 F#5/2
-      G5/1.5 F#5/.5 D5/2
-      F#5/1 E5/.5 C#5/.5 A#4/2
-      B4/1 D5/1 E5/1 G#5/1
-      A5/1.5 G5/.5 E5/1 C#5/1
-      A4/1 B4/1 D5/2
-      C#5/1.5 A4/.5 F#4/2
-      G4/1 B4/1 F#5/2
-      D5/3 r/1
-      B4/1 D5/1 G5/2
-      E5/1.5 C#5/.5 A4/2
-      B4/1 D5/1 F#5/1 B5/1
-      A5/1.5 G5/.5 E5/1 r/1
-      A4/.5 B4/.5 D5/1 r/.5 A4/1 F#4/.5
-      D5/1.5 F#5/.5 E5/1 D5/1
-      G4/.5 B4/.5 D5/1 r/.5 E5/1 D5/.5
-      C#5/1.5 E5/.5 A5/2
-      A4/.5 C#5/.5 E5/1 r/.5 C#5/1 A4/.5
-      B4/.5 D5/.5 F#5/1.5 E5/.5 D5/1
-      E5/1 D5/.5 B4/.5 C#5/.5 E5/1 G5/.5
-      F#5/.5 D5/1.5 r/2
-      D5/.5 F#5/.5 B5/1 r/.5 A5/1 F#5/.5
-      E5/1 G5/.5 A5/1 r/.5 E5/1
-      F#5/.5 A5/.5 C#6/1 r/.5 A5/1 E5/.5
-      D#5/1 F#5/.5 A5/1 B5/1.5
-      G5/1 E5/.5 D5/.5 E5/1 Bb4/1
-      A4/.5 C#5/.5 E5/1 D5/1 F#5/1
-      E5/1 D5/.5 B4/.5 C#5/.5 E5/1 G5/.5
-      F#5/.5 D5/1.5 r/2`,
-    // 盛り上げの層と「もりあがる A」で、主役の上に重なる対旋律 (A の 8 小節ぶん)
-    answer: `r/2 F#5/.5 A5/.5 D6/1
-      B5/1 A5/1 r/.5 D5/.5 F#5/1
-      r/2 G5/.5 B5/.5 D6/1
-      E5/.5 G5/.5 A5/1 C#6/1 A5/1
-      r/2 A5/.5 C#6/.5 E5/1
-      D6/1 B5/1 r/.5 F#5/.5 B5/1
-      r/1 G5/.5 B5/.5 A5/1 C#6/1
-      D6/1 A5/.5 F#5/.5 A5/2`,
-    play(t, h, song) {
-      const p = (n, m, len, v) => t.pno(n, m, len, v), vib = (n, m, len, v) => t.vib(n, m, len, v), mar = on(t, 'mar');
-      const lead = (from, to, v, oct) => sing(song, from, to, (e) => { p(e.n, e.m, Math.min(e.len, 1.2), touch(e, v)); if (oct) high(t, e.n, e, oct); });
-      lead(0, 16, 0.66, 0.44);
-      sing(song, 8, 16, (e) => { if (e.len >= 1) vib(e.n, below(song, e), e.len, 0.42); });
-      sing(song, 16, 24, (e) => { vib(e.n, e.m, e.len, touch(e, 0.84)); if (e.len >= 1) vib(e.n, below(song, e), e.len, 0.38); });
-      sing(song, 24, 32, (e) => p(e.n, e.m, e.len, touch(e, 0.66)));
-      lead(32, 48, 0.71, 0.48);
-      sing(song, 32, 48, (e) => vib(e.n, e.m, e.len, 0.46));
-      sing(song, 40, 48, (e) => { if (e.len >= 1) p(e.n, below(song, e), e.len * 0.8, 0.44); });
-      // ボサノバの左手: 4 小節でひとまわり。先取りの場所を少しずつ変える
-      const bossa = [[[0, 0.4, 0.46], [1.5, 0.4, 0.5], [3, 0.6, 0.48]], [[0.5, 0.4, 0.44], [2, 0.4, 0.5], [3.5, 0.8, 0.46]], [[0, 0.4, 0.46], [1.5, 0.9, 0.5], [3.5, 0.5, 0.46]], [[1, 0.4, 0.46], [2.5, 0.4, 0.5], [3.5, 0.6, 0.44]]];
-      const wide = [[[0, 1.2, 0.48], [1.5, 0.4, 0.5], [2.5, 0.4, 0.46], [3.5, 0.6, 0.48]], [[0, 0.8, 0.48], [1, 0.4, 0.44], [2.5, 0.9, 0.5]], [[0, 1.2, 0.48], [1.5, 0.9, 0.5], [3, 0.4, 0.46], [3.5, 0.5, 0.48]], [[0.5, 0.8, 0.46], [2, 0.8, 0.5], [3, 0.8, 0.46]]];
-      comp(t, song, 0, 8, bossa, 0.95); comp(t, song, 8, 16, [bossa[2], bossa[1], bossa[0], bossa[3]], 0.95);
-      comp(t, song, 16, 24, wide, 1);
-      comp(t, song, 24, 31, [[[0, 3.4, 0.38]], [[0, 1.8, 0.36], [2.5, 1.2, 0.34]]], 1); comp(t, song, 31, 32, [[[0, 1.6, 0.42], [2, 0.8, 0.46], [3, 0.4, 0.5], [3.5, 0.4, 0.54]]], 1);
-      comp(t, song, 32, 40, [bossa[0], bossa[3], bossa[2], bossa[1]], 1.02); comp(t, song, 40, 47, wide, 1.02); comp(t, song, 47, 48, [[[0, 1.4, 0.48], [2, 0.8, 0.44], [3.5, 0.4, 0.46]]], 1);
-      figure(p, t, song, 16, 24, ['.023.132', '.02.3.12', '.0231.32', '.0.2.132'], 0.33, 12, 0.5);
-      // マリンバ: 低めの音で、波のように上がって下がる。静かな間では ひとりでゆれる
-      figure(mar, t, song, 4, 8, ['0...2...', '....1.2.', '0...2.1.', '..1.2.3.'], 0.46, 0, 1);
-      figure(mar, t, song, 8, 16, ['0.213...', '..1.2.31', '0.2.3.1.', '.1.2.321'], 0.5, 0, 0.8);
-      figure(mar, t, song, 16, 24, ['0.2.1...', '0..2..1.', '0.2.1.3.', '0..1..2.'], 0.48, 0, 0.8);
-      figure(mar, t, song, 24, 32, ['0.12321.', '0.21.321', '01.2.312', '0.123.2.'], 0.56, 0, 1);
-      answer(t, song, this.answer, 32, mar, 0.6, 0);
-      figure(mar, t, song, 32, 40, ['0..2..1.', '0...2..1', '0..1..3.', '0..2.1..'], 0.46, 0, 0.8);
-      speak(t, replies(song, 40, 48, 69), mar, 0.62);
-      figure(mar, t, song, 40, 48, ['0.2.1.3.', '0..2.31.', '0.213.2.', '0..1.2..'], 0.48, 0, 0.8);
-      const bass = [[[0, 0, 1.35, 0.82], [1.5, 2, 0.42, 0.6], [2, 'f', 1.35, 0.76], [3.5, 0, 0.42, 0.6]], [[0, 0, 1.35, 0.82], [1.5, 0, 0.42, 0.56], [2, 'f', 0.9, 0.76], [3, 1, 0.42, 0.56], [3.5, 'a', 0.42, 0.6]], [[0, 0, 1.35, 0.82], [1.5, 2, 0.42, 0.6], [2, 'f', 1.35, 0.76], [3.5, 'z', 0.42, 0.58]], [[0, 0, 0.9, 0.82], [1, 2, 0.42, 0.56], [1.5, 'o', 0.42, 0.6], [2, 'f', 1.35, 0.76], [3.5, 'a', 0.42, 0.6]]];
-      bassline(t, song, 0, 24, bass);
-      bassline(t, song, 24, 31, [[[0, 0, 3.4, 0.62]], [[0, 0, 1.9, 0.62], [2.5, 2, 1.3, 0.5]]]);
-      bassline(t, song, 31, 32, [[[0, 0, 1.8, 0.66], [2, 0, 0.45, 0.66], [2.5, 1, 0.45, 0.64], [3, 2, 0.45, 0.7], [3.5, 'a', 0.42, 0.72]]]);
-      bassline(t, song, 32, 47, bass, 1.05);
-      bassline(t, song, 47, 48, [[[0, 0, 1.35, 0.82], [1.5, 2, 0.42, 0.58], [2, 0, 1.2, 0.74], [3.5, 'a', 0.42, 0.62]]]);
-      const kit = {
-        hat: ['43434343', '4343.343', '43.34343', '434343.3'], sh: ['46564656', '4656.656', '46564656', '46.64656'],
-        rim: ['4..4..4.', '..4..4..', '4..4..4.', '..4.4..4'], kick: ['5..35..3', '5..35...', '5..35..3', '5...5.33'],
-        cgM: ['..4.....', '..4.....', '..3...3.', '..4.....'], cgO: ['......45', '...3..45', '....3..5', '......55'],
-      };
-      groove(t, 0, 7, { ...kit, cgO: ['......4.', '......45'] }); groove(t, 8, 15, kit);
-      groove(t, 16, 23, { ...kit, rim: ['..4...4.', '..4...43'], cgO: ['......45', '.3....45', '...3..45', '......55'], ride: ['4...4...', '4..34...'] });
-      groove(t, 32, 39, kit, 1.08); groove(t, 40, 47, { ...kit, ride: ['4.3.4.3.', '4.334...'], rim: ['4..4..4.', '..4..4.4'] }, 1.08);
-      groove(t, 7, 8, { hat: ['4343....'], sh: ['46564656'], kick: ['5..3....'], rim: ['4..4....'], cgO: ['....55..'], cgL: ['......66'] });
-      groove(t, 15, 16, { hat: ['434343..'], sh: ['46564656'], kick: ['5..35...'], cgL: ['......5.....6.6.'], cgO: ['..4.....5.55....'] });
-      groove(t, 23, 24, { hat: ['43434...'], sh: ['4656464.'], kick: ['5..35...'], cgO: ['....54..'], cgL: ['......4.'] });
-      groove(t, 24, 31, { sh: ['3...4...', '3...4.3.'], tri: ['3.......', '........'] });
-      groove(t, 31, 32, { sh: ['34455667'], cgO: ['....4.5.'], cgL: ['.....5.6'], tap: ['........2.3.3445'] });
-      groove(t, 39, 40, { hat: ['434343..'], sh: ['46564656'], kick: ['5..35.5.'], rim: ['4..4....'], cgO: ['........66..6...'], cgL: ['...........6..66'] });
-      groove(t, 47, 48, { hat: ['434343.3'], sh: ['46564636'], kick: ['5..34...'], rim: ['4..4....'], cgO: ['......3.'] });
-      for (const b of [0, 8, 16, 32, 40]) t.perc('tri', b * 4, 0.35);
-      lift(h, song, this.answer, { lead: on(h, 'mar'), pair: (n, m, len, v) => h.vib(n, m, len, v) });
+  beach: tune({
+    bpm: 128, seed: 4, hotSeed: 1, mix: {},
+    chords: `D D/F# G A A/C# Bm G,A D
+      D D/F# G A A/C# Bm G,A D
+      G A F#m Bm G F# Bm,E A
+      Bm F#m G D Em D/F# G A
+      D D/F# G A A/C# Bm G,A D
+      G A F#m B Em,Gm D/F#,Bm G,A D`,
+    melody: `A4 B4 D5 D5 r A4 F#4 A4
+      A4 r A4 F#4 r D5 A4/1
+      G4 B4 D5 D5 r E5 D5 B4
+      C#5 r C#5 B4 r A4 A4/1
+      A4 C#5 E5 E5 r C#5 A4 C#5
+      B4 D5 F#5 F#5 r E5 D5/1
+      G5 D5 B4 D5 C#5 E5 r G4
+      F#4 A4 D5 r D5 r r/1
+      A4 B4 D5 D5 r A4 F#4 A4
+      D5 r D5 F#5 r E5 D5/1
+      G4 B4 D5 D5 r E5 D5 B4
+      C#5 r C#5 E5 r A5 A5/1
+      A4 C#5 E5 E5 r C#5 A4 C#5
+      B4 D5 F#5 F#5 r E5 D5/1
+      G5 D5 B4 D5 C#5 E5 r G5
+      F#5 r D5 r D5 r r/1
+      D5 r D5 B4 r D5 G5/1
+      E5 r E5 C#5 r E5 A5/1
+      F#5 F#5 r E5 C#5 r A4/1
+      B4 C#5 D5 r F#5 r F#5/1
+      G5 r G5 F#5 r D5 B4/1
+      F#5 r F#5 E5 r C#5 A#4/1
+      B4 D5 F#5 r E5 r G#5/1
+      A5 A5 r G5 E5 r C#5/1
+      B4 D5/1 B4 r r D5/1
+      C#5 r C#5 A4 r r F#4/1
+      G4 B4 D5/1 r D5 G5/1
+      F#5 r D5 r A4 r r/1
+      B4 D5 r D5 G5/1 E5/1
+      F#5 r D5 r A4/1 D5/1
+      B4 D5 r D5 G5 r B5 r
+      A5 A5 r A5 E5 r r/1
+      A4 B4 D5 D5 r A4 F#4 A4
+      D5 r D5 F#5 r E5 D5/1
+      G4 B4 D5 D5 r E5 D5 B4
+      C#5 r C#5 E5 r A5 A5/1
+      A4 C#5 E5 E5 r C#5 A4 C#5
+      B4 D5 F#5 F#5 r E5 D5/1
+      G5 D5 B4 D5 C#5 E5 r G5
+      F#5 r D5 r D5 r r/1
+      D5 G5 B5 B5 r A5 G5 D5
+      E5 A5 r A5 r E5 C#5/1
+      F#5 A5 C#6 C#6 r A5 F#5/1
+      D#5 F#5 r B5 r B5 A5 F#5
+      G5 r E5 r D5 r Bb4/1
+      A4 D5 F#5 r D5 r F#5/1
+      G5 F#5 D5 B4 C#5 E5 r G5
+      F#5 r D5 r D5 r r/1`,
+    style: {
+      pulse: ['54445444', '54454454', '54445444', '54454455'], pulseB: ['5..5..5.', '5..5.55.', '5..5..5.', '5.55.55.'], pulseQ: ['4.4.4.4.', '4.44.44.'],
+      bass: ['1..1.158', '1..1.35a', '1..1.158', '1.15835a'], bassB: ['18181818', '1818185a', '18181818', '1818153a'], bassQ: ['1..1..5.', '1..1..8.'],
+      kit: { kick: ['7..7.7..', '7..7..7.', '7..7.7..', '7..77.7.'], snr: ['..8...8.', '..8...8.', '..8...8.', '....8..3.3..8...'], hat: ['64646464', '64646464', '64646464', '6464646.'], ohat: ['........', '........', '........', '.......5'] },
+      kitB: { kick: ['7.7.7.7.', '7.7.7.77'], snr: ['..8...8.', '..8...8.', '..8...8.', '....8..3....8.33'], hat: ['5.5.5.5.'], ohat: ['.5.5.5.5'] },
+      kitQ: { kick: ['7...7...', '7..67...'], snr: ['..6...6.'], hat: ['5.5.5.5.', '5.5.5.54'], bgH: ['.4..4..4', '.4.44..4'], bgL: ['...4..4.'] },
+      fills: FILLS,
     },
-  },
+    color(t, s, part, a, z) {
+      if (part === 'A') chime(t, 'mar', s, a, z, ['.1.2.1.2', '.1.2....0.1.2.3.', '.1.2.1.2', '......2.3.2.1.0.'], 62, 0.66);
+      if (part === 'A2' || part === 'A3') { chime(t, 'mar', s, a, z, ['..1.2.1...1.2.1.', '..1.2...0.1.2.3.', '..1.2.1...1.2.1.', '......2.01234321'], 64, 0.74); chime(t, 'vpz', s, a, z, ['..1...1.', '..1...12'], 67, 0.6); }
+      if (part === 'B' || part === 'C') { chime(t, 'mar', s, a, z, ['0.2.1.3.2.1.3.2.', '0.1.2.3.2.3.4.3.'], 62, 0.62); chime(t, 'vpz', s, a, z, ['.1.1.1.1', '.1.1.123'], 67, 0.6); }
+      if (part === 'Q') { chime(t, 'mar', s, a, z, ['0.2.1.2.3.2.1.2.', '0.1.2.3.4.3.2.1.'], 60, 0.76); chime(t, 'vpz', s, a, z, ['..1...1.', '......12'], 67, 0.6); }
+      if (part.startsWith('hot')) chime(t, 'mar', s, a, z, ['............0123', '........4.3.4.5.', '............3210', '........01234345'], 74, 0.72);
+    },
+  }),
 
   // -------------------------------------------------------------------------
-  // にぎやかタウン: 商店街をおさんぽ。小さなピアノトリオ (はねは ひかえめ)
+  // にぎやかタウン: 商店街をスキップ。4 つ打ちのバスドラムと、ピチカートのかけあい
   // -------------------------------------------------------------------------
-  town: {
-    bpm: 138, swing: 0.57, seed: 31, hotSeed: 139, mix: { plk: 2.4, str: 1.3 }, hot: { plk: 3 },
-    chords: `F6 Dm7 Gm7 C7 Am7n D7 Gm7,C7 F6
-      F6 Dm7 Gm7 C7 Am7n D7 Gm7,C7 F6
-      BbM7 Bdim F6 D7 Gm7 C7 Am7n,D7 Gm7,C7
-      Dm7 Am7n BbM7 F6 Gm7 Am7n BbM7 Csus,C7
-      F6 Dm7 Gm7 C7 Am7n,Adim D7 Gm7,C7 F6,F7
-      BbM7 Bdim Am7n D7 Gm7,C7 Am7n,D7 Gm7,C7 F6,C7`,
-    melody: `C5/.5 D5/.5 F5/1 C5/1 A4/1
-      D5/1 F5/.5 D5/.5 A4/2
-      Bb4/.5 D5/.5 F5/1 D5/1 Bb4/1
-      G4/1 Bb4/.5 D5/.5 E5/1.5 r/.5
-      E5/.5 G5/.5 E5/1 C5/1 A4/1
-      F#5/1.5 D5/.5 A4/1 C5/1
-      Bb4/1 D5/1 E5/.5 D5/.5 C5/1
-      F5/1 C5/.5 F4/.5 r/2
-      C5/.5 D5/.5 F5/1 C5/1 A4/1
-      A5/1 F5/.5 D5/.5 C5/2
-      Bb4/.5 D5/.5 F5/1 D5/1 Bb4/1
-      G4/1 Bb4/.5 D5/.5 G5/1.5 r/.5
-      E5/.5 G5/.5 E5/1 C5/1 A4/1
-      F#5/1.5 D5/.5 A4/1 C5/1
-      Bb4/1 D5/1 E5/.5 G5/.5 Bb5/1
-      A5/.5 F5/1 r/2.5
-      D5/1 F5/1 A5/1.5 F5/.5
-      G#5/1 F5/1 D5/2
-      C5/.5 D5/.5 F5/1 A5/2
-      F#5/1 A5/.5 F#5/.5 D5/2
-      G5/1 F5/.5 D5/.5 Bb4/2
-      E5/1 G5/1 Bb5/1.5 G5/.5
-      A5/1 E5/1 F#5/1 C5/1
-      D5/.5 F5/.5 Bb5/1 G5/.5 E5/.5 C5/1
-      C5/.5 D5/.5 F5/1 D5/2
-      E5/1 C5/1 A4/2
-      Bb4/.5 D5/.5 F5/1 A5/2
-      C5/3 r/1
-      D5/1 Bb4/.5 D5/.5 G5/2
-      E5/1 G5/.5 E5/.5 C5/2
-      D5/1 F5/1 A5/1 F5/1
-      G5/1.5 F5/.5 E5/1 r/1
-      C5/.5 D5/.5 F5/1 C5/1 A4/1
-      A5/1 F5/.5 D5/.5 C5/2
-      Bb4/.5 D5/.5 F5/1 D5/1 Bb4/1
-      G4/1 Bb4/.5 D5/.5 G5/1.5 r/.5
-      E5/.5 G5/.5 E5/1 C5/1 A4/1
-      F#5/1.5 D5/.5 A4/1 C5/1
-      Bb4/1 D5/1 E5/.5 G5/.5 Bb5/1
-      A5/.5 F5/1 r/2.5
-      F5/.5 A5/.5 Bb5/1 A5/1 F5/1
-      G#5/1 F5/.5 D5/.5 B4/1 D5/1
-      C5/.5 E5/.5 G5/1 A5/1 G5/1
-      F#5/1.5 A5/.5 C6/2
-      Bb5/1 G5/.5 D5/.5 E5/.5 G5/.5 Bb5/1
-      A5/1 E5/1 F#5/.5 A5/.5 D5/1
-      Bb4/1 D5/1 E5/.5 D5/.5 C5/1
-      F5/1 C5/.5 F4/.5 r/2`,
-    // 盛り上げの層と「もりあがる A」で、主役の上に重なる対旋律 (A の 8 小節ぶん)
-    answer: `r/2 A5/.5 C6/.5 F5/1
-      r/1 A5/.5 F5/.5 D5/1 F5/1
-      r/2 F5/.5 G5/.5 Bb5/1
-      E5/.5 G5/.5 Bb5/1 C6/1 G5/1
-      r/2 G5/.5 A5/.5 E5/1
-      A5/.5 F#5/.5 D5/1 F#5/.5 A5/.5 C6/1
-      D5/.5 F5/.5 Bb5/1 G5/1 E5/1
-      A5/.5 C6/.5 F5/1 D5/.5 C5/.5 F5/1`,
-    play(t, h, song) {
-      const p = (n, m, len, v) => t.pno(n, m, len, v), pz = on(t, 'apz'), vz = on(t, 'vpz');
-      const short = (e) => (e.len <= 0.5 ? 0.3 : e.len * 0.8);
-      sing(song, 0, 48, (e) => {
-        const b = Math.floor(e.n / 4), quiet = b >= 24 && b < 32;
-        p(t.sw(e.n), e.m, quiet ? e.len * 0.95 : short(e), touch(e, b < 8 ? 0.68 : quiet ? 0.65 : b < 16 ? 0.72 : 0.77));
-        if (((b >= 16 && b < 24) || b >= 40) && e.len >= 1) p(t.sw(e.n), below(song, e), short(e), 0.5);
-        if (b >= 32) high(t, t.sw(e.n), e, 0.46);
-      });
-      // ピアノの合いの手は 4 小節でひとまわり
-      const cells = [[[1, 0.3, 0.46], [2.5, 0.9, 0.48]], [[0.5, 0.3, 0.42], [2, 0.4, 0.48], [3.5, 0.5, 0.46]], [[1.5, 0.9, 0.46], [3, 0.3, 0.46]], [[0, 0.3, 0.46], [1.5, 0.3, 0.44], [2.5, 0.3, 0.46], [3.5, 0.5, 0.48]]];
-      const bridge = [[[0.5, 0.4, 0.48], [1.5, 0.4, 0.46], [3, 0.7, 0.48]], [[0, 1.2, 0.46], [2.5, 0.9, 0.48]], [[0.5, 0.4, 0.46], [2, 0.9, 0.48], [3.5, 0.4, 0.46]], [[0, 0.8, 0.48], [1.5, 0.4, 0.46], [2.5, 0.4, 0.48], [3.5, 0.4, 0.48]]];
-      comp(t, song, 0, 8, cells, 0.95); comp(t, song, 8, 16, [cells[2], cells[1], cells[3], cells[0]], 0.95);
-      comp(t, song, 16, 24, bridge, 1);
-      comp(t, song, 24, 31, [[[0, 2.8, 0.36]], [[0, 1.4, 0.36], [2.5, 1.2, 0.34]]], 1);
-      comp(t, song, 31, 32, [[[0, 1.4, 0.42], [2, 0.3, 0.46], [2.5, 0.3, 0.48], [3, 0.3, 0.5], [3.5, 0.3, 0.54]]], 1);
-      comp(t, song, 32, 40, [cells[0], cells[3], cells[2], cells[1]], 1.05); comp(t, song, 40, 47, bridge, 1.04); comp(t, song, 47, 48, [[[0, 0.4, 0.5], [1.5, 0.4, 0.46], [3, 0.6, 0.46]]], 1);
-      for (const [n, ks] of [[30, [0, 1, 2]], [62, [1, 2, 3]], [158, [0, 2, 3]], [190, [0, 1, 2]]]) ks.forEach((k, i) => p(t.sw(n + i / 2), song.at(n).voice[k] + 12, 0.35, 0.55 + i * 0.05));
-      // つまびきの弦: ビオラが うらを刻み、バイオリンが返事をする。静かな間は弦だけで歩く
-      figure(pz, t, song, 4, 8, ['..1...2.', '..2...1.', '..1..32.', '..2.1.3.'], 0.46, 0, 0.5);
-      figure(pz, t, song, 8, 16, ['.1.2.1.3', '..2.13..', '.1.3.2.1', '..1.2.3.'], 0.5, 0, 0.5);
-      speak(t, replies(song, 8, 16, 70), vz, 0.54);
-      hum(t, inner(song, 16, 24, 52, 64), 'asu', 0.42);
-      figure(pz, t, song, 16, 24, ['0.2.1.3.', '0..2.1..', '0.1.2.3.', '0..3.2.1'], 0.46, 0, 0.5);
-      figure(pz, t, song, 24, 32, ['0.2.1.2.', '0.1.3.21', '0.2.3.1.', '01.2.3.2'], 0.58, 0, 0.6);
-      speak(t, replies(song, 24, 32, 72), vz, 0.56);
-      figure(pz, t, song, 32, 40, ['.1.2.1.3', '..2.1.3.', '.1.3.2.1', '.2.1.32.'], 0.5, 0, 0.5);
-      answer(t, song, this.answer, 32, vz, 0.6);
-      hum(t, inner(song, 40, 47, 52, 64), 'asu', 0.46);
-      figure(pz, t, song, 40, 48, ['0.2.1.3.', '0.1.3.2.', '0.2.3.21', '0.3.2...'], 0.5, 0, 0.5);
-      speak(t, replies(song, 40, 48, 72), vz, 0.6);
-      // 歩くベース。4 拍目は、つぎの和音の半音となりから入る。4 小節で道すじが変わる
-      const walk = [[[0, 0, 0.88, 0.86], [1, 1, 0.88, 0.78], [2, 'f', 0.88, 0.86], [3, 'a', 0.88, 0.78]], [[0, 0, 0.88, 0.86], [1, 2, 0.88, 0.78], [2, 'f', 0.88, 0.84], [2.5, 0, 0.25, 0.45], [3, 'z', 0.88, 0.78]], [[0, 0, 0.88, 0.86], [1, 'o', 0.88, 0.74], [2, 'f', 0.88, 0.86], [3, 'a', 0.88, 0.78]], [[0, 0, 0.88, 0.86], [1, 1, 0.88, 0.78], [2, 'f', 0.88, 0.86], [3, 3, 0.45, 0.74], [3.5, 'z', 0.4, 0.62]]];
-      const two = [[[0, 0, 1.7, 0.84], [2, 'f', 1.4, 0.8], [3.5, 'a', 0.4, 0.56]], [[0, 0, 1.4, 0.84], [1.5, 0, 0.3, 0.5], [2, 'f', 0.9, 0.8], [3, 1, 0.88, 0.74]]];
-      bassline(t, song, 0, 16, walk); bassline(t, song, 16, 24, two);
-      bassline(t, song, 24, 31, [[[0, 0, 1.8, 0.6], [2, 2, 1.6, 0.5]], [[0, 0, 2.8, 0.6]]]);
-      bassline(t, song, 31, 32, [[[0, 0, 0.9, 0.66], [1, 2, 0.9, 0.6], [2, 0, 0.45, 0.68], [2.5, 1, 0.4, 0.66], [3, 2, 0.45, 0.72], [3.5, 'a', 0.4, 0.74]]]);
-      bassline(t, song, 32, 40, walk, 1.05); bassline(t, song, 40, 47, [walk[2], walk[0], walk[3], walk[1]], 1.05);
-      bassline(t, song, 47, 48, [[[0, 0, 0.88, 0.86], [1, 2, 0.88, 0.76], [2, 0, 0.88, 0.8], [3, 'a', 0.88, 0.7]]]);
-      const kit = { hat: ['3.533.53', '3.5.3.53', '3.533.5.', '3.5.3353'], pedal: ['..6...6.'], tap: ['..4...5.', '..4..35.', '..42..5.', '..4..352'], kick: ['5...4...', '5...4..3', '5..34...', '5...43..'] };
-      groove(t, 0, 7, kit); groove(t, 8, 15, kit);
-      groove(t, 16, 23, { ...kit, hat: ['..5...5.', '..5...53'], ride: ['4.3.4.3.', '4..34.3.'] });
-      groove(t, 32, 39, kit, 1.1); groove(t, 40, 47, { ...kit, ride: ['4.434.43', '4.4.4.43'] }, 1.1);
-      const last = { hat: ['3.53....'], pedal: ['..6...6.'], kick: ['5...4...'] };
-      groove(t, 7, 8, { ...last, tap: ['..4.....3.4.35..'] }); groove(t, 15, 16, { ...last, tap: ['..4.....34.54.6.'] }); groove(t, 23, 24, { ...last, tap: ['..4.....5.4.3...'] });
-      groove(t, 24, 31, { pedal: ['..5...5.'], wod: ['......3.', '..3.....'], sh: ['..3...3.', '..3..23.'] });
-      groove(t, 31, 32, { pedal: ['..5...6.'], tap: ['....2.3.3.4.4556'], kick: ['....3.4.'] });
-      groove(t, 39, 40, { ...last, kick: ['5...4.5.'], tap: ['..4...4.55.64567'] }); groove(t, 47, 48, { hat: ['3.533.4.'], pedal: ['..6...6.'], kick: ['5...4...'], tap: ['..4...3.'] });
-      for (const [b, v] of [[0, 0.3], [8, 0.3], [16, 0.36], [32, 0.44], [40, 0.4]]) t.crash(b * 4, v);
-      t.stir(0, 96, 0.6);
-      t.stir(128, 192, 0.6);
-      lift(h, song, this.answer, { lead: on(h, 'vpz'), pair: (n, m, len, v) => h.vib(n, m, len, v) });
+  town: tune({
+    bpm: 138, seed: 1, hotSeed: 131, mix: { plk: 1.5 },
+    chords: `F Dm Bb C Am D Gm,C F
+      F Dm Bb C Am D Gm,C F
+      Bb Bdim F/C D Gm C F/A,D Gm,C
+      Dm Am Bb F Gm F/A Bb C
+      F Dm Bb C Am D Gm,C F
+      Bb Bdim F/C D Gm,C Am,D Gm,C F`,
+    melody: `C5 D5 F5 F5 r C5 A4/1
+      D5 r F5 D5 r A4 A4/1
+      Bb4 D5 F5 F5 r D5 Bb4/1
+      G4 G4 r C5 r E5 E5/1
+      E5 r E5 C5 r A4 C5/1
+      F#5 F#5 r D5 r A4 D5/1
+      Bb4 D5 G5 r E5 D5 C5 r
+      F5 r C5 r F4 r r/1
+      C5 D5 F5 F5 r C5 A4/1
+      A5 r A5 F5 r D5 D5/1
+      Bb4 D5 F5 F5 r D5 Bb4/1
+      G4 C5 r E5 r G5 G5/1
+      E5 r E5 C5 r A4 C5/1
+      F#5 F#5 r D5 r A4 D5/1
+      Bb4 D5 G5 r E5 G5 Bb5 r
+      A5 r F5 r F5 r r/1
+      D5 F5 r F5 Bb5 r F5/1
+      D5 F5 r F5 B5 r F5/1
+      C5 F5 r A5 C6 r A5/1
+      F#5 r F#5 A5 r F#5 D5/1
+      G5 G5 r F5 D5 r Bb4/1
+      E5 E5 r G5 Bb5 r G5/1
+      A5 r F5 r F#5 r A5 r
+      Bb5 r G5 r E5 r C5 r
+      D5 F5/1 D5 r r A4/1
+      C5 E5/1 C5 r r A4/1
+      Bb4 D5 F5/1 r F5 D5/1
+      C5 r A4 r C5 r r/1
+      D5 G5/1 D5 r r Bb4/1
+      C5 F5/1 C5 r r A4/1
+      D5 D5 r F5 r F5 Bb5/1
+      G5 G5 r G5 E5 r r/1
+      C5 D5 F5 F5 r C5 A4/1
+      A5 r A5 F5 r D5 D5/1
+      Bb4 D5 F5 F5 r D5 Bb4/1
+      G4 C5 r E5 r G5 G5/1
+      E5 r E5 C5 r A4 C5/1
+      F#5 F#5 r D5 r A4 D5/1
+      Bb4 D5 G5 r E5 G5 Bb5 r
+      A5 r F5 r F5 r r/1
+      F5 Bb5 r Bb5 A5 r F5/1
+      F5 B5 r B5 F5 r D5/1
+      A5 C6 r C6 A5 r F5/1
+      F#5 A5 r C6 A5 r F#5/1
+      G5 r Bb5 r G5 r E5 r
+      A5 r E5 r F#5 r D5 r
+      Bb4 D5 G5 r E5 D5 C5 r
+      F5 r C5 r F5 r r/1`,
+    style: {
+      pulse: ['5.545.54', '5.545.55', '5.545.54', '5.54.545'], pulseB: ['54445444', '54445455'], pulseQ: ['4.4.4.4.', '4.4.4.44'],
+      bass: ['1.8.5.8.', '1.8.135a', '1.8.5.8.', '1.8.535a'], bassB: ['18181818', '1818585a', '18181818', '1818135a'], bassQ: ['1.5.1.5.', '1.5.1.5a'],
+      kit: { kick: ['7.7.7.7.', '7.7.7.76', '7.7.7.7.', '7.7.7.67'], snr: ['..8...8.', '..8...8.', '..8...8.', '....8.....3.8...'], hat: ['5.5.5.5.'], ohat: ['.4.4.4.4', '.4.4.4.4', '.4.4.4.4', '.4.4.455'] },
+      kitB: { kick: ['7..7.7..', '7..7.7.6'], snr: ['..8...8.', '..8...83', '..8...8.', '....8..3.3..8.33'], hat: ['64646464'] },
+      kitQ: { kick: ['7...7...', '7...7..6'], snr: ['..6...6.'], hat: ['5454545.', '54545454'] },
+      fills: [FILLS[1], FILLS[0], FILLS[2]],
     },
-  },
+    color(t, s, part, a, z) {
+      if (part === 'A') chime(t, 'vpz', s, a, z, ['.1.1.1.1', '.1.1.123', '.1.1.1.1', '...1..3.3.2.1.0.'], 65, 0.72);
+      if (part === 'A2' || part === 'A3') chime(t, 'vpz', s, a, z, ['.2.2.2.2', '...2..1.0.1.2.3.', '.2.2.2.2', '...2..2.01234321'], 65, 0.78);
+      if (part === 'B' || part === 'C') chime(t, 'vpz', s, a, z, ['0.1.2.3.2.1.2.3.', '4.3.2.1.2.3.2.1.', '0.1.2.3.2.1.2.3.', '4.3.2.3.4.3.4.5.'], 60, 0.7);
+      if (part === 'Q') chime(t, 'vpz', s, a, z, ['01213121', '02132132', '01213121', '0.2.1.3.4.3.2.1.'], 58, 0.8);
+      if (part.startsWith('hot')) chime(t, 'vpz', s, a, z, ['............0123', '........3.2.3.4.', '............3210', '........01233210'], 72, 0.76);
+    },
+  }),
 
   // -------------------------------------------------------------------------
-  // よるの おまつり: ちょうちんの下を小走り。ヨナ抜きの節に、太鼓と鉦の合いの手
+  // よるの おまつり: ちょうちんの下で、みんなで踊る。短調でも、明るい和音をたっぷり。太鼓と、箏に近い弦
   // -------------------------------------------------------------------------
-  festival: {
-    bpm: 126, swing: 0.5, seed: 51, hotSeed: 142, mix: { plk: 1.9, perc: 1.8 }, hot: { plk: 2.4 },
-    chords: `Am7n FM7 G6 Em7n Am7n FM7 Dm7,Gsus Am7n
-      Am7n FM7 G6 Em7n Am7n FM7 Dm7,Gsus Am7n
-      FM7 G6 Em7n Am7n FM7 G6 C6 E7
-      Am7n FM7 C6 G6 Dm7 Em7n FM7 Gsus,E7
-      Am7n FM7 G6,Em7n Em7n Am7n,C6 FM7 Dm7,Gsus Am7n
-      FM7 G6 Am7n C6 Dm7 Em7n FM7,G6 Am7n`,
-    melody: `G4/.5 A4/.5 C5/1 G4/.5 A4/1.5
-      C5/.5 D5/.5 E5/1 C5/1 A4/1
-      D5/1 E5/.5 D5/.5 G4/2
-      E5/1 D5/.5 E5/.5 G5/2
-      A5/1 G5/.5 E5/.5 C5/1 A4/1
-      C5/1 D5/.5 C5/.5 A4/1 G4/1
-      A4/.5 C5/.5 D5/1 D5/.5 E5/.5 G4/1
-      A4/2 r/2
-      G4/.5 A4/.5 C5/1 G4/.5 A4/1.5
-      E5/1 G5/.5 E5/.5 D5/.5 C5/1.5
-      D5/1 E5/.5 D5/.5 G4/2
-      E5/1 D5/.5 E5/.5 G5/2
-      A5/1 G5/.5 E5/.5 C5/1 A4/1
-      C5/1 D5/.5 C5/.5 A4/1 G4/1
-      A4/.5 C5/.5 D5/1 E5/.5 D5/.5 C5/1
-      A4/1 C5/.5 A4/1 r/1.5
-      A5/1.5 G5/.5 E5/1 C5/1
-      D5/.5 E5/.5 G5/1 D5/2
-      G5/1.5 E5/.5 D5/1 E5/1
-      C5/.5 D5/.5 E5/1 A4/2
-      A4/.5 C5/.5 E5/1 A5/2
-      G5/1 A5/.5 G5/.5 D5/2
-      G5/.5 A5/.5 C6/1 G5/2
-      E5/1 G#5/1 B5/1 r/1
-      G4/1 A4/1 C5/2
-      E5/1.5 D5/.5 C5/2
-      G5/1 A5/1 E5/2
-      D5/3 r/1
-      A4/1 C5/1 D5/2
-      G5/1.5 E5/.5 D5/2
-      A5/1 E5/1 C5/1 A4/1
-      G4/1 C5/.5 D5/.5 E5/1 r/1
-      G4/.5 A4/.5 C5/1 G4/.5 A4/1.5
-      E5/1 G5/.5 E5/.5 D5/.5 C5/1.5
-      D5/1 E5/.5 D5/.5 G4/2
-      E5/1 D5/.5 E5/.5 G5/2
-      A5/1 G5/.5 E5/.5 C5/1 A4/1
-      C5/1 D5/.5 C5/.5 A4/1 G4/1
-      A4/.5 C5/.5 D5/1 E5/.5 D5/.5 C5/1
-      A4/1 C5/.5 A4/1 r/1.5
-      A5/1 C6/.5 A5/.5 G5/1 E5/1
-      D5/.5 E5/.5 G5/1 D5/1 G5/1
-      A5/1.5 G5/.5 E5/1 C5/1
-      E5/.5 G5/.5 A5/1 G5/2
-      A5/1 D5/.5 C5/.5 D5/1 A4/1
-      G4/.5 D5/.5 E5/1 G5/1 E5/1
-      C5/1 A4/.5 C5/.5 D5/.5 E5/.5 D5/1
-      A4/1 C5/.5 A4/1 r/1.5`,
-    // 盛り上げの層と「もりあがる A」で、主役の上に重なる対旋律 (A の 8 小節ぶん)
-    answer: `r/2 E5/.5 G5/.5 A5/1
-      A5/.5 G5/.5 E5/1 r/2
-      r/2 D5/.5 E5/.5 G5/1
-      G5/.5 E5/.5 D5/1 r/.5 D5/.5 E5/1
-      r/2 E5/.5 G5/.5 C6/1
-      A5/1 E5/.5 C5/.5 r/1 E5/1
-      D5/.5 C5/.5 A5/1 G5/1 D5/1
-      E5/.5 G5/.5 A5/1 G5/.5 E5/.5 A5/1`,
-    play(t, h, song) {
-      const p = (n, m, len, v) => t.pno(n, m, len, v), vib = (n, m, len, v) => t.vib(n, m, len, v), koto = on(t, 'tranh');
-      const len = (e) => Math.min(e.len, 1.4) * 0.85;
-      const lead = (from, to, v) => sing(song, from, to, (e) => {
-        p(e.n, e.m, len(e), touch(e, v));
-        high(t, e.n, e, 0.5);
-        if (e.len >= 1 && from >= 8) p(e.n - 0.09, e.m + 14 > 88 ? e.m + 2 : e.m + 14, 0.08, 0.3); // 前打音
-      });
-      lead(0, 8, 0.7); lead(8, 16, 0.7); lead(32, 48, 0.73);
-      sing(song, 16, 24, (e) => { vib(e.n, e.m, e.len, touch(e, 0.86)); if (e.len >= 1) p(e.n, below(song, e), e.len, 0.4); });
-      sing(song, 24, 32, (e) => { koto(e.n, e.m, e.len + 0.6, touch(e, 0.86)); p(e.n, e.m, e.len, 0.5); }); // 静かな間は弦をつまびく音が主役
-      sing(song, 32, 48, (e) => { vib(e.n, e.m, e.len, 0.44); if (e.len >= 1 && e.n >= 160) p(e.n, below(song, e), len(e), 0.44); });
-      const cells = [[[0.5, 0.3, 0.48], [1.5, 0.3, 0.48], [3, 0.5, 0.5]], [[0.5, 0.3, 0.46], [2, 0.3, 0.5], [3.5, 0.4, 0.5]], [[0.5, 0.3, 0.48], [1.5, 0.3, 0.48], [2.5, 0.3, 0.46], [3.5, 0.4, 0.5]], [[1, 0.3, 0.48], [2, 0.3, 0.48], [3, 0.6, 0.5]]];
-      const open = [[[0, 0.9, 0.5], [1.5, 0.4, 0.5], [3, 0.7, 0.5]], [[0, 0.9, 0.5], [2, 0.4, 0.48], [2.5, 0.8, 0.5]], [[0, 1.3, 0.5], [1.5, 0.9, 0.48], [3.5, 0.4, 0.5]], [[0.5, 0.4, 0.48], [1.5, 0.4, 0.5], [2.5, 0.4, 0.5], [3.5, 0.4, 0.52]]];
-      comp(t, song, 0, 8, cells, 1); comp(t, song, 8, 16, [cells[2], cells[1], cells[0], cells[3]], 1); comp(t, song, 16, 24, open, 1);
-      comp(t, song, 24, 31, [[[0, 3.2, 0.36]], [[0, 1.8, 0.36], [2, 1.6, 0.32]]], 1); comp(t, song, 31, 32, [[[0, 1.6, 0.42], [2, 0.8, 0.46], [3, 0.4, 0.5], [3.5, 0.4, 0.54]]], 1);
-      comp(t, song, 32, 40, [cells[0], cells[3], cells[2], cells[1]], 1.05); comp(t, song, 40, 47, open, 1.03); comp(t, song, 47, 48, [[[0, 0.4, 0.5], [1.5, 0.4, 0.46], [3, 0.4, 0.46]]], 1);
-      for (const [n, ks] of [[30, [3, 2, 0]], [62.5, [1, 2, 3]], [94.5, [1, 2, 3]], [158.5, [3, 2, 1]], [190, [3, 2, 0]]]) ks.forEach((k, i) => vib(n + i / 2, song.at(n).voice[k] + 12, 1, 0.5));
-      // 箏に近い撥弦: 合いの手 → ちらし → 対旋律
-      speak(t, replies(song, 0, 8, 64), koto, 0.56);
-      figure(koto, t, song, 8, 16, ['0.2.3...', '..1.3.2.', '0.23..1.', '.1.2.3.2'], 0.52, 0, 1);
-      figure(koto, t, song, 16, 24, ['0..2..3.', '0.1.2.3.', '0..3.2.1', '0.2.3.2.'], 0.54, 0, 1);
-      figure(koto, t, song, 24, 32, ['0...2...', '..1...2.', '0...1...', '..2...1.'], 0.5, -12, 2);
-      answer(t, song, this.answer, 32, koto, 0.64);
-      figure(koto, t, song, 40, 48, ['0.2.3.2.', '0..2.31.', '0.1.3.2.', '0.2.1...'], 0.54, 0, 1);
-      speak(t, replies(song, 40, 48, 67), koto, 0.6);
-      const bass = [[[0, 0, 1.3, 0.86], [1.5, 0, 0.42, 0.6], [2, 'f', 0.9, 0.8], [3, 0, 0.45, 0.66], [3.5, 2, 0.42, 0.6]], [[0, 0, 1.3, 0.86], [1.5, 2, 0.42, 0.6], [2, 'f', 0.9, 0.8], [3, 'o', 0.45, 0.62], [3.5, 'z', 0.42, 0.6]], [[0, 0, 0.9, 0.86], [1, 0, 0.42, 0.56], [1.5, 2, 0.42, 0.62], [2, 'f', 1.3, 0.8], [3.5, 0, 0.42, 0.6]], [[0, 0, 1.3, 0.86], [1.5, 0, 0.42, 0.6], [2, 'f', 0.45, 0.78], [2.5, 3, 0.42, 0.6], [3, 2, 0.45, 0.7], [3.5, 'a', 0.42, 0.62]]];
-      bassline(t, song, 0, 24, bass);
-      bassline(t, song, 24, 31, [[[0, 0, 3.2, 0.62]], [[0, 0, 1.8, 0.62], [2.5, 2, 1.2, 0.48]]]);
-      bassline(t, song, 31, 32, [[[0, 0, 1.8, 0.66], [2, 0, 0.45, 0.7], [2.5, 0, 0.45, 0.66], [3, 2, 0.45, 0.72], [3.5, 'a', 0.42, 0.74]]]);
-      bassline(t, song, 32, 47, bass, 1.05); bassline(t, song, 47, 48, [[[0, 0, 1.3, 0.86], [1.5, 2, 0.42, 0.6], [2, 0, 1.4, 0.76], [3.5, 2, 0.42, 0.56]]]);
-      // 太鼓: 大きいのは 1 拍目、小さい 2 つがその間をしゃべる
-      const kit = {
-        kick: ['7..46...', '7..46..3'], cgO: ['..5.....', '..56..5.', '..5...64', '...5..6.'], cgL: ['7...6...', '7.......', '6...6...', '7...6..4'],
-        trM: ['..3...3.', '..33..33', '..3..33.', '.33...33'], hat: ['3.533.53', '3353.353', '3.533353', '33533.5.'], rim: ['..4...4.', '..4...43', '..4...4.', '..43..4.'],
-      };
-      const taiko = { don: ['7.......', '7.....4.', '7...5...', '7..4....'], tkL: ['....5...', '......5.5.......', '......5.', '....5..5'], tkH: ['......44', '..4.......4.4...', '..4..4..', '......4.4.4.....'] };
-      groove(t, 0, 7, kit); groove(t, 4, 7, { don: ['6.......', '6...4...'] }); groove(t, 8, 15, { ...kit, ...taiko });
-      groove(t, 16, 23, { ...kit, hat: ['..5...5.', '..5..35.'], don: ['7...5...', '7.....5.'], tkH: ['...4..4.', '..4..4..'] });
-      groove(t, 32, 39, { ...kit, ...taiko }, 1.1); groove(t, 40, 47, { ...kit, ...taiko, don: ['7..45...', '7...5.4.'], ride: ['4...4...'] }, 1.1);
-      groove(t, 7, 8, { kick: ['7..46...'], trM: ['..3.....'], hat: ['3.53....'], tkH: ['........55......'], tkL: ['..........5.5.6.'], cgO: ['..5.....'], don: ['6.......'] });
-      groove(t, 15, 16, { kick: ['7..46...'], trM: ['..3.....'], hat: ['3.53....'], tkH: ['......4.5.55....'], tkL: ['............5.66'], don: ['7.....5.'], wod: ['....4.4.'] });
-      groove(t, 23, 24, { kick: ['7...5...'], hat: ['..53....'], tkH: ['....5...4.......'], tkL: ['........5...4...'], don: ['7.......'] });
-      groove(t, 24, 31, { don: ['4.......', '........'], trM: ['....3...', '..3...3.'], wod: ['......3.', '........'] });
-      groove(t, 31, 32, { don: ['3...4.5.'], tkL: ['....3...4...5.5.'], tkH: ['......3...4.4.56'], trM: ['..3...3.'] });
-      groove(t, 39, 40, { kick: ['7..46.6.'], trM: ['..3...3.'], hat: ['3.53....'], tkH: ['....5.5.66..5...'], tkL: ['..........66..66'], don: ['7...5...'] });
-      groove(t, 47, 48, { kick: ['7..45...'], hat: ['3.533.4.'], trM: ['..3...3.'], cgL: ['7...5...'], cgO: ['..5...4.'], don: ['6.......'] });
-      for (const [b, v] of [[0, 0.32], [8, 0.32], [16, 0.34], [32, 0.42], [40, 0.38]]) t.crash(b * 4, v);
-      lift(h, song, this.answer, { lead: on(h, 'tranh'), pair: (n, m, len, v) => h.vib(n, m, len, v) });
+  festival: tune({
+    bpm: 126, seed: 1, hotSeed: 141, mix: { plk: 1.5 },
+    chords: `Am F G C Am F Dm,G Am
+      Am F G C Am F Dm,G Am
+      F G C Am F G C E
+      F C/E Dm G F C/E F,G E
+      Am F G C Am F Dm,G Am
+      F G Am C Dm C/E F,G Am`,
+    melody: `G4 A4 C5 C5 r A4 G4 A4
+      C5 D5 C5 r A4 r C5/1
+      D5 D5 r E5 D5 r G4/1
+      E5 D5 E5 G5 r E5 G5/1
+      A5 A5 r G5 E5 r C5/1
+      C5 D5 C5 A4 r C5 A4/1
+      A4 C5 D5 r D5 E5 G4 r
+      A4 A4 r C5 A4 r r/1
+      G4 A4 C5 C5 r A4 G4 A4
+      A4 C5 D5 C5 r A5 A5/1
+      D5 D5 r E5 D5 r G4/1
+      E5 D5 E5 G5 r A5 C6/1
+      A5 A5 r G5 E5 r C5/1
+      C5 D5 C5 A4 r C5 A4/1
+      A4 C5 D5 r D5 E5 G5 r
+      A5 A5 r C6 A5 r r/1
+      A5 r A5 G5 r E5 C5/1
+      D5 E5 G5 r G5 r D5/1
+      G5 r G5 E5 r D5 E5/1
+      C5 D5 E5 r E5 r A4/1
+      A4 C5 r C5 A5 r A5/1
+      G5 G5 r A5 G5 r D5/1
+      G5 A5 C6 r C6 r G5/1
+      E5 r G#5 r B5 r r/1
+      A4 C5/1 A4 r r C5/1
+      G4 C5/1 E5 r r C5/1
+      A4 D5/1 D5 r r A4/1
+      D5 r G4 r D5 r r/1
+      C5 A5/1 A5 r r C5/1
+      C5 G5/1 G5 r r E5/1
+      A5 r C5 r D5 r G5 r
+      E5 E5 r G#5 B5 r r/1
+      G4 A4 C5 C5 r A4 G4 A4
+      A4 C5 D5 C5 r A5 A5/1
+      D5 D5 r E5 D5 r G4/1
+      E5 D5 E5 G5 r A5 C6/1
+      A5 A5 r G5 E5 r C5/1
+      C5 D5 C5 A4 r C5 A4/1
+      A4 C5 D5 r D5 E5 G5 r
+      A5 A5 r C6 A5 r r/1
+      A5 C6 r C6 A5 r A5/1
+      D5 G5 r G5 D5 r G5/1
+      A5 A5 r G5 E5 r C5/1
+      E5 G5 r C6 r G5 E5/1
+      D5 D5 r C5 D5 r A4/1
+      G4 C5 E5 r G5 r E5/1
+      C5 A4 C5 r D5 E5 D5 r
+      A4 A4 r C5 A4 r r/1`,
+    style: {
+      pulse: ['5.54.54.', '5.54.545', '5.54.54.', '5.545.55'], pulseB: ['54445444', '54454454'], pulseQ: ['4.4.4.4.', '4.44.44.'],
+      bass: ['1..1.18.', '1..1.35a', '1..1.18.', '1.1.583a'], bassB: ['1.8.1.8.', '118.1.5a', '1.8.1.8.', '118.535a'], bassQ: ['1..1..5.', '1..1..8.'],
+      kit: { kick: ['7..7.7..', '7..77...', '7..7.7..', '7..77.7.'], snr: ['..8...8.', '..8...8.', '..8...8.', '....8..3....8...'], hat: ['64646464'], don: ['6.......', '6.......', '6.......', '6...5...'], tkH: ['........', '..........4.4.4.', '........', '......4.....4.44'], tkL: ['...4....', '...4....', '...4..4.', '........4.......'] },
+      kitB: { kick: ['7.7.7.7.', '7.7.7.76'], snr: ['..8...8.', '..8...83'], hat: ['5.5.5.5.'], ohat: ['.5.5.5.5'], don: ['6...5...'], tkH: ['........', '..........4.4.44'] },
+      kitQ: { kick: ['7...7...', '7..67...'], snr: ['..6...6.'], hat: ['5.5.5.5.', '5.5.5.54'], tkH: ['...4..4.', '......4.4.4.....'], tkL: ['.4..4..4', '..4.4..4'] },
+      fills: [
+        { kick: ['7..7....'], hat: ['5.5.....'], snr: ['....8...........'], tkH: ['......6.6.66....'], tkL: ['............6.66'], don: ['6.......'] },
+        { kick: ['7..7..7.'], hat: ['5.5.....'], snr: ['....8.......7.77'], tkH: ['........6.6.....'], tkL: ['..........6.....'], don: ['6...6...'] },
+        { kick: ['7..7.7..'], hat: ['5.5.5...'], snr: ['....8.....7.7...'], tkL: ['..............66'], don: ['6.......'] },
+      ],
     },
-  },
+    color(t, s, part, a, z) {
+      if (part === 'A') chime(t, 'tranh', s, a, z, ['.1.2.1.2', '........2.1.2.3.', '.1.2.1.2', '...2..3.4.3.2.1.'], 62, 0.72, 0.6);
+      if (part === 'A2' || part === 'A3') chime(t, 'tranh', s, a, z, ['..1.2.1...1.2.1.', '..1.2...0.1.2.3.', '..1.2.1...1.2.1.', '....2...01234321'], 62, 0.78, 0.6);
+      if (part === 'B' || part === 'C') { chime(t, 'tranh', s, a, z, ['0.1.2.3.2.1.2.3.', '4.3.2.1.2.3.2.1.'], 60, 0.68, 0.6); chime(t, 'vpz', s, a, z, ['.1.1.1.1', '.1.1.123'], 67, 0.58); }
+      if (part === 'Q') chime(t, 'tranh', s, a, z, ['0.2.1.2.3.2.1.2.', '0.1.2.3.4.3.2.1.'], 57, 0.82, 0.7);
+      if (part.startsWith('hot')) chime(t, 'tranh', s, a, z, ['............0123', '........3.2.3.4.', '............3210', '........01233210'], 71, 0.76, 0.5);
+    },
+  }),
 
   // -------------------------------------------------------------------------
-  // ゆきの くに: ビブラフォンの粉雪から始まり、だんだん ぎゅっと あたたかくなる
+  // ゆきの くに: 晴れた雪の日の、そりすべり。グロッケンがきらきら、ハープがころころ
   // -------------------------------------------------------------------------
-  snow: {
-    bpm: 122, swing: 0.5, seed: 51, hotSeed: 201, mix: { plk: 1.9, mal: 2.4 }, hot: { plk: 2.6, mal: 2.6 },
-    chords: `GM7 Bm7n Em7 CM7 Bm7n Em7 Am7,D7 G6
-      GM7 Bm7n Em7 CM7 Bm7n Em7 Am7,D7 G6
-      CM7 D7 Bm7n Em7 CM7 Cm6 G6,E7 Am7,D7
-      Em7 Bm7n CM7 G6 Am7 Bm7n CM7 Dsus,D7
-      GM7 Bm7n Em7 CM7,Cm6 Bm7n Em7,A7 Am7,D7 G6,G7
-      CM7 D7 Bm7n Em7 CM7,Cm6 Bm7n,E7 Am7,D7 G6,D7`,
-    melody: `D5/1 E5/1 G5/1 D5/1
-      B4/1.5 D5/.5 F#5/2
-      G5/1 F#5/.5 E5/.5 B4/2
-      C5/1 E5/1 G5/2
-      D5/1 E5/1 A5/1 F#5/1
-      G5/1.5 E5/.5 B4/2
-      C5/1 E5/1 F#5/1 C5/1
-      B4/3 r/1
-      D5/1 E5/1 G5/1 D5/1
-      F#5/1.5 A5/.5 D5/2
-      G5/1 F#5/.5 E5/.5 B4/2
-      C5/1 E5/1 G5/2
-      D5/1 E5/1 A5/1 F#5/1
-      G5/1.5 E5/.5 B4/2
-      C5/1 E5/1 F#5/1 A5/1
-      G5/3 r/1
-      E5/1.5 G5/.5 B5/2
-      A5/1 F#5/1 D5/2
-      D5/1 F#5/1 A5/1.5 F#5/.5
-      G5/1 E5/1 B4/2
-      C5/1 E5/1 G5/1 B5/1
-      A5/1.5 G5/.5 Eb5/2
-      D5/1 G5/1 G#5/1 B5/1
-      A5/1 E5/1 F#5/1 A5/1
-      D5/1 E5/1 G5/2
-      F#5/3 D5/1
-      E5/1 G5/1 B5/2
-      G5/2 D5/1 r/1
-      C5/1 E5/1 G5/2
-      F#5/1.5 A5/.5 F#5/2
-      E5/1 G5/1 B5/1 G5/1
-      A5/2 F#5/1 r/1
-      D5/1 E5/1 G5/1 D5/1
-      F#5/1.5 A5/.5 D5/2
-      G5/1 F#5/.5 E5/.5 B4/2
-      C5/1 E5/1 G5/2
-      D5/1 E5/1 A5/1 F#5/1
-      G5/1.5 E5/.5 B4/2
-      C5/1 E5/1 F#5/1 A5/1
-      G5/2 r/2
-      E5/1 G5/1 B5/1 G5/1
-      A5/1.5 F#5/.5 D5/2
-      D5/1 F#5/1 B5/1 A5/1
-      G5/1.5 F#5/.5 E5/2
-      C5/1 E5/1 G5/1 Eb5/1
-      D5/1 F#5/1 G#5/1 B5/1
-      A5/1 E5/1 F#5/1 C5/1
-      B4/2 r/2`,
-    // 盛り上げの層と「もりあがる A」で、主役の上に重なる対旋律 (A の 8 小節ぶん)
-    answer: `r/2 B5/1 D6/1
-      F#5/2 A5/1 B5/1
-      r/2 G5/1 B5/1
-      G5/2 B5/1 C6/1
-      r/2 D6/1 B5/1
-      B5/2 G5/1 E5/1
-      C6/2 A5/1 F#5/1
-      B5/1 D6/1 G5/2`,
-    play(t, h, song) {
-      const p = (n, m, len, v) => t.pno(n, m, len, v), vib = (n, m, len, v) => t.vib(n, m, len, v), harp = on(t, 'harp'), glk = on(t, 'glk');
-      sing(song, 0, 48, (e) => {
-        const b = Math.floor(e.n / 4), quiet = b >= 24 && b < 32;
-        if (b < 16) vib(e.n, e.m, e.len + 0.3, touch(e, 0.66));
-        else p(e.n, e.m, e.len, touch(e, quiet ? 0.66 : b < 24 ? 0.76 : 0.75));
-        if (b >= 8 && b < 16 && e.len >= 1) p(e.n, below(song, e), e.len, 0.42);
-        if (((b >= 16 && b < 24) || b >= 40) && e.len >= 1) p(e.n, below(song, e), e.len, 0.5);
-        if (b >= 32) { vib(e.n, e.m, e.len, 0.52); high(t, e.n, e, 0.42); }
-      });
-      // 粉雪のピアノ。ふり方が小節ごとに変わり、静かな間は やむ
-      figure(p, t, song, 0, 8, ['02312313', '0231.313', '02.12313', '0231231.'], 0.4, 12, 0.7);
-      figure(p, t, song, 8, 16, ['02312.13', '0.312313', '02313213', '02.3.213'], 0.4, 12, 0.7);
-      figure(p, t, song, 16, 24, ['0231.3.3', '02.123.3', '0.312.13', '023.2313'], 0.4, 12, 0.7);
-      figure(p, t, song, 32, 40, ['02312313', '02313.13', '0.312313', '023123.3'], 0.42, 12, 0.7);
-      figure(p, t, song, 40, 47, ['0231.313', '02312313', '02.12313', '02313213'], 0.42, 12, 0.7);
-      const warm = [[[0, 1.4, 0.48], [1.5, 0.4, 0.44], [2.5, 1.2, 0.46]], [[0, 1.8, 0.48], [2, 0.8, 0.44], [3.5, 0.4, 0.44]], [[0, 1.4, 0.48], [1.5, 1.2, 0.46], [3, 0.8, 0.44]], [[0, 0.9, 0.48], [1, 0.8, 0.42], [2.5, 1.2, 0.46]]];
-      comp(t, song, 0, 16, [[[0, 1.8, 0.42], [2, 1.6, 0.38]], [[0, 3.4, 0.4]], [[0, 1.8, 0.42], [2.5, 1.2, 0.38]], [[0, 1.4, 0.42], [2, 0.9, 0.38], [3, 0.8, 0.38]]], 1);
-      comp(t, song, 16, 24, warm, 1);
-      comp(t, song, 24, 31, [[[0, 3.4, 0.36]], [[0, 1.8, 0.36], [2, 1.8, 0.32]]], 1); comp(t, song, 31, 32, [[[0, 1.8, 0.4], [2, 0.9, 0.44], [3, 0.8, 0.48]]], 1);
-      comp(t, song, 32, 47, warm, 1.03); comp(t, song, 47, 48, [[[0, 1.8, 0.46], [2, 1.7, 0.4]]], 1);
-      figure(vib, t, song, 16, 24, ['3..1..2.', '..2..3..', '3...1..2', '..1.3...'], 0.36, 12, 1.4);
-      // ハープ: 低い所から波のように上がり、静かな間を あたためる
-      figure(harp, t, song, 4, 8, ['0...2...', '0...1.2.', '0...3...', '0.1.2.3.'], 0.46, 0, 2);
-      figure(harp, t, song, 8, 16, ['0.1.2...', '0..2..3.', '0.2.1...', '0.1.2.3.'], 0.5, 0, 1.6);
-      figure(harp, t, song, 16, 24, ['0.123...', '0.2.3.2.', '012.3...', '0.1.3.2.'], 0.5, 0, 1.6);
-      figure(harp, t, song, 24, 32, ['01232...', '0.12321.', '0123.2.1', '01.23.2.'], 0.58, 0, 2);
-      figure(harp, t, song, 32, 40, ['0.1.2.3.', '0.23.1..', '0.2.1.3.', '012.3...'], 0.5, 0, 1.6);
-      answer(t, song, this.answer, 32, harp, 0.56);
-      figure(harp, t, song, 40, 48, ['0.123.2.', '0.2.3.1.', '012.3.2.', '0.1.2...'], 0.52, 0, 1.6);
-      speak(t, replies(song, 40, 48, 71), harp, 0.56);
-      sweep(harp, t, song, 62, 0.46); sweep(harp, t, song, 126, 0.54); sweep(harp, t, song, 158, 0.5);
-      // グロッケン: 氷のひかり。長い音の頭にだけ、ぽつり
-      sing(song, 8, 16, (e) => { if (e.len >= 2) glk(e.n + 1, song.at(e.n + 1).voice[2] + 24, 1.5, 0.34); });
-      figure(glk, t, song, 24, 32, ['........', '....2...', '........', '......3.'], 0.38, 24, 1.5);
-      sing(song, 32, 48, (e) => { if (e.len >= 1.5 && e.m + 12 <= 98) glk(e.n, e.m + 12, 1.5, 0.36); });
-      const bass = [[[0, 0, 1.4, 0.8], [1.5, 2, 0.45, 0.56], [2, 'f', 1.4, 0.74], [3.5, 2, 0.42, 0.52]], [[0, 0, 1.4, 0.8], [1.5, 0, 0.45, 0.54], [2, 'f', 0.9, 0.74], [3, 1, 0.9, 0.58]], [[0, 0, 1.4, 0.8], [1.5, 2, 0.45, 0.56], [2, 'f', 1.4, 0.74], [3.5, 'a', 0.42, 0.54]], [[0, 0, 0.9, 0.8], [1, 1, 0.9, 0.56], [2, 'f', 0.9, 0.74], [3, 'z', 0.9, 0.58]]];
-      bassline(t, song, 0, 24, bass);
-      bassline(t, song, 24, 31, [[[0, 0, 3.4, 0.6]], [[0, 0, 1.9, 0.6], [2.5, 2, 1.3, 0.48]]]);
-      bassline(t, song, 31, 32, [[[0, 0, 1.8, 0.64], [2, 0, 0.9, 0.66], [3, 2, 0.45, 0.64], [3.5, 'a', 0.42, 0.66]]]);
-      bassline(t, song, 32, 47, bass, 1.05); bassline(t, song, 47, 48, [[[0, 0, 1.9, 0.78], [2, 0, 1.4, 0.7], [3.5, 'a', 0.42, 0.5]]]);
-      const kit = { kick: ['5...4...', '5...4..3', '5..34...', '5...4...'], sh: ['34543454', '3454.454', '34543454', '34.43454'], bel: ['..3...3.', '..3...3.', '..3..23.', '..3...32'], tap: ['..3...4.', '..3..24.', '..32..4.', '..3...42'] };
-      const firm = { ...kit, hat: ['3.4.3.4.', '3.4.3.43', '3.4.334.', '3.433.4.'] };
-      groove(t, 0, 7, kit); groove(t, 8, 15, kit); groove(t, 16, 23, firm); groove(t, 32, 39, firm, 1.1); groove(t, 40, 47, { ...firm, ride: ['4...3...', '4...3.3.'] }, 1.1);
-      groove(t, 7, 8, { kick: ['5...4...'], sh: ['34543454'], bel: ['..3...3.'], tap: ['..3.....2.3.3.4.'] }); groove(t, 15, 16, { kick: ['5...4...'], sh: ['34543454'], bel: ['..3...3.'], tap: ['..3.....33.43.5.'] });
-      groove(t, 23, 24, { kick: ['5...4...'], sh: ['3454343.'], bel: ['..3.....'], tap: ['..3.....4.3.2...'] });
-      groove(t, 24, 31, { bel: ['......2.', '..2...2.'], tri: ['3.......', '........', '........', '........'] });
-      groove(t, 31, 32, { sh: ['..3.3445'], bel: ['..2.2.34'], tap: ['....2...2.3.3445'] });
-      groove(t, 39, 40, { kick: ['5...4.4.'], sh: ['34543454'], bel: ['..3...3.'], hat: ['3.4.....'], tap: ['..4...3.44344556'] }); groove(t, 47, 48, { kick: ['5...3...'], sh: ['34543423'], bel: ['..3...3.'], tap: ['..3...3.'] });
-      for (const b of range(0, 48)) if (b % 8 === 0 || (b % 4 === 0 && b < 24)) t.perc('tri', b * 4, 0.32);
-      t.stir(0, 96, 0.6);
-      t.stir(128, 192, 0.6);
-      lift(h, song, this.answer, { lead: on(h, 'harp'), pair: on(h, 'glk'), pairUp: 12, bells: true });
+  snow: tune({
+    bpm: 122, seed: 4, hotSeed: 1, mix: { plk: 1.2, mal: 1.4 },
+    chords: `G D/F# Em C D Em C,D G
+      G D/F# Em C D Em C,D G
+      C D Bm Em C Cm G/D,E Am,D
+      Em Bm C G Am G/B C D
+      G D/F# Em C D Em C,D G
+      C D Bm Em C,Cm G/D,E Am,D G`,
+    melody: `D5 E5 G5 G5 r D5 B4/1
+      A4 D5 r D5 F#5 r D5/1
+      G5 G5 r F#5 E5 r B4/1
+      C5 E5 r E5 G5 r E5/1
+      D5 E5 A5 A5 r F#5 D5/1
+      G5 G5 r E5 B4 r E5/1
+      C5 E5 G5 r F#5 r A4 r
+      B4 D5 G5 r G5 r r/1
+      D5 E5 G5 G5 r D5 B4/1
+      F#5 r F#5 A5 r F#5 D5/1
+      G5 G5 r F#5 E5 r B4/1
+      C5 E5 r G5 C6 r G5/1
+      D5 E5 A5 A5 r F#5 D5/1
+      G5 G5 r E5 B4 r E5/1
+      C5 E5 G5 r F#5 r A5 r
+      G5 G5 r B5 G5 r r/1
+      E5 r E5 G5 r C6 G5/1
+      F#5 r F#5 A5 r A5 D5/1
+      D5 F#5 r F#5 B5 r F#5/1
+      G5 G5 r E5 B4 r E5/1
+      E5 G5 r G5 C6 r G5/1
+      Eb5 G5 r G5 C6 r G5/1
+      D5 r G5 r G#5 r B5 r
+      C6 r A5 r F#5 r A5 r
+      E5 G5/1 E5 r r B4/1
+      D5 F#5/1 D5 r r B4/1
+      C5 E5 G5/1 r G5 E5/1
+      D5 r B4 r D5 r r/1
+      C5 E5/1 C5 r r A4/1
+      D5 G5/1 D5 r r B4/1
+      E5 E5 r G5 r G5 C6/1
+      A5 A5 r A5 F#5 r r/1
+      D5 E5 G5 G5 r D5 B4/1
+      F#5 r F#5 A5 r F#5 D5/1
+      G5 G5 r F#5 E5 r B4/1
+      C5 E5 r G5 C6 r G5/1
+      D5 E5 A5 A5 r F#5 D5/1
+      G5 G5 r E5 B4 r E5/1
+      C5 E5 G5 r F#5 r A5 r
+      G5 G5 r B5 G5 r r/1
+      E5 G5 C6 C6 r G5 E5/1
+      F#5 A5 r A5 F#5 r D5/1
+      D5 F#5 B5 B5 r F#5 D5/1
+      G5 G5 r B5 G5 r E5/1
+      G5 r E5 r Eb5 r C5 r
+      D5 r G5 r G#5 r B5 r
+      A5 r E5 r F#5 D5 A4 r
+      G5 r G5 r G5 r r/1`,
+    style: {
+      pulse: ['54445444', '54445445', '54445444', '54454454'], pulseB: ['5.45.45.', '5.45.455', '5.45.45.', '5.45.545'], pulseQ: ['4.4.4.4.', '4.4.4.44'],
+      bass: ['1..1.158', '1..1..5a', '1..1.158', '1.1.535a'], bassB: ['1.8.1.8.', '1.8.185a', '1.8.1.8.', '118.535a'], bassQ: ['1..1..5.', '1..1..8.'],
+      kit: { kick: ['7..7.7..', '7..7..7.', '7..7.7..', '7..77.7.'], snr: ['..8...8.', '..8...8.', '..8...8.', '....8..3....8...'], hat: ['64646464'], bel: ['4.6.4.6.', '4.6.4.6.', '4.6.4.6.', '4.6.4.65'] },
+      kitB: { kick: ['7.7.7.7.', '7.7.7.76'], snr: ['..8...8.', '..8...8.', '..8...8.', '....8..3....8.33'], hat: ['5.5.5.5.'], ohat: ['.5.5.5.5'], bel: ['4.6.4.6.'] },
+      kitQ: { kick: ['7...7...', '7..67...'], snr: ['..6...6.'], hat: ['5.5.5.5.', '5.5.5.54'], bel: ['56565656'] },
+      fills: [FILLS[2], FILLS[0], FILLS[1]],
     },
-  },
+    color(t, s, part, a, z) {
+      if (part === 'A') chime(t, 'harp', s, a, z, ['.1.2.1.2', '.1.2....0.1.2.3.', '.1.2.1.2', '......2.3.2.1.0.'], 62, 0.68, 0.7);
+      if (part === 'A2' || part === 'A3') { chime(t, 'harp', s, a, z, ['..1.2.1...1.2.1.', '..1.2...0.1.2.3.', '..1.2.1...1.2.1.', '......2.01234321'], 64, 0.74, 0.7); chime(t, 'glk', s, a, z, ['0.......', '......1.', '0.......', '....2.1.'], 84, 0.52, 1); }
+      if (part === 'B' || part === 'C') { chime(t, 'harp', s, a, z, ['0.1.2.3.2.1.2.3.', '0.2.1.3.2.4.3.2.'], 60, 0.62, 0.7); chime(t, 'glk', s, a, z, ['..1...2.', '..2...1.'], 84, 0.5, 0.8); }
+      if (part === 'Q') { chime(t, 'harp', s, a, z, ['0.2.1.2.3.2.1.2.', '0.1.2.3.4.3.2.1.'], 59, 0.76, 0.8); chime(t, 'glk', s, a, z, ['....1...', '......2.'], 84, 0.5, 1); }
+      if (part.startsWith('hot')) chime(t, 'glk', s, a, z, ['............0123', '........3.2.3.4.', '............3210', '........01233210'], 84, 0.56, 0.6);
+    },
+  }),
 };

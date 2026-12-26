@@ -6,7 +6,6 @@ import numpy as np
 SR = 48000
 STEP = {'C': 0, 'D': 2, 'E': 4, 'F': 5, 'G': 7, 'A': 9, 'B': 11}
 BARS = {'mar', 'glk'}
-SKIP = {'apz_B2_1_1.wav', 'apz_B2_2_1.wav', 'apz_C2_2_2.wav', 'apz_E2_2_2.wav'}  # 録音の途中に、二度ぶつかったような折れがある物
 def load(f):
     b = open(f, 'rb').read(); i = b.find(b'data'); ch = struct.unpack('<H', b[b.find(b'fmt ') + 10:][:2])[0]
     n = min(struct.unpack('<I', b[i + 4:i + 8])[0], len(b) - i - 8) // (4 * ch)
@@ -20,8 +19,8 @@ out = {}
 D = sys.argv[1]
 groups = {}
 for f in sorted(os.listdir(D)):
-    q = re.match(r'(mar|tranh|harp|glk|vpz|apz|vsu|asu|csu)_([A-G])(s?)(\d)_(\d)_(\d)\.wav$', f)
-    if q and f not in SKIP: groups.setdefault(q[1], []).append((f, STEP[q[2]] + bool(q[3]) + 12 * (int(q[4]) + 1)))
+    q = re.match(r'(mar|tranh|harp|glk|vpz|ebs)_([A-G])(s?)(\d)_(\d)_(\d)\.wav$', f)
+    if q: groups.setdefault(q[1], []).append((f, STEP[q[2]] + bool(q[3]) + 12 * (int(q[4]) + 1)))
 for g, files in groups.items():
     data = []
     for f, m in files:
