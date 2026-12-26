@@ -99,6 +99,12 @@ export function createReactions(view) {
       view.miku.setMood('normal');
       fx.ring(p.x, 0.1, 0, { size: 2.4 });
     },
+    phase({ phase }, { player: p }) {
+      if (phase !== 'goal') return;
+      view.miku.setMood('happy');
+      view.twirl();
+      fx.confetti(p.x, 2.6, -2.5, 90);
+    },
     passedBest() {
       fx.confetti(0, 2.5, -2, 70);
     },

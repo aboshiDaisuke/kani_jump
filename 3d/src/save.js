@@ -4,6 +4,7 @@
 import { COLORS, DIFFICULTIES, HATS, ITEMS, OBSTACLES, UPGRADE_PRICES, STORAGE } from './config.js';
 import { refillMissions } from './missions.js';
 import { SCENES } from './story.js';
+import { STAR_REWARD, parseStages, stageById, starsOf } from './stages.js';
 
 export const SAVE_VERSION = 2;
 export const TOP_SIZE = 10;
@@ -59,6 +60,7 @@ export function parseSave(raw, oldBest = 0) {
     mode,
     records: parseRecords(v, oldBest),
     story: { found, seen: whole(story.seen, found + 1) }, // 見つけた文字の数と、見終わった場面の数
+    stages: parseStages(v.stages), // ステージで取った星 (stages.js)
     bestJuggle: whole(v.bestJuggle),
     runs,
     tutorialDone,
@@ -101,6 +103,11 @@ export function openSave(storage) {
 
   let data = load();
   const store = () => write(STORAGE.save, JSON.stringify(data));
+  /** 1 回走ったあとの、ミッションの一覧 */
+  const afterRun = (missions) => refillMissions(
+    missions.filter((m) => !m.done).map(({ id, progress }) => ({ id, progress })),
+    [...data.missions.done, ...missions.filter((m) => m.done).map((m) => m.id)],
+  );
 
   return {
     get data() { return data; },
@@ -157,15 +164,25 @@ export function openSave(storage) {
       }
       const entry = { score, dist, color, at };
       const top = score > 0 ? [...old.top, entry].sort((a, b) => b.score - a.score).slice(0, TOP_SIZE) : old.top;
-      const finished = missions.filter((m) => m.done).map((m) => m.id);
-      const slots = missions.filter((m) => !m.done).map(({ id, progress }) => ({ id, progress }));
       Object.assign(data, {
         records: { ...data.records, [mode]: { best: Math.max(old.best, score), bestDist: Math.max(old.bestDist, dist), top } },
         runs: data.runs + 1,
-        missions: refillMissions(slots, [...data.missions.done, ...finished]),
+        missions: afterRun(missions),
       });
       store();
       return { newBest, newBestDist, rank: top.indexOf(entry) + 1 };
+    },
+
+    /** ステージの終わりに 1 回だけ呼ぶ。stars: この回で取った星。{ fresh: はじめて取った星の数, reward } を返す */
+    recordStage({ id, stars, missions }) {
+      const stage = stageById(id);
+      const before = starsOf(data.stages, stage);
+      if (stars) data.stages = { ...data.stages, [id]: (data.stages[id] ?? 0) | stars };
+      const fresh = starsOf(data.stages, stage) - before;
+      const reward = fresh * STAR_REWARD;
+      Object.assign(data, { shells: data.shells + reward, runs: data.runs + 1, missions: afterRun(missions) });
+      store();
+      return { fresh, reward };
     },
 
     reset() {

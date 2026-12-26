@@ -7,6 +7,7 @@
 //   tutorial → ready → run → down → offer → over
 //                       ↑             |
 //                       +-- revive() --+
+// ステージでは run → goal (門をくぐって止まるまで) → cleared。ぶつかったら down → offer (続きからは なし)
 //
 // 距離は 2 つある。travel は背景が流れた距離 (れんしゅうの間も増える)、
 // dist = travel - origin がスコアになる距離。物は travel の座標 d に置く。
@@ -27,6 +28,8 @@ const FIRST_GAP = 34; // 走りはじめの何もない距離
 const READY_TIME = 1.2;
 const READY_SKIP = 0.2; // これだけたてば、操作ですぐ走りだせる
 const DOWN_TIME = 1.35;
+const GOAL_TIME = 1.7; // 門をくぐってから止まるまで
+const GOAL_CLEAR = 14; // 門の手前 何 m からは障害物を置かないか
 const MOVER_LEAD = 2.4; // 迫ってくる物は、ぶつかる何秒前から動きだすか
 const NEAR_TIME = 0.17; // 当たる何秒前までに避けたら「ギリギリ」か
 const WIDE_TIME = 0.6; // これより前から よけていた物は、「ギリギリ」のつながりに関係しない
@@ -38,6 +41,7 @@ const LINE_MIN = 4; // 貝がらの道とみなす枚数
 const FEVER_BOOST = 1.22;
 const FEVER = { halfX: 1.35, height: 2.4 };
 const MAGNET_RANGE = 11;
+const HELP = { kind: 'bubble', time: 60 }; // ステージで何回も しっぱいしたときの、おたすけ
 
 export const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -281,9 +285,12 @@ function storyLetters(startDist, first, found) {
   };
 }
 
+const NO_LETTERS = { late: () => false, at: () => null };
+
 /** コースの続きを少しずつ並べていく係。letters(): 文字の出し方 (bonusLetters か storyLetters) */
-function createTrack(random, startDist, difficulty, letters) {
-  const { tempo, gap, ramp, streak, tierWeight } = difficulty;
+function createTrack(random, startDist, difficulty, letters, goal = Infinity) {
+  const { tempo, gap, ramp, streak, tierWeight, focus = '' } = difficulty;
+  const loved = (p) => (focus && p.pattern.rows.some((r) => [...r].some((c) => focus.includes(c))) ? 6 : 1); // その面の主役の障害物
   const deck = patternsFor(difficulty);
   const resting = deck.filter((p) => p.pattern.rest);
   const action = deck.filter((p) => !p.pattern.rest);
@@ -302,7 +309,7 @@ function createTrack(random, startDist, difficulty, letters) {
     const letter = letters().late(dist);
     const low = letter && letters().low;
     const tier = tierAt(dist, difficulty);
-    const boundary = (worldIndexAt(dist) + 1) * WORLD_LENGTH;
+    const boundary = goal < Infinity ? goal : (worldIndexAt(dist) + 1) * WORLD_LENGTH;
     const starving = letter || dist > s.nextPowerAt + 90;
     // 世界の変わり目と、障害物が続いたあとは、ひとやすみ
     if (s.sinceRest >= s.untilRest || starving || distAfter(dist, 3.6, difficulty) > boundary) {
@@ -312,7 +319,7 @@ function createTrack(random, startDist, difficulty, letters) {
     }
     s.sinceRest += 1;
     const open = action.filter((p) => p.tier <= tier && !s.recent.includes(p.pattern.id));
-    return pick(open, (p) => tierWeight[tier - p.tier]).pattern;
+    return pick(open, (p) => tierWeight[tier - p.tier] * loved(p)).pattern;
   }
 
   /** つぎに出すアイテム。出せる物がなければ (みんな効いている最中など) null */
@@ -384,7 +391,7 @@ export const TUTORIAL = [
 // ---------------------------------------------------------------------------
 
 export const newStats = () => ({
-  dist: 0, score: 0, shells: 0, jumps: 0, slides: 0, moves: 0, stomps: 0, bestChain: 0, nearMiss: 0, smashes: 0, lines: 0,
+  dist: 0, score: 0, shells: 0, gathered: 0, jumps: 0, slides: 0, moves: 0, stomps: 0, bestChain: 0, nearMiss: 0, smashes: 0, lines: 0,
   letters: 0, words: 0, powers: 0, magnet: 0, bubble: 0, double: 0, fever: 0, bestMultiplier: 1, worlds: 0, revives: 0,
   beach: 0, town: 0, festival: 0, snow: 0, // その世界に行ったか
 });
@@ -394,14 +401,17 @@ export const newStats = () => ({
  * found: お話で見つけた文字の数。5 つそろうまでは、お話の文字だけが出る。渡さなければ お話なし
  * course: 並べる物をぜんぶ決めておくとき (タイトルのムービー)。合図を待たず、もう走っている所から始まる
  * still: その場に立ったまま (お話の場面)
+ * stage: ステージの 1 面 (stages.js)。世界は 1 つだけで、length m 先にゴールの門がある。文字は出ない。help: あわバリアを もって始まる
  */
-export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades = {}, missions = [], bestDist = 0, known = [], tutorial = false, startDist = 0, found = null, course = null, still = false } = {}) {
+export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades = {}, missions = [], bestDist = 0, known = [], tutorial = false, startDist = 0, found = null, course = null, still = false, stage = null, help = false } = {}) {
   const random = createRandom(seed);
   const ability = COLORS.find((c) => c.id === color).ability;
-  const difficulty = difficultyOf(mode);
+  const difficulty = stage?.difficulty ?? difficultyOf(mode);
+  const goal = stage?.length ?? Infinity;
   const player = createPlayer();
-  const telling = found !== null && !isFinished(found);
+  const telling = !stage && found !== null && !isFinished(found);
   const first = telling ? startWorldOf(found) : 0;
+  const worldOf = (dist) => stage?.world ?? worldAt(dist, first);
   const s = {
     phase: tutorial ? 'tutorial' : course ? 'run' : 'ready',
     phaseTime: 0,
@@ -410,6 +420,7 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
     origin: -startDist,
     dist: startDist,
     difficulty,
+    stage,
     speed: course && !still ? speedAt(startDist, difficulty) : 0,
     ability,
     player,
@@ -430,7 +441,7 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
     bestDist,
     passedBest: false,
     firstWorld: first,
-    world: worldAt(startDist, first),
+    world: worldOf(startDist),
     tutorial: { index: 0, stage: 'walk', wait: 0 },
     missions: missions.map((m) => ({ id: m.id, base: m.progress, done: false })),
     hitBy: null,
@@ -445,7 +456,7 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
     s.items.some((i) => i.kind === 'letter' && i.state === 'on') ? null : LETTERS[s.letters]
   ));
   const storied = storyLetters(startDist, first, () => s.letters);
-  const track = createTrack(random, startDist, difficulty, () => (s.telling ? storied : bonus));
+  const track = createTrack(random, startDist, difficulty, () => (stage ? NO_LETTERS : s.telling ? storied : bonus), goal);
   s.stats[s.world] = 1;
   const emit = (type, data) => ev.push({ type, ...data });
   const toTravel = (dist) => dist + s.origin;
@@ -453,10 +464,11 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
   // ---- 物を置く ----
 
   function place(t) {
+    if (t.d > goal - (t.obstacle ? GOAL_CLEAR : 3)) return;
     const base = { id: nextId++, lane: t.lane, x: t.x, d: toTravel(t.d), state: 'on', prop: Boolean(t.prop) };
     if (t.obstacle) {
       s.obstacles.push({
-        ...base, kind: t.obstacle, home: base.d, approach: OBSTACLES[t.obstacle].approach * difficulty.approach, world: t.world ?? worldAt(t.d, first), y: t.y ?? 0, threatAt: -1, enterAt: -1, touch: 0, touching: false, spared: false, passed: false, called: false,
+        ...base, kind: t.obstacle, home: base.d, approach: OBSTACLES[t.obstacle].approach * difficulty.approach, world: t.world ?? worldOf(t.d), y: t.y ?? 0, threatAt: -1, enterAt: -1, touch: 0, touching: false, spared: false, passed: false, called: false,
       });
     } else {
       s.items.push({ ...base, kind: t.item, letter: t.letter ?? null, y: t.y, group: t.group ?? null, pulled: false });
@@ -495,6 +507,7 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
     const whole = Math.floor(exact + 1e-9);
     shellPart = exact - whole;
     s.stats.shells += whole;
+    s.stats.gathered += whole; // ミッションの ごほうびは入れない
     return whole;
   }
 
@@ -716,8 +729,7 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
   }
 
   /** 難しさによって、走りはじめと世界の変わり目にもらえる物。「とった」数には入れない */
-  function giveGift() {
-    const { gift } = difficulty;
+  function giveGift(gift = difficulty.gift) {
     if (!gift || course) return;
     s.powers[gift.kind] = { left: gift.time, total: gift.time };
     emit('powerStarted', { kind: gift.kind, total: gift.time, gift: true });
@@ -827,7 +839,17 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
     s.phase = phase;
     s.phaseTime = 0;
     emit('phase', { phase });
-    if (phase === 'run' && !s.stats.revives) giveGift();
+    if (phase === 'run' && !s.stats.revives) giveGift(help ? HELP : difficulty.gift);
+  }
+
+  /** ゴールの門をくぐった。のこりの物を片づけて、ゆっくり止まる */
+  function reachGoal() {
+    s.dist = goal;
+    for (const o of s.obstacles) o.state = 'gone';
+    s.obstacles = [];
+    s.items = [];
+    if (s.powers.fever) endPower('fever');
+    enter('goal');
   }
 
   /** れんしゅうを終えて、いまいる所を 0 m として走りはじめる */
@@ -844,6 +866,7 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
     if (s.phase === 'tutorial') return TUTORIAL_SPEED;
     if (s.phase === 'ready') return speedAt(s.dist, difficulty) * clamp(s.phaseTime / READY_TIME, s.travel > 0 ? 0.55 : 0, 1);
     if (still) return 0;
+    if (s.phase === 'goal') return speedAt(goal, difficulty) * Math.min(1, Math.max(0, (GOAL_TIME * 0.85 - s.phaseTime) / 0.8)); // 門の看板をくぐりぬけてから、ゆるめる
     if (s.phase === 'run') return speedAt(s.dist, difficulty) * (s.powers.fever ? FEVER_BOOST : 1);
     return 0;
   }
@@ -887,7 +910,11 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
       if (s.phaseTime >= DOWN_TIME) enter('offer');
       return;
     }
-    if (s.phase === 'offer' || s.phase === 'over') return;
+    if (s.phase === 'offer' || s.phase === 'over' || s.phase === 'cleared') return;
+    if (s.phase === 'goal') {
+      if (s.phaseTime >= GOAL_TIME) enter('cleared');
+      return;
+    }
 
     if (s.phase === 'ready' && s.phaseTime >= READY_TIME) enter('run');
     const from = s.dist;
@@ -895,7 +922,7 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
       s.dist = s.travel - s.origin;
       s.score += (s.dist - from) * SCORE.perMeter * scoreRate();
     }
-    const w = worldAt(s.dist, first);
+    const w = worldOf(s.dist);
     if (w !== s.world) {
       s.world = w;
       s.stats.worlds = worldIndexAt(s.dist);
@@ -924,10 +951,11 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
       }
     }
     if (s.phase !== 'tutorial' && !course) {
-      while (track.cursor < s.dist + AHEAD) track.extend({ place, powers: s.powers });
+      while (track.cursor < Math.min(s.dist + AHEAD, goal - GOAL_CLEAR)) track.extend({ place, powers: s.powers });
     }
     updateObstacles(dt);
     if (s.phase !== 'down') updateItems(dt);
+    if (s.phase === 'run' && s.dist >= goal) reachGoal();
   }
 
   // 出来事から記録を数え、ミッションの達成を見る

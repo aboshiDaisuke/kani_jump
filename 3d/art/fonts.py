@@ -23,11 +23,14 @@ FONTS = [
 ]
 UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"
 
+# 画面に出ないコメントの漢字まで数えると多くなりすぎて (約 800 字)、text= の指定が無視される
+COMMENTS = re.compile(r"/\*.*?\*/|<!--.*?-->|(?:^|(?<=\s))//[^\n]*", re.S)
+
 chars = set(string.ascii_letters + string.digits + string.punctuation + " ")
 chars |= set("×ー〜…・「」『』！？（）　、。＋★☆◀▶←→↑")
 sources = [p for p in sorted((ROOT / "src").rglob("*")) if p.suffix in {".js", ".json"}]
 for path in [ROOT / "index.html", *sources]:
-    text = path.read_text(encoding="utf-8")
+    text = COMMENTS.sub("", path.read_text(encoding="utf-8"))
     chars |= {c for c in text if ord(c) > 0x2000}
 text = "".join(sorted(chars))
 print(f"{len(text)} chars")
@@ -39,6 +42,8 @@ def fetch(url):
 for family, weight, filename in FONTS:
     q = urllib.parse.urlencode({"family": f"{family}:wght@{weight}", "text": text, "display": "swap"})
     css = fetch(f"https://fonts.googleapis.com/css2?{q}").decode()
+    if css.count("@font-face") != 1:
+        raise SystemExit(f"{filename}: 文字が多すぎて、必要な文字だけのフォントになりませんでした ({len(text)} 字)")
     url = re.search(r"url\((https://[^)]+)\)", css).group(1)
     data = fetch(url)
     (OUT / filename).write_bytes(data)

@@ -228,6 +228,13 @@ export function createWorld({ scene, renderer, camera, quality = 'high' }) {
       else pending = { id, at, late };
     },
 
+    /** ステージのゴール。いまの世界の門を、道のり at m に立てる */
+    goal(at) {
+      const border = Math.round(at / LENGTH);
+      segments = [...segments.filter((s) => s.from < border).slice(-3), { from: border, id: segments.at(-1).id }];
+      slots.forEach((s) => { if (s.index === border) s.index = null; });
+    },
+
     setQuality(name) {
       if (quality === name) return;
       quality = name;

@@ -3,6 +3,7 @@
 // いまの場面は screen の 1 つだけで決まる:
 //   loading → title ⇄ shop / missions / records / settings
 //             title → run ⇄ pause、run → offer → run | over、over → run | title | shop
+//             title ⇄ stages → run → clear → run | stages | title (ステージは offer と over のかわりに clear)
 //             お話の場面 (story) は、はじめての run の前と、文字を見つけた run のあと。records ⇄ album → story → album
 
 import { CONTINUE_PRICES, DIFFICULTIES, HATS, HINTS, ITEMS, LETTERS, OBSTACLES, PHYSICS, UPGRADE_PRICES, WORLDS, WORLD_LENGTH, STORAGE } from './config.js';
@@ -17,6 +18,7 @@ import { createLobby, createWipe } from './lobby.js';
 import { createTheater } from './theater.js';
 import { BEAT } from './movie.js';
 import { PLACES, SCENES, nextLetterOf, unseenScenes } from './story.js';
+import { HELP_AFTER, STAGES, currentStage, earned, isOpen, nextStage, stageById, stagesOf } from './stages.js';
 import { paintLogo } from './logo.js';
 import { prepareAudio, unlockAudio, isAudioRunning, setSfxOn, setBgmOn, sfx, bgm } from './audio.js';
 
@@ -51,6 +53,8 @@ let offerLeft = 0;
 let banked = 0; // この回の貝がらのうち、もう財布に入れたぶん
 let lastRunAt = 0;
 let backTo = 'title';
+let picking = null; // ステージえらびで、いま選んでいる面。走っている面は run.state.stage
+const misses = {}; // 面の id → つづけて しっぱいした数。何回かつづいたら、あわバリアを わたす
 let usingKeys = !window.matchMedia('(pointer: coarse)').matches;
 const queue = []; // 次のコマで sim に渡す操作
 let missionsSeen = save.data.missions.done.length; // ミッションの画面で、もう見た「できた」の数
@@ -65,7 +69,11 @@ const buzz = (pattern) => {
 
 const ui = createUi({
   start: () => pressStart(),
-  restart: () => pressStart(),
+  restart: () => (run?.state.stage ? startStage(run.state.stage) : pressStart()),
+  startStage: () => startStage(picking),
+  stage: chooseStage,
+  stageWorld: (world) => chooseStage((stagesOf(world).find((s) => s === currentStage(save.data.stages)) ?? stagesOf(world)[0]).id),
+  clearMain: () => (afterClear ? startStage(afterClear) : openPanel('stages')),
   tutorial: () => pressStart({ tutorial: true }),
   mode: chooseMode,
   album: () => {
@@ -200,6 +208,11 @@ function openToy(at) {
 function openPanel(name) {
   sfx.uiTap();
   backTo = screen === 'over' ? 'over' : 'title';
+  if (name === 'stages') {
+    bankShells();
+    picking = screen === 'clear' ? picking : currentStage(save.data.stages);
+    ui.stages(save.data.stages, picking.id);
+  }
   if (backTo === 'title') {
     lobby.close();
     view.enter('result');
@@ -311,29 +324,78 @@ function showAlbum() {
   showScreen('album');
 }
 
-function startRun({ tutorial = !save.data.tutorialDone, startDist = 0, seed = Date.now() } = {}) {
+// ---- ステージ ----
+
+function chooseStage(id) {
+  sfx.uiTap();
+  picking = stageById(id);
+  ui.stages(save.data.stages, id);
+}
+
+function startStage(stage) {
+  if (!stage || !isOpen(save.data.stages, stage)) return;
+  picking = stage;
+  playStory(unseen(), () => startRun({ stage, seed: stage.seed }));
+}
+
+/** ゴールしたか、ぶつかって終わった */
+function finishStage(cleared) {
+  bankShells();
+  const { stage, stats, dist } = run.state;
+  const first = cleared && !save.data.stages[stage.id];
+  const got = earned(stage, stats, cleared);
+  const { fresh, reward } = save.recordStage({ id: stage.id, stars: got, missions: missionList() });
+  misses[stage.id] = cleared ? 0 : (misses[stage.id] ?? 0) + 1;
+  const next = nextStage(stage);
+  const onward = cleared && next;
+  ui.clear({ stage, records: save.data.stages, stats, got, left: Math.ceil(stage.length - dist), shells: stats.shells + reward, main: onward ? 'つぎの ステージ' : cleared ? 'ステージを えらぶ' : 'もう一回！' });
+  view.resetThings();
+  view.enter('result');
+  view.miku.setMood(cleared ? 'happy' : 'normal');
+  showScreen('clear', { focus: usingKeys ? 'btn-clear-main' : undefined });
+  picking = stage;
+  afterClear = onward ? next : cleared ? null : stage;
+  refresh();
+  bgm.muffle(false);
+  clearTimeout(tuneLater);
+  tuneLater = setTimeout(() => { if (['clear', 'stages'].includes(screen)) bgm.play('title'); }, 3000);
+  if (!cleared) {
+    sfx.gameOver();
+    if (misses[stage.id] === HELP_AFTER) ui.toast('つぎは あわ つき！');
+    return;
+  }
+  if (fresh) sfx.record();
+  else sfx.good();
+  view.cheer(3);
+  view.fx.confetti(0, 2, 0.6, first && stage === STAGES.at(-1) ? 200 : 90);
+  if (first && stage === STAGES.at(-1)) ui.toast('ぜんぶ クリアしたよ！');
+}
+let afterClear = null; // けっかの大きなボタンで走る面。null なら ステージえらびへ
+
+function startRun({ tutorial = !save.data.tutorialDone, startDist = 0, seed = Date.now(), stage = null } = {}) {
   sfx.start();
   bankShells();
-  const fromTitle = ['title', 'settings', 'missions', 'records', 'album'].includes(screen);
+  const fromTitle = ['title', 'settings', 'missions', 'records', 'album', 'stages'].includes(screen);
   lobby.close();
   const { color, upgrades, missions, known } = save.data;
-  run = createRun({ seed, color, mode: save.mode, upgrades, missions: missions.slots, bestDist: save.record.bestDist, known, tutorial, startDist, found: save.data.story.found });
+  run = createRun({ seed, color, mode: save.mode, upgrades, missions: missions.slots, bestDist: stage ? 0 : save.record.bestDist, known, tutorial, startDist, found: stage ? null : save.data.story.found, stage, help: Boolean(stage) && misses[stage.id] >= HELP_AFTER });
   banked = 0;
   hitStop = resumeLeft = storyLeft = 0;
   announced = 0;
   const { world } = run.state;
+  const dusk = Boolean(stage?.dusk);
   if (fromTitle) {
     // カメラが後ろへ回りこむ間に走りだす。ちがう世界にいたときは、布の裏で替える
     view.enter('run', { startDist });
-    if (view.worldId !== world || view.dusk) wipe.start(world, () => view.setWorld(world, true));
+    if (view.worldId !== world || view.dusk !== dusk) wipe.start(world, () => view.setWorld(world, true, dusk));
   } else {
     wipe.start(world, null, { covered: true });
     view.enter('run', { cut: true, startDist });
-    view.setWorld(world, true);
+    view.setWorld(world, true, dusk);
   }
   view.miku.setMood('normal');
   showScreen('run', { slide: fromTitle });
-  ui.startHud(save.data.settings.buttons);
+  ui.startHud(save.data.settings.buttons, stage);
   ui.hud(run.state);
   ui.skippable(tutorial);
   if (tutorial) {
@@ -360,7 +422,8 @@ function finishTutorial() {
 function pause() {
   if (screen !== 'run' || !run || !['run', 'ready', 'tutorial'].includes(run.state.phase)) return;
   resumeLeft = 0;
-  ui.missions(missionList(), save.data.missions.done.length);
+  if (run.state.stage) ui.stageGoals(run.state.stage, save.data.stages, run.state.stats);
+  else ui.missions(missionList(), save.data.missions.done.length);
   showScreen('pause', { focus: usingKeys ? 'btn-resume' : undefined });
   bgm.muffle(true);
   sfx.uiBack();
@@ -370,7 +433,7 @@ function resume() {
   if (screen !== 'pause') return;
   sfx.uiTap();
   showScreen('run');
-  ui.startHud(save.data.settings.buttons);
+  ui.startHud(save.data.settings.buttons, run.state.stage);
   ui.hud(run.state);
   bgm.muffle(false);
   if (run.state.phase === 'tutorial') {
@@ -395,6 +458,10 @@ function bankShells() {
 }
 
 function offerOrFinish() {
+  if (run.state.stage) {
+    finishStage(false);
+    return;
+  }
   bankShells();
   const cost = CONTINUE_PRICES[run.state.stats.revives];
   if (cost === undefined || save.data.shells < cost) {
@@ -486,6 +553,13 @@ const onRunEvent = {
       bgm.play(run.state.world);
       view.miku.setMood('normal');
     }
+    if (phase === 'goal') {
+      bgm.stop();
+      sfx.lettersDone();
+      buzz([20, 40, 60]);
+      ui.word('ゴール！', 'gold');
+    }
+    if (phase === 'cleared') finishStage(true);
     if (phase === 'offer') offerOrFinish();
   },
   jumped: () => sfx.jump(),
@@ -619,7 +693,14 @@ const onRunEvent = {
 /** つぎの世界の門を、見えないうちに境目へ立てておく */
 let announced = 0;
 function announceWorld() {
-  const { dist, phase, firstWorld } = run.state;
+  const { dist, phase, firstWorld, stage } = run.state;
+  if (stage) {
+    const left = stage.length - dist;
+    if (announced || phase === 'tutorial' || left > 200) return;
+    announced = 1;
+    view.goalGate(left);
+    return;
+  }
   const next = worldIndexAt(dist) + 1;
   const ahead = next * WORLD_LENGTH - dist;
   if (phase === 'tutorial' || next === announced || ahead > 200) return;
@@ -1091,7 +1172,10 @@ function showHint() {
   const hint = screen === 'run' && resumeLeft <= 0 ? run.state.hint : null;
   const o = hint && run.state.obstacles.find((x) => x.id === hint.id);
   if (!o) {
-    ui.tag(null);
+    const { stage, dist, phase } = run?.state ?? {};
+    const left = stage && screen === 'run' && phase === 'run' ? stage.length - dist : Infinity;
+    if (left > 0 && left < 75) ui.tag('ゴール！', view.project(0, 4.6, -left)); // 門の上に札をつける
+    else ui.tag(null);
     return;
   }
   ui.tag(HINTS[o.kind], view.project(o.x, OBSTACLES[o.kind].top + 0.45, run.state.travel + run.state.speed * run.lead - o.d));
@@ -1116,7 +1200,8 @@ window.addEventListener('keydown', (e) => {
     if (ui.cancelDialog) ui.cancelDialog();
     else if (screen === 'run') pause();
     else if (screen === 'pause') resume();
-    else if (['shop', 'missions', 'records', 'album', 'settings'].includes(screen)) closePanel();
+    else if (['shop', 'missions', 'records', 'album', 'settings', 'stages'].includes(screen)) closePanel();
+    else if (screen === 'clear') goTitle();
     else return;
     e.preventDefault();
     return;
@@ -1238,6 +1323,7 @@ if (import.meta.env.DEV) {
     get theater() { return theater; },
     story: (list, after = () => { view.enter('result', { cut: true }); goTitle(); }) => playStory(list, after),
     act: (a) => queue.push(a),
+    stage: (id) => startStage(stageById(id)),
     start: (options = {}) => startRun({ tutorial: false, ...options }),
     power: (kind) => run.debug.power(kind),
     world: (id) => view.setWorld(id),

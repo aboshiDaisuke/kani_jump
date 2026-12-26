@@ -137,7 +137,7 @@ i[data-icon] svg, .icon svg { width: 100%; height: 100%; }
 
 /* ---------- 生地 ---------- */
 
-.btn, .icon-btn, .tile, .pill, .panel, .score-card, .look, .hint, .toast, .ribbon, .ring, .ctl, .coach-card, .tag, .letters span, .badge, .banner > *, .error, .modes, .mode-name, .nametag, .caption {
+.btn, .icon-btn, .tile, .pill, .panel, .score-card, .look, .hint, .toast, .ribbon, .ring, .ctl, .coach-card, .tag, .letters span, .target, .badge, .banner > *, .error, .modes, .mode-name, .nametag, .caption {
   --felt: var(--cream);
   --felt-hi: var(--cream-hi);
   --felt-side: var(--cream-side);
@@ -425,7 +425,7 @@ h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-heigh
 .dock .tiles { grid-area: tiles; }
 .dock .go { display: contents; }
 .dock .modes { grid-area: modes; }
-.dock .btn { grid-area: start; }
+.dock .starts { grid-area: start; }
 .title .btn.primary { font-size: 33px; min-height: 78px; --round: 39px; animation: beat calc(var(--beat) * 2) linear infinite; }
 @keyframes beat {
   0% { scale: 1; animation-timing-function: ease-out; }
@@ -757,6 +757,67 @@ h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-heigh
 .flash { position: absolute; inset: 0; background: #fff; pointer-events: none; animation: flash 0.35s forwards; }
 @keyframes flash { to { opacity: 0; } }
 
+/* ---------- ステージ ---------- */
+
+.starts { container-type: inline-size; display: grid; grid-template-columns: minmax(auto, 0.62fr) minmax(0, 1fr); gap: 10px; }
+.starts .btn.sun { --lift: 7px; --round: 34px; flex-wrap: nowrap; gap: 5px; padding-inline: 8px; font-size: 20px; min-height: 0; color: #4a2b26; }
+.starts .btn.sun::before { inset: 7px; border-radius: 27px; }
+.starts .btn.sun i { width: 28px; height: 28px; }
+.dock .starts .btn.primary { padding-inline: 6px; white-space: nowrap; font-size: min(var(--start, 32px), calc((61cqw - 28px) / 4.9)); }
+/* 並べると せまいときは、旗を字の上にのせる */
+@container (max-width: 310px) {
+  .starts .btn.sun { flex-direction: column; justify-content: center; gap: 0; width: 82px; font-size: 16px; line-height: 1.2; letter-spacing: -0.03em; }
+  .starts .btn.sun i { width: 24px; height: 24px; }
+  .dock .starts .btn.primary { font-size: min(var(--start, 32px), calc((100cqw - 116px) / 4.9)); }
+}
+
+.star { display: inline-grid; color: var(--groove); }
+.star .icon { width: 1em; height: 1em; }
+.star.on { color: #f5b81f; filter: drop-shadow(0 1px 0 #a86f05); }
+.stars-pill i { color: #f5b81f; }
+
+.four .tab { flex: 1 1 auto; padding: 0 4px; font-size: 16px; letter-spacing: -0.03em; }
+.stage-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.stage { position: relative; display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 64px; padding: 6px 0 7px; border: 0; border-radius: 18px; background: var(--card); cursor: pointer; transition: transform 0.34s var(--spring); }
+.stage:active { transform: scale(1.02, 0.94); }
+.stage b { font-family: var(--font-pop); font-weight: 400; font-size: 19px; line-height: 1.1; }
+.stage > .icon { width: 21px; height: 21px; color: var(--ink-sub); }
+.stage .stars { display: flex; font-size: min(15px, 4.2cqw); }
+.stage[aria-checked='true'] { background: linear-gradient(var(--yellow-hi), var(--yellow)); color: #4a2b26; box-shadow: 0 0 0 3px var(--cream-hi), 0 0 0 6px var(--pick); }
+.stage[aria-checked='true'] .star:not(.on) { color: rgba(90, 50, 10, 0.3); }
+.stage[aria-checked='true'] .star.on { color: #fff6e6; filter: drop-shadow(0 1px 0 #8a5600) drop-shadow(0 0 1px #8a5600); }
+.stage[aria-checked='true'] > .icon { color: inherit; }
+#stage-name { font-size: 21px; line-height: 1.25; }
+
+.goals { display: flex; flex-direction: column; gap: 8px; }
+.goal { display: grid; grid-template-columns: auto 1fr auto; gap: 9px; align-items: center; padding: 8px 14px 9px 11px; background: var(--card); border-radius: 16px; font-weight: 900; line-height: 1.3; }
+.goal .star { font-size: 24px; }
+.goal .num { white-space: nowrap; color: var(--ink-sub); font-variant-numeric: tabular-nums; }
+.goal.shut { display: block; padding: 18px 14px; text-align: center; }
+.btn:disabled { cursor: default; opacity: 0.5; }
+
+.clear-panel .tiles { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.goal > span:nth-child(2) { text-wrap: balance; }
+.clear-panel { max-height: min(76%, calc(100% - 56px)); }
+.clear-title { font-family: var(--font-pop); font-size: min(44px, 12cqw); line-height: 1.1; text-align: center; color: var(--claw); }
+.clear-title.miss { font-size: min(27px, 8.2cqw); color: var(--ink); }
+@media (prefers-color-scheme: dark) { .clear-title:not(.miss) { color: #ff9c8c; } }
+.big-stars { display: flex; justify-content: center; gap: 10px; font-size: 54px; }
+.big-stars[hidden] { display: none; }
+.big-stars .star:nth-child(2) { transform: translateY(-7px) scale(1.12); }
+.big-stars .on .icon { animation: badge 0.55s calc(var(--i, 0) * 0.22s + 0.2s) cubic-bezier(0.2, 1.9, 0.4, 1) backwards; }
+.big-stars .star:nth-child(2) { --i: 1; }
+.big-stars .star:nth-child(3) { --i: 2; }
+.clear-shells { display: flex; justify-content: center; align-items: center; gap: 6px; }
+
+.targets { display: grid; gap: 6px; justify-items: end; }
+.targets[hidden], .letters[hidden] { display: none; }
+.target { --round: 12px; --lift: 2px; display: flex; align-items: center; gap: 4px; padding: 3px 10px 4px 7px; font-size: 16px; font-weight: 900; line-height: 1.2; white-space: nowrap; }
+.target .icon { width: 19px; height: 19px; color: rgba(120, 72, 44, 0.35); }
+.target b { font-family: var(--font-pop); font-weight: 400; font-variant-numeric: tabular-nums; }
+.target.done { --felt: var(--yellow); --felt-hi: var(--yellow-hi); --felt-side: var(--yellow-side); color: #4a2b26; animation: bump 0.4s; }
+.target.done .icon { color: #d3262b; }
+
 /* ---------- 場面の切りかえ (世界の色のフェルトが、さっと横切る) ---------- */
 
 .wipe { position: absolute; top: -4%; bottom: -4%; left: -11vh; right: -11vh; background: url('./img/felt.webp') 0 0 / 160px, var(--world); pointer-events: none; will-change: transform; }
@@ -787,6 +848,8 @@ h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-heigh
   .final { --big: 48px; }
   .over-panel { max-height: min(76%, calc(100% - 56px)); }
   .shop-panel { height: 66%; }
+  .big-stars { font-size: 42px; }
+  .clear-title { font-size: min(36px, 12cqw); }
 }
 @container frame (max-height: 700px) and (max-width: 629px) {
   .side .hint { display: none; }
@@ -826,7 +889,8 @@ h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-heigh
   .ring { width: 46px; height: 46px; }
   .ring > svg:first-child { width: 46px; height: 46px; }
   .ring .icon { inset: 10px; width: 26px; height: 26px; }
-  .tiles { gap: 6px; }
+  .tiles, .starts { gap: 6px; }
+  .stage-row { gap: 5px; }
   .tile { padding-inline: 0; letter-spacing: -0.04em; }
   .pills { gap: 6px; }
   .color { width: 44px; height: 44px; }
@@ -878,7 +942,7 @@ h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-heigh
   .side .hint { position: absolute; left: calc((100cqw - var(--panel) - var(--edge)) / 2); bottom: 14px; width: max-content; max-width: calc(100cqw - var(--panel) - var(--edge) * 3); transform: translateX(-50%); margin: 0; }
   .side .toast { position: absolute; left: var(--edge); top: 82px; max-width: calc(100cqw - var(--panel) - var(--edge) * 3); }
   .shop-panel { height: min(100%, 640px); }
-  .over-panel { max-height: 100%; }
+  .over-panel, .clear-panel { max-height: 100%; }
   .screen.dim { justify-content: center; }
 }
 
@@ -949,6 +1013,29 @@ h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-heigh
   .stats .main dd { font-size: 21px; }
   .over-panel > .go { align-self: end; }
   #screen-over .toast { padding-inline: 12px; }
+}
+/* ステージも同じ。えらぶ画面は、左に面、右に めあてとボタン */
+@container frame (max-height: 520px) and (min-width: 700px) {
+  #screen-clear.side, #screen-stages.side { --panel: 512px; }
+  #screen-clear .toast { padding-inline: 12px; }
+  #screen-stages .bar { width: auto; right: auto; flex-direction: column; align-items: flex-start; gap: 8px; }
+  .clear-panel { display: grid; grid-template: 'sum tiles' auto 'sum go' 1fr / minmax(0, 1fr) minmax(0, 1fr); gap: 10px 14px; }
+  .clear-panel > .scroll { grid-area: sum; gap: 6px; }
+  .clear-panel > .btn { align-self: end; font-size: 21px; }
+  .clear-panel .tile { letter-spacing: -0.07em; }
+  .clear-title { font-size: 28px; }
+  .clear-title.miss { font-size: 22px; }
+  .big-stars { font-size: 34px; }
+}
+@container frame (max-height: 520px) {
+  .goals { gap: 5px; }
+  .goal { padding-block: 4px 5px; }
+  .goal .star { font-size: 20px; }
+  .stage { min-height: 52px; padding-block: 3px 4px; }
+  #stage-name { font-size: 18px; }
+  #btn-stage { min-height: 50px; }
+  .starts { gap: 6px; }
+  .starts { --start: 26px; }
 }
 @container frame (max-height: 520px) and (max-width: 629px) {
   .shop-panel { height: auto; flex: 1 1 0; }
@@ -1025,6 +1112,7 @@ h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-heigh
   .tile { min-height: 112px; font-size: 20px; }
   .tile i { width: 58px; height: 58px; }
   .title .btn.primary { min-height: 104px; font-size: 44px; --round: 52px; }
+  .starts { --start: 44px; }
   .pill { height: 60px; }
   .pill i { width: 36px; height: 36px; }
   .pill small { font-size: 15px; }
@@ -1039,7 +1127,7 @@ h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-heigh
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .panel, .letter, .gleam, .ribbon, .btn.primary, .badge, .coach-card, .toast, .combo.bump, .letters .got, .leaving *, .nametag .fresh, .torn, .next-line { animation: none !important; }
+  .panel, .letter, .gleam, .ribbon, .btn.primary, .badge, .coach-card, .toast, .combo.bump, .letters .got, .target.done, .big-stars .icon, .leaving *, .nametag .fresh, .torn, .next-line { animation: none !important; }
   .leaving { opacity: 0; transition: opacity 0.25s; }
   .btn, .icon-btn, .tile, .ctl, .color, .hat, .power, .tab, .toggle, .segments button, .modes button { transition: none; }
   .banner > * { animation: fade-out 2.1s linear forwards; }

@@ -36,7 +36,7 @@
       <div class="hud-left">
         <div class="score-card">
           <span class="score" id="score">0</span>
-          <span class="meters"><b id="meters">0</b>m</span>
+          <span class="meters"><span id="meters-head"></span><b id="meters">0</b>m</span>
           <span class="combo" id="combo" hidden><b>×<span id="combo-x">2</span></b><u id="combo-bar"></u></span>
         </div>
         <div class="rings" id="rings"></div>
@@ -47,6 +47,7 @@
           <button class="icon-btn" id="btn-pause" type="button"><i data-icon="pause"></i>やすむ</button>
         </div>
         <div class="letters" id="letters" role="img" aria-label="あつめた文字"></div>
+        <div class="targets" id="targets" aria-label="ほしの めあて" hidden></div>
       </div>
     </header>
     <div class="banner" id="banner" role="status" aria-live="polite"></div>
@@ -103,7 +104,10 @@
         </div>
         <div class="go">
           <div class="modes" role="radiogroup" aria-label="むずかしさ"></div>
-          <button class="btn primary" id="btn-start" type="button">スタート！</button>
+          <div class="starts">
+            <button class="btn sun" data-go="stages" type="button"><i data-icon="flag"></i>ステージ</button>
+            <button class="btn primary" id="btn-start" type="button">スタート！</button>
+          </div>
         </div>
       </div>
     </section>
@@ -154,6 +158,40 @@
         <p class="note" id="record-best"></p>
         <ol class="records scroll" id="records" role="tabpanel"></ol>
         <button class="btn primary" data-start type="button">スタート！</button>
+      </div>
+    </section>
+
+    <!-- ステージえらび -->
+    <section class="screen side" id="screen-stages" hidden>
+      <div class="bar" data-top>
+        <button class="icon-btn" data-back type="button"><i data-icon="left"></i>もどる</button>
+        <span class="pill stars-pill"><i data-icon="star"></i><span><small>あつめた ほし</small><b id="star-total">0/60</b></span></span>
+      </div>
+      <div class="panel">
+        <div class="tabs four" role="tablist" id="stage-tabs"></div>
+        <div class="stage-row" id="stage-row" role="radiogroup" aria-label="ステージ"></div>
+        <h2 id="stage-name"></h2>
+        <ul class="goals scroll" id="stage-goals"></ul>
+        <button class="btn primary" id="btn-stage" type="button">スタート！</button>
+      </div>
+    </section>
+
+    <!-- ステージの けっか -->
+    <section class="screen side" id="screen-clear" hidden>
+      <div class="panel clear-panel">
+        <div class="scroll">
+          <p class="mode-name" id="clear-stage"></p>
+          <p class="clear-title" id="clear-title"></p>
+          <div class="big-stars" id="clear-stars" role="img"></div>
+          <ul class="goals" id="clear-goals"></ul>
+          <p class="note clear-shells"><i data-icon="shell"></i>もらった 貝がら <b id="clear-shells">0</b></p>
+        </div>
+        <div class="tiles">
+          <button class="tile" id="btn-clear-again" type="button"><i data-icon="play"></i>もう一回</button>
+          <button class="tile" id="btn-clear-stages" type="button"><i data-icon="flag"></i>ステージ</button>
+          <button class="tile" id="btn-clear-title" type="button"><i data-icon="home"></i>タイトル</button>
+        </div>
+        <button class="btn primary" id="btn-clear-main" type="button"></button>
       </div>
     </section>
 

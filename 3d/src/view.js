@@ -867,13 +867,17 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
     },
     /** いま夕暮れか (2 周目) */
     get dusk() { return world.dusk; },
-    setWorld(id, instant = false) {
+    setWorld(id, instant = false, dusk = false) {
       worldId = id;
-      if (instant) world.setWorld(id, { instant });
+      if (instant) world.setWorld(id, { instant, dusk });
     },
     /** つぎの世界の門を、ahead m 先に立てる */
     nextWorld(id, ahead, dusk) {
       world.setWorld(id, { at: road + drift + ahead, dusk });
+    },
+    /** ステージのゴールの門を、ahead m 先に立てる */
+    goalGate(ahead) {
+      world.goal(road + drift + ahead);
     },
     /** パネルなどでかくれている幅 (px) */
     setFree(insets) {

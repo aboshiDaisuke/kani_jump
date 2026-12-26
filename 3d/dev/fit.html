@@ -28,6 +28,7 @@
 import { MISSIONS } from '/src/missions.js';
 import { COLORS, DIFFICULTIES, HINTS, WORLDS } from '/src/config.js';
 import { SCENES } from '/src/story.js';
+import { STAGES } from '/src/stages.js';
 
 const q = new URLSearchParams(location.search);
 const frame = document.getElementById('game');
@@ -83,11 +84,15 @@ const fill = () => {
   ui.missions(longest.slice(0, 3), 1234);
   ui.settings({ music: true, sfx: true, vibration: true, buttons: false, quality: 'auto' });
 };
-const hud = ({ score = BIG, combo = 5, buttons = false, rings = true, dist = 12345, shells = 12345 } = {}) => {
+const hud = ({ score = BIG, combo = 5, buttons = false, rings = true, dist = 12345, shells = 12345, stage = null, stats = {} } = {}) => {
   ui.show('run');
-  ui.startHud(buttons);
-  ui.hud({ score, dist, stats: { shells }, letters: 2, combo: { multiplier: combo, left: 1 }, powers: rings ? Object.fromEntries(['magnet', 'bubble', 'double', 'fever'].map((k) => [k, { left: 6, total: 9 }])) : {} });
+  ui.startHud(buttons, stage);
+  ui.hud({ score, dist: stage ? 0 : dist, stage, stats: { ...stats, shells }, letters: 2, combo: { multiplier: combo, left: 1 }, powers: rings ? Object.fromEntries(['magnet', 'bubble', 'double', 'fever'].map((k) => [k, { left: 6, total: 9 }])) : {} });
 };
+// いちばん長い名前と めあての面
+const longStage = [...STAGES].sort((a, b) => b.name.length + b.stars[1].text.length + b.stars[2].text.length - a.name.length - a.stars[1].text.length - a.stars[2].text.length)[0];
+const FULL = Object.fromEntries(['gathered', 'stomps', 'bestChain', 'nearMiss', 'lines', 'bestMultiplier'].map((k) => [k, 999]));
+const STARRED = Object.fromEntries(STAGES.slice(0, 17).map((s, i) => [s.id, [7, 3, 1][i % 3]]));
 const center = () => ({ x: win.innerWidth / 2, y: win.innerHeight * 0.35 });
 const title = (color, hint, mode) => () => { ui.show('title'); ui.look({ color }); ui.hint(hint); ui.mode(mode, BIG); };
 const top = Array.from({ length: 10 }, (_, i) => ({ score: BIG - i, dist: 12345, color: COLORS[i % 3].id, at: DAY - i }));
@@ -122,6 +127,13 @@ const STATES = {
   'ask-reset': () => { ui.show('settings'); ui.ask({ title: 'ほんとうに けす？', text: '貝がら・ぼうし・きろくが ぜんぶ なくなるよ。もとには もどせないよ。', buttons: [{ label: 'ぜんぶ けす', kind: 'small danger' }, { label: 'やめる', kind: 'primary' }] }); },
   'ask-mode': () => { ui.show('title'); ui.ask({ title: 'どれで あそぶ？', text: 'あとで いつでも かえられるよ', buttons: DIFFICULTIES.map((d) => ({ label: d.name, text: d.text, kind: 'choice' })), focus: 0 }); },
   'ask-photo': () => { ui.show('shop'); ui.ask({ title: 'とれたよ！', image: photo, buttons: [{ label: 'とじる' }, { label: 'みせる・ほぞん', kind: 'primary' }] }); },
+  stages: () => { ui.show('stages'); ui.stages(STARRED, '3-4'); },
+  'stages-new': () => { ui.show('stages'); ui.stages({}, '1-1'); },
+  'stages-shut': () => { ui.show('stages'); ui.stages(STARRED, '4-5'); },
+  'clear-ok': () => { ui.show('clear'); ui.clear({ stage: longStage, records: { [longStage.id]: 7 }, stats: FULL, got: 7, left: 0, shells: 12345, main: 'ステージを えらぶ' }); ui.toast('ぜんぶ クリアしたよ！'); },
+  'clear-miss': () => { ui.show('clear'); ui.clear({ stage: longStage, records: {}, stats: FULL, got: 0, left: 780, shells: 999, main: 'もう一回！' }); ui.toast('つぎは あわ つき！'); },
+  'run-stage': () => { hud({ score: 98765, stage: longStage, stats: FULL }); ui.word('ゴール！', 'gold'); ui.tag('ゴール！', center()); },
+  'pause-stage': () => { hud({ stage: longStage, stats: FULL }); ui.show('pause'); ui.stageGoals(longStage, {}, FULL); },
   run: () => hud(),
   'run-buttons': () => { hud({ score: 12345, buttons: true }); ui.count('ゴー！', true); },
   'run-early': () => { hud({ score: 87, combo: 2, rings: false }); ui.tag('くるよ！ ジャンプ！', { x: 0, y: 0 }); },
@@ -142,8 +154,8 @@ const STATES = {
 // 調べる
 // ---------------------------------------------------------------------------
 
-const PLATES = '.btn, .icon-btn, .tile, .pill, .panel, .score-card, .combo, .look, .hint, .toast, .ribbon, .letters span, .coach-card, .tag, .badge, .banner > *, .hat, .power, .tab, .toggle, .segments button, .modes, .modes button, .tabs, .mode-name, .mission, .row, .records li, .stats > div, .price, .error, .nametag span, .caption, .speaker, .chapter';
-const PIECES = '.btn, .icon-btn, .tile, .pill, .panel, .score-card, .combo, .letters, .ring, .color, .look, .look-name, .hint, .toast, .coach-card, .tag, .badge, .banner > *, .ctl, .hat, .hat .name, .hat .state, .hat .price, .power, .power b, .power .text, .power .cost, .tab, .toggle, .segments button, .segments, .modes, .modes button, .mode-name, .mission, .mission > *, .row, .row > span, .records li, .records li > *, .stats > div, .stats dt, .stats dd, .final, .note, h2, .photo, .load-text, .loading .yarn, #offer-time, .colors, .tabs, .nametag, .nametag span, .caption, .next-line, .chapter';
+const PLATES = '.btn, .icon-btn, .tile, .pill, .panel, .score-card, .combo, .look, .hint, .toast, .ribbon, .letters span, .coach-card, .tag, .badge, .banner > *, .hat, .power, .tab, .toggle, .segments button, .modes, .modes button, .tabs, .mode-name, .stage, .goal, .target, .mission, .row, .records li, .stats > div, .price, .error, .nametag span, .caption, .speaker, .chapter';
+const PIECES = '.btn, .icon-btn, .tile, .pill, .panel, .score-card, .combo, .letters, .ring, .color, .look, .look-name, .hint, .toast, .coach-card, .tag, .badge, .banner > *, .ctl, .hat, .hat .name, .hat .state, .hat .price, .power, .power b, .power .text, .power .cost, .tab, .toggle, .segments button, .segments, .modes, .modes button, .mode-name, .stage, .stage b, .stage .stars, .goal, .goal > *, .target, .clear-title, .big-stars, .mission, .mission > *, .row, .row > span, .records li, .records li > *, .stats > div, .stats dt, .stats dd, .final, .note, h2, .photo, .load-text, .loading .yarn, #offer-time, .colors, .tabs, .nametag, .nametag span, .caption, .next-line, .chapter';
 const SMALL = 'svg, .icon-btn, .pill small, .ribbon, .hat .state, .tile.new, .mini'; // 12px からでよい、小さな名札
 
 const seen = (e) => {
