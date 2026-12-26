@@ -26,7 +26,7 @@ const MIME = {
 function createAppServer() {
   return http.createServer((req, res) => {
     const urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
-    if (urlPath === '/2d' || urlPath === '/3d') {
+    if (urlPath === '/3d') {
       res.writeHead(301, { Location: `${urlPath}/` });
       res.end();
       return;
@@ -67,7 +67,7 @@ function listenWithFallback(port, attemptsLeft = 20) {
 
   server.listen(port, '0.0.0.0', () => {
     const localUrl = `http://localhost:${port}/`;
-    console.log(`\n🦀 カニジャンプ コレクション配信中:`);
+    console.log(`\n🦀 カニジャンプ 配信中:`);
     console.log(`   Local:   ${localUrl}`);
     for (const nets of Object.values(os.networkInterfaces())) {
       for (const net of nets || []) {

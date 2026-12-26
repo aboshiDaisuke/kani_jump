@@ -1,4 +1,4 @@
-# main に push すると、2D・3D をまとめてビルドして GitHub Pages に公開する
+# main に push すると、入口のページと 3D 版をビルドして GitHub Pages に公開する
 name: GitHub Pages に公開
 
 on:
@@ -24,9 +24,7 @@ jobs:
         with:
           node-version: 22
       - name: 依存パッケージを入れる
-        run: |
-          npm ci --prefix 2d
-          npm ci --prefix 3d
+        run: npm ci --prefix 3d
       - name: テスト
         run: npm test
       - name: ビルド

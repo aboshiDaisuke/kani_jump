@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>カニジャンプ コレクション（2D DX / 3D）</title>
-  <meta name="description" content="毛糸のカニが活躍するゲーム2作品を選んで遊べます（2DアクションDX / 3Dランゲーム みくちゃんの だいぼうけん）" />
+  <title>カニジャンプ みくちゃんの だいぼうけん</title>
+  <meta name="description" content="毛糸のカニ「みくちゃん」と、海・まち・おまつり・雪の国を走る 3D ランゲーム" />
   <link rel="icon" type="image/png" href="./portal-assets/favicon.png" />
   <style>
     :root {
@@ -48,7 +48,7 @@
     main {
       position: relative;
       z-index: 1;
-      width: min(920px, 100%);
+      width: min(460px, 100%);
       text-align: center;
     }
     .eyebrow {
@@ -126,7 +126,6 @@
       border-radius: 999px;
       margin-bottom: 6px;
     }
-    .badge-2d { background: linear-gradient(135deg, #f97316, #ef4444); }
     .badge-3d { background: linear-gradient(135deg, #0ea5e9, #6366f1); }
     h2 {
       margin: 0;
@@ -183,10 +182,6 @@
     }
     .play-btn:hover { filter: brightness(1.06); }
     .play-btn:active { transform: scale(0.98); }
-    .play-2d {
-      background: linear-gradient(135deg, #f97316, #ef4444);
-      box-shadow: 0 8px 20px rgba(239, 68, 68, 0.34);
-    }
     .play-3d {
       background: linear-gradient(135deg, #0ea5e9, #4f46e5);
       box-shadow: 0 8px 20px rgba(79, 70, 229, 0.34);
@@ -202,42 +197,17 @@
 <body>
   <div class="crosswalk" aria-hidden="true"></div>
   <main>
-    <div class="eyebrow">KANI JUMP COLLECTION</div>
-    <h1>カニジャンプ コレクション</h1>
-    <p class="lead">あそびたいバージョンを選んでね！</p>
+    <div class="eyebrow">KANI JUMP</div>
+    <h1>カニジャンプ</h1>
+    <p class="lead">みくちゃんと いっしょに はしろう！</p>
 
     <div class="grid">
-      <article class="game-card">
-        <div class="card-top">
-          <img class="thumb" src="./portal-assets/kani-2d.png" alt="カニ1号 2D" />
-          <div>
-            <span class="badge badge-2d">2D 横スクロールアクション</span>
-            <h2>カニジャンプ DX</h2>
-          </div>
-        </div>
-        <p class="desc">
-          手芸ポンポンのカニ1号が4つのステージを駆け抜ける本格2Dアクション！
-          車の屋根を踏みつけバウンス＆ジャンプ台で空ルートへ。★を集めて着せ替え＆強化も楽しめる！
-        </p>
-        <div class="tags">
-          <span class="tag">踏みつけ＆ジャンプ台</span>
-          <span class="tag">全4ステージ</span>
-          <span class="tag">着せ替え＆強化</span>
-          <span class="tag">ミッション</span>
-        </div>
-        <div class="score-bar">
-          <span>👑 ベストスコア</span>
-          <span id="best-2d">0</span>
-        </div>
-        <a class="play-btn play-2d" href="./2d/">2D DX をあそぶ！</a>
-      </article>
-
       <article class="game-card">
         <div class="card-top">
           <img class="thumb" src="./portal-assets/kani-3d.webp" alt="みくちゃん" />
           <div>
             <span class="badge badge-3d">3D ランゲーム</span>
-            <h2>カニジャンプ みくちゃんの だいぼうけん</h2>
+            <h2>みくちゃんの だいぼうけん</h2>
           </div>
         </div>
         <p class="desc">
@@ -254,26 +224,21 @@
           <span>👑 ベストスコア</span>
           <span id="best-3d">0</span>
         </div>
-        <a class="play-btn play-3d" href="./3d/">3D 版をあそぶ！</a>
+        <a class="play-btn play-3d" href="./3d/">あそぶ！</a>
       </article>
     </div>
 
-    <footer>ブラウザだけで遊べるカニのゲーム集（PC・スマホ両対応）</footer>
+    <footer>ブラウザだけで遊べます（PC・スマホ両対応）</footer>
     <p id="file-warn" style="display:none;margin-top:14px;background:#fffbeb;color:#92400e;border:2px solid #fcd34d;border-radius:14px;padding:12px 16px;font-size:13px;font-weight:800;line-height:1.6;">
-      💡 <strong>2D DX はこのままボタンからすぐ遊べます！</strong><br />
-      3D 版（.glbモデル読み込み）も遊ぶ場合は、ターミナルで この <code>kani_jump</code> フォルダで <code>npm start</code> を実行してください。
+      💡 遊ぶには、ターミナルで この <code>kani_jump</code> フォルダで <code>npm start</code> を実行してください。
     </p>
   </main>
 
   <script>
     if (location.protocol === 'file:') {
       document.getElementById('file-warn').style.display = 'block';
-      document.querySelector('a.play-2d').setAttribute('href', './dist/2d/index.html');
     }
     try {
-      const b2n = Number(localStorage.getItem('kani-dx-best-normal') || 0);
-      const b2c = Number(localStorage.getItem('kani-dx-best-challenge') || 0);
-      document.getElementById('best-2d').textContent = Math.max(b2n, b2c).toLocaleString() + ' てん';
       const b3 = Number(localStorage.getItem('kani-jump-best') || 0);
       document.getElementById('best-3d').textContent = b3.toLocaleString() + ' てん';
     } catch {

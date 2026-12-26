@@ -1,18 +1,17 @@
-# カニジャンプ コレクション
+# カニジャンプ
 
-毛糸のポンポンのカニが活躍する2つの Web ゲームを 1 つにまとめたフォルダです。
+毛糸のポンポンのカニ「みくちゃん」が走る 3D の Web ゲームです。
 
 ## フォルダ構成
 
 ```text
 kani_jump/
-├── index.html          # 2D DX / 3D を選べるトップポータル
-├── portal-assets/      # ポータル用アイコン・サムネイル
-├── 2d/                 # カニジャンプ DX（2D 横スクロールジャンプアクション）
+├── index.html          # 入口のページ
+├── portal-assets/      # 入口のページの画像
 ├── 3d/                 # カニジャンプ みくちゃんの だいぼうけん（Three.js の 3D ランゲーム / PWA）
-├── dist/               # そのまま公開・配信できる統合ビルド一式（ポータル＋2D＋3D）
+├── dist/               # そのまま公開・配信できるビルド一式（入口のページ＋3D）
 └── scripts/
-    ├── build-all.mjs   # 2D・3D をまとめてビルドして dist/ に統合
+    ├── build-all.mjs   # 3D をビルドして、入口のページと一緒に dist/ へ
     └── serve.mjs       # dist/ をローカル＆同一 Wi-Fi のスマホ向けに配信
 ```
 
@@ -24,15 +23,14 @@ kani_jump/
 npm start
 ```
 
-ブラウザで `http://localhost:8080/` を開くと、**カニジャンプ DX（2D）** と **みくちゃんの だいぼうけん（3D）** の両方を選んで遊べます。
+ブラウザで `http://localhost:8080/` を開くと、入口のページから遊べます。
 
 ## 開発・ビルドコマンド
 
 ```sh
-npm run build   # 2D・3D の両方を再ビルドし、dist/ を最新化
-npm test        # 2D 版と 3D 版のルールのテストを実行
-npm run dev:2d  # 2D 版の開発サーバー（ホットリロード）
-npm run dev:3d  # 3D 版の開発サーバー（ホットリロード）
+npm run build   # 3D を再ビルドし、dist/ を最新化
+npm test        # ルールのテストを実行
+npm run dev:3d  # 開発サーバー（ホットリロード）
 ```
 
-> `dist/` フォルダをそのまま GitHub Pages・Netlify・Vercel 等にアップロードすれば、ポータルごと公開できます。
+> `dist/` フォルダをそのまま GitHub Pages・Netlify・Vercel 等にアップロードすれば、入口のページごと公開できます。

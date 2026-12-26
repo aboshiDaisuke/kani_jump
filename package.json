@@ -1,14 +1,13 @@
 {
-  "name": "kani-jump-collection",
+  "name": "kani-jump",
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "カニジャンプ コレクション（2D アクション DX / 3D 3レーン版 統合パッケージ）",
+  "description": "カニジャンプ みくちゃんの だいぼうけん（入口のページと 3D 版）",
   "scripts": {
     "start": "node scripts/serve.mjs",
     "build": "node scripts/build-all.mjs",
-    "dev:2d": "npm --prefix 2d run dev",
     "dev:3d": "npm --prefix 3d run dev",
-    "test": "npm --prefix 2d test && npm --prefix 3d test"
+    "test": "npm --prefix 3d test"
   }
 }
