@@ -759,16 +759,23 @@ h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-heigh
 
 /* ---------- ステージ ---------- */
 
-.starts { container-type: inline-size; display: grid; grid-template-columns: minmax(auto, 0.62fr) minmax(0, 1fr); gap: 10px; }
-.starts .btn.sun { --lift: 7px; --round: 34px; flex-wrap: nowrap; gap: 5px; padding-inline: 8px; font-size: 20px; min-height: 0; color: #4a2b26; }
+.starts { container-type: inline-size; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; }
+.starts .btn.sun { width: 37cqw; --lift: 7px; --round: 34px; flex-wrap: nowrap; gap: 5px; padding-inline: 8px; font-size: 20px; min-height: 0; color: #4a2b26; }
 .starts .btn.sun::before { inset: 7px; border-radius: 27px; }
 .starts .btn.sun i { width: 28px; height: 28px; }
 .dock .starts .btn.primary { padding-inline: 6px; white-space: nowrap; font-size: min(var(--start, 32px), calc((61cqw - 28px) / 4.9)); }
 /* 並べると せまいときは、旗を字の上にのせる */
+@container (max-width: 435px) {
+  .starts .btn.sun { --round: 24px; flex-direction: column; justify-content: center; gap: 0; width: 100px; font-size: 18px; line-height: 1.2; letter-spacing: -0.03em; }
+  .starts .btn.sun::before { border-radius: 16px; }
+  .starts .btn.sun i { width: 26px; height: 26px; }
+  .dock .starts .btn.primary { font-size: min(var(--start, 32px), calc((100cqw - 146px) / 5)); }
+}
 @container (max-width: 310px) {
-  .starts .btn.sun { flex-direction: column; justify-content: center; gap: 0; width: 82px; font-size: 16px; line-height: 1.2; letter-spacing: -0.03em; }
+  .starts .btn.sun { width: 84px; font-size: 16px; }
+  .starts .btn.sun::before { display: none; } /* 字が ぬい目に かさなる */
   .starts .btn.sun i { width: 24px; height: 24px; }
-  .dock .starts .btn.primary { font-size: min(var(--start, 32px), calc((100cqw - 116px) / 4.9)); }
+  .dock .starts .btn.primary { font-size: clamp(16px, calc((100cqw - 126px) / 5), var(--start, 32px)); }
 }
 
 .star { display: inline-grid; color: var(--groove); }
@@ -849,6 +856,7 @@ h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-heigh
   .over-panel { max-height: min(76%, calc(100% - 56px)); }
   .shop-panel { height: 66%; }
   .big-stars { font-size: 42px; }
+  .starts .btn.sun i { width: 21px; height: 21px; }
   .clear-title { font-size: min(36px, 12cqw); }
 }
 @container frame (max-height: 700px) and (max-width: 629px) {
@@ -890,6 +898,7 @@ h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-heigh
   .ring > svg:first-child { width: 46px; height: 46px; }
   .ring .icon { inset: 10px; width: 26px; height: 26px; }
   .tiles, .starts { gap: 6px; }
+  .tile::before { display: none; } /* 字が ぬい目に かさなるので、ぬい目を なくす */
   .stage-row { gap: 5px; }
   .tile { padding-inline: 0; letter-spacing: -0.04em; }
   .pills { gap: 6px; }
@@ -911,7 +920,7 @@ h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-heigh
   .power > .icon { width: 34px; height: 34px; }
 }
 @container panel (max-width: 285px) {
-  .btn.primary { padding-inline: 10px; font-size: 22px; }
+  .btn.primary { padding-inline: 10px; font-size: 21px; letter-spacing: -0.03em; }
   .btn.primary .price { font-size: 17px; }
   .power .cost { grid-area: auto / 2; justify-items: start; margin-top: 4px; }
   .power > .icon { grid-row: span 3; }
@@ -987,8 +996,10 @@ h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-heigh
   .title-logo { margin-top: 4px; }
   .ribbon { padding: 1px 14px 2px; }
   .tile { min-height: 62px; padding-block: 2px 4px; letter-spacing: -0.04em; }
+  .tile::before { display: none; }
   .tile i { width: 28px; height: 28px; }
   .look { gap: 8px; padding: 6px 12px 6px 9px; }
+  .look::before { display: none; }
   .dock .color { width: 48px; height: 48px; }
   .dock .colors { gap: 3px; }
   .title .btn.primary, .btn.primary { min-height: 58px; padding-inline: 8px; font-size: 24px; }
@@ -1036,12 +1047,15 @@ h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-heigh
   #btn-stage { min-height: 50px; }
   .starts { gap: 6px; }
   .starts { --start: 26px; }
+  .starts .btn.sun { font-size: 16px; line-height: 1.15; }
+  .starts .btn.sun i { width: 17px; height: 17px; }
 }
 @container frame (max-height: 520px) and (max-width: 629px) {
   .shop-panel { height: auto; flex: 1 1 0; }
   .title .hint { display: none; }
 }
 @container frame (max-height: 420px) and (max-width: 447px) {
+  .btn::before, .coach-card::before, .banner > *::before { display: none; }
   .title-logo { display: none; } /* 小さい窓を大きく拡大したとき。押す物を先に見せる */
   .panel { padding: 10px 15px 13px; gap: 7px; }
   h2 { font-size: 20px; }
@@ -1103,6 +1117,11 @@ h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-heigh
   .letters span { width: 36px; height: 38px; font-size: 20px; }
   .banner { left: 290px; right: 290px; }
   .coach { padding-inline: 290px; }
+}
+
+/* 横長で、まだ せまい: 「ミッション」が ぬい目に かさなる */
+@container frame (min-width: 640px) and (max-width: 899px) and (min-aspect-ratio: 1/1) {
+  .dock .tile::before { display: none; }
 }
 
 /* テレビのような大きい画面 */

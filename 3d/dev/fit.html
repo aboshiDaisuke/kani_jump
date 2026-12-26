@@ -7,7 +7,7 @@
 <title>はみ出し点検</title>
 <!--
   開くだけで、全部の画面を いろいろな大きさの窓にして、文字と部品を調べる (数分)。記録にはさわらない。
-  調べること: 見切れ・画面の外・札からのはみ出し・ことばの途中での折り返し・部品どうしの重なり・
+  調べること: 見切れ・画面の外・札からのはみ出し・ことばの途中での折り返し・部品どうしの重なり・ぬい目との重なり・
               大きなボタンが見えているか・字の大きさ・「…」での省略
   例: ?only=title,shop        その画面だけ
       ?w=700&h=700&only=title その大きさで 1 枚だけ表示 (目で見る用)。&t=47&b=34&l=0&r=0 で切り欠き
@@ -179,6 +179,42 @@ function visibleRect(e, r = e.getBoundingClientRect()) {
   return { left, top, right, bottom };
 }
 
+/** 字や絵が、札の内がわの ぬい目 (::before の点線) に かさなっていないか */
+function onSeam(inScope) {
+  const out = [];
+  for (const e of doc.querySelectorAll('.btn, .icon-btn, .tile, .look, .badge, .coach-card, .banner > *')) {
+    if (!inScope(e) || !seen(e)) continue;
+    const seam = win.getComputedStyle(e, '::before');
+    if (seam.display === 'none' || !seam.borderLeftStyle.includes('dashed')) continue;
+    const box = e.getBoundingClientRect();
+    const px = (k) => parseFloat(seam[k]) || 0;
+    const left = box.left + px('left') + px('borderLeftWidth');
+    const right = box.right - px('right') - px('borderRightWidth');
+    const top = box.top + px('top') + px('borderTopWidth');
+    const bottom = box.bottom - px('bottom') - px('borderBottomWidth');
+    const round = Math.max(0, Math.min(px('borderTopLeftRadius') - px('borderLeftWidth'), (bottom - top) / 2, (right - left) / 2));
+    // 角の丸みも見る。字の箱は、字そのものより上下に少し大きい
+    const hits = (b, slack = 0) => [[b.left, b.top + b.height * slack], [b.right, b.top + b.height * slack], [b.left, b.bottom - b.height * slack], [b.right, b.bottom - b.height * slack]].some(([x, y]) => {
+      if (x < left || x > right || y < top || y > bottom) return true;
+      const dx = Math.max(left + round - x, x - (right - round), 0);
+      const dy = Math.max(top + round - y, y - (bottom - round), 0);
+      return Math.hypot(dx, dy) > round && dx > 0 && dy > 0;
+    });
+    const walk = doc.createTreeWalker(e, 4);
+    const range = doc.createRange();
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      if (!n.data.trim() || !seen(n.parentElement)) continue;
+      range.selectNodeContents(n);
+      for (const r of range.getClientRects()) if (r.width && hits(r, 0.24)) out.push(`ぬい目にかさなった: ${n.data.trim()}`);
+    }
+    for (const i of e.querySelectorAll(':scope > .icon, :scope > i')) {
+      const r = i.getBoundingClientRect();
+      if (r.width && hits(r, 0.06)) out.push(`ぬい目にかさなった: ${e.textContent.trim()} の絵`);
+    }
+  }
+  return [...new Set(out)];
+}
+
 function inspect() {
   const out = new Set();
   const W = win.innerWidth;
@@ -256,6 +292,7 @@ function inspect() {
       if (x > 1.5 && y > 1.5) out.add(`重なり ${Math.round(x)}×${Math.round(y)}: ${a.label} と ${b.label}`);
     }
   }
+  for (const line of onSeam(inScope)) out.add(line);
   return [...out];
 }
 
