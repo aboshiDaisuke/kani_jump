@@ -7,10 +7,17 @@ SR = 48000
 HERE = os.path.dirname(os.path.abspath(__file__))
 F32 = os.environ.get('F32') or os.path.join(HERE, '..', 'f32')
 META = json.load(open(os.path.join(HERE, 'meta.json')))
-FILES = sorted(os.listdir(F32))
+FILES = sorted(os.listdir(F32)); HAVE = set(FILES)
 db = lambda x: 20 * np.log10(max(1e-9, x))
 lin = lambda d: 10 ** (d / 20)
 
+KITS = {}
+for _f, _q in META.items(): KITS.setdefault(_q['k'], []).append((_f, _q))
+_find = {}
+def find(pat, how=re.search):
+    """名前が pat に合う録音の一覧（一度調べたら覚えておく）"""
+    if (pat, how) not in _find: _find[pat, how] = [f for f in FILES if how(pat, f)]
+    return _find[pat, how]
 _cache = {}
 def sample(f):
     """録音を読む。on = 音の始まり、wait = 始まりからしっかり鳴るまで、ref = 出だし 0.2 秒の大きさ"""
@@ -35,6 +42,7 @@ class Band:
         self.B = 60 / bpm; self.lead = lead; self.beats = beats; self.swing = swing
         self.N = int(SR * (lead + beats * self.B + tail)); self.rng = np.random.default_rng(seed)
         self.stem = {}; self.last = {}; self.log = []; self.shift = 0; self.used = []
+        self.skip = None # ドラムで使わない録音の名前（海の曲では使わない）
     def sw(self, n):
         """8 分の裏だけ、ほんの少し後ろへ"""
         i = np.floor(n); f = n - i; s = self.swing
@@ -66,7 +74,7 @@ class Band:
         f = w[int(self.rng.integers(len(w)))]; self.last[key] = f; return f
     def note(self, kit, stem, n, m, dur, v, alt=1, curve=1.35, layers=None, avoid=None, **o):
         """高さのある音。強さに合った録音を選び、同じ録音は続けない。alt: 半音いくつ隣の録音まで借りて変化をつけるか"""
-        A = [(f, q) for f, q in META.items() if q['k'] == kit]; vs = sorted({q['v'] for _, q in A})
+        A = KITS[kit]; vs = sorted({q['v'] for _, q in A})
         cut = layers or [i / len(vs) for i in range(1, len(vs))]; want = vs[sum(v >= c for c in cut)]
         A = [(f, q) for f, q in A if q['v'] == want]; d = min(abs(q['m'] - m) for _, q in A)
         if d > 6: raise ValueError(f'{kit} の録音がない高さ {m}')
@@ -78,7 +86,7 @@ class Band:
         self.put(stem, f, n, g, r=2 ** ((m - q['m'] - q['ct'] / 100) / 12), dur=dur, **o)
     def sus(self, kit, stem, n, m, dur, v, late=-60, fin=.09, rel=.16, skip=.3, **o):
         """弦の長い音。ゆっくり立ち上がる録音なので、鳴り始めた所から、ふくらませて入る"""
-        A = [(f, q) for f, q in META.items() if q['k'] == kit and q['v'] >= 2]; d = min(abs(q['m'] - m) for _, q in A)
+        A = [(f, q) for f, q in KITS[kit] if q['v'] >= 2]; d = min(abs(q['m'] - m) for _, q in A)
         f = self.pick((stem, m), [f for f, q in A if abs(q['m'] - m) == d]); q = META[f]; s = sample(f)
         a = s['on'] + int(skip * SR); ref = np.sqrt((s['x'][a:a + SR] ** 2).mean())
         self.put(stem, f, n, v * .1 / ref, r=2 ** ((m - q['m'] - q['ct'] / 100) / 12), dur=dur, late=late, jit=9, skip=skip, fin=fin, rel=rel, **o)
@@ -87,16 +95,16 @@ class Band:
                hat=(r'^mid_hh_closed_vl(\d+)_', 1, 4), ohat=(r'^mid_hh_open_vl(\d+)_', 1, 3), crash=(r'^mid_crash_crash_vl(\d+)_', 1, 3), tomH=(r'^mid_htom_center_vl(\d+)\.', 5, 12), tomL=(r'^mid_ltom_center_vl(\d+)\.', 5, 12))
     def drum(self, k, n, v, mics=dict(mid=1., oh=.8, room=.5), late=0, dur=9e9, **o):
         """太鼓。近い・上・部屋の 3 本のマイクの録音を、同じ一打どうしで重ねる"""
-        rx, lo, hi = self.KIT[k]; A = [(f, int(re.match(rx, f)[1])) for f in FILES if re.match(rx, f)]
+        rx, lo, hi = self.KIT[k]; A = [(f, int(re.match(rx, f)[1])) for f in find(rx, re.match) if not (self.skip and re.search(self.skip, f))]
         w = lo + (hi - lo) * min(1, v); d = sorted(abs(q - w) for _, q in A); lim = d[min(2, len(d) - 1)]
         if k == 'hat': mics = dict(mid=1., oh=.15, room=.12) # 上のマイクは、棒の当たる音が鋭すぎるので少しだけ
         f = self.pick(k, [f for f, q in A if abs(q - w) <= max(lim, .5)]); g = v ** 1.2 * .1 / sample(f)['ref']
         j = float(np.clip(self.rng.normal(0, 1.5), -3, 3)); st = {'kick': 'kick', 'snr': 'snare', 'rim': 'snare', 'stick': 'snare', 'tomH': 'tom', 'tomL': 'tom', 'crash': 'cym'}.get(k, 'hat')
         for mic, mg in mics.items():
             q = f.replace('mid_', mic + '_', 1)
-            if q in FILES: self.put('room' if mic == 'room' else st, q, n, g * mg, late=late + j, jit=0, align=False, dur=dur, rel=.04, fin=.008, lp=dict(hat=8000, tom=6000, snare=12000).get(st, 0) if mic != 'room' else 12000, **o)
+            if q in HAVE: self.put('room' if mic == 'room' else st, q, n, g * mg, late=late + j, jit=0, align=False, dur=dur, rel=.04, fin=.008, lp=dict(hat=8000, tom=6000, snare=12000).get(st, 0) if mic != 'room' else 12000, **o)
     def perc(self, pat, stem, n, v, shake=False, late=0, **o):
-        f = self.pick(pat, [f for f in FILES if re.search(pat, f)]); s = sample(f)
+        f = self.pick(pat, find(pat)); s = sample(f)
         self.put(stem, f, n, v ** 1.2 * .1 / s['ref'], align=False, late=late - (min(s['late'], 2400) * .8 / 48 if shake else 0), fin=.012, lp=7000 if shake else 10000, **o)
 
 # ---- 混ぜる
