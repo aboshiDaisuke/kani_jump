@@ -35,6 +35,7 @@
     <header class="hud" id="hud" hidden>
       <div class="hud-left">
         <div class="score-card">
+          <small>てんすう</small>
           <span class="score" id="score">0</span>
           <span class="meters"><span id="meters-head"></span><b id="meters">0</b>m</span>
           <span class="combo" id="combo" hidden><b>×<span id="combo-x">2</span></b><u id="combo-bar"></u></span>
@@ -258,7 +259,7 @@
       <div class="panel">
         <h2>もうすこし はしる？</h2>
         <p class="note">もっている 貝がら <b data-wallet>0</b></p>
-        <div class="yarn" aria-hidden="true"><u id="offer-time"></u></div>
+        <div class="time-left" aria-hidden="true"><div class="yarn"><u id="offer-time"></u></div><span>あと <b id="offer-seconds">7</b>びょう</span></div>
         <button class="btn small" id="btn-giveup" type="button">おしまいに する</button>
         <button class="btn primary" id="btn-continue" type="button">つづきから<span class="price"><i data-icon="shell"></i><b id="offer-price">100</b></span></button>
       </div>

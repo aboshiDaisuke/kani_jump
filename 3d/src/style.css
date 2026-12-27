@@ -497,6 +497,7 @@ h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-heigh
 .score-card::before { inset: 4px; }
 /* --n = けた数。けたが増えても、右の札にぶつからない大きさにする */
 .score { --big: 32px; font-size: min(var(--big), calc((100cqw - var(--letters) - 70px) / (var(--n, 1) * 0.64))); line-height: 1.1; white-space: nowrap; }
+.score-card small { grid-column: 1 / -1; font-family: var(--font); font-size: 12px; font-weight: 900; line-height: 1.1; color: var(--ink-sub); }
 .meters { font-size: 17px; line-height: 1.2; color: var(--ink-sub); }
 .meters b { font-weight: 400; }
 .combo { position: absolute; left: calc(100% - 16px); bottom: -8px; min-width: 44px; padding: 2px 8px 4px; border-radius: 14px; background: linear-gradient(var(--yellow-hi), var(--yellow)); color: #4a2b26; box-shadow: 0 3px 0 var(--yellow-side), 0 5px 6px rgba(58, 24, 14, 0.35); }
@@ -684,6 +685,12 @@ h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-heigh
 .toggle[aria-checked='true'] u .icon { opacity: 1; }
 .toggle[aria-checked='true'] u::after { transform: translateX(28px); background-image: var(--pom-red); }
 @media (prefers-color-scheme: dark) { .toggle[aria-checked='true'] u { background: #3c8b60; } }
+@container panel (max-width: 350px) { /* 2 つを 1 行に入れる */
+  .toggles.inline { gap: 8px; }
+  .toggles.inline .toggle { padding: 4px 6px 4px 10px; gap: 4px; letter-spacing: -0.05em; }
+  .toggles.inline .toggle u { width: 54px; }
+  .toggles.inline .toggle[aria-checked='true'] u::after { transform: translateX(20px); }
+}
 .row { display: grid; gap: 6px; padding: 8px 14px 12px; background: var(--card); border-radius: 18px; font-weight: 900; font-size: 17px; }
 .segments { display: flex; flex-wrap: wrap; gap: 8px; }
 .segments button { position: relative; flex: 1 1 28%; min-width: max-content; min-height: 48px; padding: 0 8px; border: 0; border-radius: 16px; background: var(--groove); font-weight: 900; font-size: 16px; }
@@ -731,6 +738,11 @@ h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-heigh
 .chapter:disabled .icon { background: none; padding: 2px; color: inherit; }
 
 /* ---------- つづき・けっか ---------- */
+
+/* のこり時間。棒だけだと何か分からないので、秒数も出す */
+.time-left { display: flex; align-items: center; gap: 12px; font-weight: 900; font-size: 16px; line-height: 1.2; color: var(--ink-sub); white-space: nowrap; }
+.time-left .yarn { flex: 1 1 0; }
+.time-left b { display: inline-block; min-width: 0.7em; font-family: var(--font-pop); font-weight: 400; font-size: 20px; text-align: center; color: var(--ink); }
 
 .over-panel { max-height: min(70%, calc(100% - 56px)); }
 .over-panel .scroll { gap: 10px; }
@@ -866,9 +878,27 @@ h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-heigh
   .dock .look { padding-block: 6px 7px; }
   .look-name { line-height: 1.15; }
   .dock .color { width: 44px; height: 44px; }
+  .dock .color::after { inset: -8px; } /* 押せる広さは 48px のまま */
   .dock .tile { min-height: 58px; padding-block: 3px 4px; gap: 0; }
   .dock .tile i { width: 28px; height: 28px; }
   .title .btn.primary { min-height: 62px; font-size: 27px; }
+}
+
+/* スマホ縦の けっか: きょりと ふみつけまで、切れずに見せる */
+@container frame (max-width: 629px) and (min-height: 521px) {
+  .over-panel { max-height: max(70%, min(590px, 82%)); }
+  .clear-panel { max-height: max(76%, min(590px, 84%)); }
+  .clear-panel > .scroll { gap: 8px; }
+  .over-panel .scroll { gap: 6px; }
+  .over-panel .badge { padding-block: 4px 6px; }
+  .over-panel .over-best { gap: 3px; letter-spacing: -0.05em; }
+}
+@container frame (max-width: 629px) and (min-height: 521px) and (max-height: 700px) {
+  .over-panel .tile { min-height: 58px; padding-block: 3px 4px; }
+  .over-panel .tile::before { display: none; } /* 字が ぬい目に かさなる */
+}
+@container frame (max-width: 629px) and (min-height: 521px) and (max-height: 600px) {
+  .over-panel, .clear-panel { max-height: calc(100% - 56px); }
 }
 
 /* せまい: 部品を小さくする。字は 16px より小さくしない (アイコンの下の名札などは 12px から) */
@@ -1012,9 +1042,20 @@ h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-heigh
   .coach-card { grid-template-columns: auto auto; align-items: center; padding: 8px 22px 10px; }
   .coach-hand { width: 56px; height: 46px; }
 }
+/* 横向きのスマホの せってい: 左にスイッチ、右に きれいさ とボタン。下にかくれる物がないようにする */
+@container frame (max-height: 520px) and (min-width: 630px) {
+  #screen-settings.side { --panel: min(512px, calc(100cqw - 110px)); }
+  #screen-settings .scroll { display: grid; grid-template-columns: 1fr 1.15fr; gap: 8px 12px; align-content: start; }
+  #screen-settings .toggles { grid-row: span 2; gap: 6px; align-content: start; }
+  #screen-settings .toggle { min-height: 44px; padding-block: 3px; }
+  #screen-settings .segments { gap: 5px; }
+  #screen-settings .segments button { flex-basis: 0; min-height: 44px; padding: 0 3px; }
+  #screen-settings .two { gap: 8px; align-content: start; }
+  #screen-settings .btn.primary { min-height: 50px; }
+}
 /* 横向きのスマホの けっか: 左に点数、右にボタン */
-@container frame (max-height: 520px) and (min-width: 700px) {
-  #screen-over.side { --panel: 512px; }
+@container frame (max-height: 520px) and (min-width: 630px) {
+  #screen-over.side { --panel: min(512px, calc(100cqw - 110px)); }
   .over-panel { display: grid; grid-template: 'sum tiles' auto 'sum go' 1fr / minmax(0, 1fr) minmax(0, 1fr); gap: 10px 14px; }
   .over-panel > .scroll { grid-area: sum; }
   .final { --big: 36px; }
@@ -1025,11 +1066,15 @@ h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-heigh
   .over-panel > .go { align-self: end; }
   #screen-over .toast { padding-inline: 12px; }
 }
-/* ステージも同じ。えらぶ画面は、左に面、右に めあてとボタン */
-@container frame (max-height: 520px) and (min-width: 700px) {
-  #screen-clear.side, #screen-stages.side { --panel: 512px; }
-  #screen-clear .toast { padding-inline: 12px; }
+/* えらぶ画面は、左に ほしの札が入るだけ あける */
+@container frame (max-height: 520px) and (min-width: 630px) {
+  #screen-stages.side { --panel: min(512px, calc(100cqw - 180px)); }
   #screen-stages .bar { width: auto; right: auto; flex-direction: column; align-items: flex-start; gap: 8px; }
+}
+/* ステージの けっかも同じ */
+@container frame (max-height: 520px) and (min-width: 630px) {
+  #screen-clear.side { --panel: min(512px, calc(100cqw - 110px)); }
+  #screen-clear .toast { padding-inline: 12px; }
   .clear-panel { display: grid; grid-template: 'sum tiles' auto 'sum go' 1fr / minmax(0, 1fr) minmax(0, 1fr); gap: 10px 14px; }
   .clear-panel > .scroll { grid-area: sum; gap: 6px; }
   .clear-panel > .btn { align-self: end; font-size: 21px; }
@@ -1096,6 +1141,7 @@ h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-heigh
   .title .pills { flex-direction: row; }
   .dock { grid-template: 'tiles modes look' auto 'tiles start look' auto / minmax(auto, 1fr) clamp(229px, 27cqw, 260px) minmax(auto, 1.15fr); gap: 8px 12px; max-width: 1120px; }
   .dock .color { width: 44px; height: 44px; }
+  .dock .color::after { inset: -8px; }
   .dock .tiles { justify-self: end; }
   .dock .look { justify-self: start; }
 }

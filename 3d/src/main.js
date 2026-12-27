@@ -1123,7 +1123,7 @@ function stepRun(dt) {
   if (screen === 'offer') {
     view.fx.dizzyStars(me().x, 1.75, KNOCK_BACK, run.state.time);
     offerLeft -= dt;
-    ui.offerTime(Math.max(0, offerLeft / OFFER_TIME));
+    ui.offerTime(Math.max(0, offerLeft / OFFER_TIME), Math.max(0, offerLeft));
     if (offerLeft <= 0) finishRun();
   }
   return slow;

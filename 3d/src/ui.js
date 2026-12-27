@@ -46,7 +46,7 @@ const paintPom = (node, id) => {
   return node;
 };
 const RING_COLORS = { magnet: '#e8483c', bubble: '#4fa9dd', double: '#8a5be0', fever: '#ffb300' };
-const TOGGLES = { music: 'おんがく', sfx: 'おと', vibration: 'ぶるぶる', buttons: 'がめんの ボタン' };
+const TOGGLES = { music: 'おんがく', sfx: 'こうかおん', vibration: 'ぶるぶる', buttons: 'がめんの ボタン' };
 /** 走っているあいだに出す、めあての短い名前 */
 const TARGET_NAMES = { gathered: '貝がら', stomps: 'ふむ', bestChain: 'れんぞく', nearMiss: 'ギリギリ', lines: 'みち', bestMultiplier: 'コンボ' };
 const QUALITIES = { auto: 'おまかせ', high: 'きれい', low: 'かるい' };
@@ -580,7 +580,8 @@ export function createUi(on) {
       $('offer-price').textContent = cost;
       api.wallet(wallet);
     },
-    offerTime(left01) {
+    offerTime(left01, seconds) {
+      put('offerSeconds', Math.ceil(seconds), (v) => { $('offer-seconds').textContent = v; });
       $('offer-time').style.transform = `scaleX(${left01})`;
     },
     result({ mode, score, best, dist, shells, stomps, badge, rank }) {
