@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { COLORS, HATS } from './config.js';
 import { liteLight } from './world/lite.js';
+import { SKIP_CLEAR } from './world/thrift.js';
 
 const MODEL_URL = new URL('./models/mikuchan.glb', import.meta.url).href;
 
@@ -197,6 +198,7 @@ function makeYarnMaterial(uniforms, fuzz) {
         diffuseColor.rgb = wool;
         float peak = max( wool.r, max( wool.g, wool.b ) );
         diffuseColor.a = ${fuzz ? 'yarn.a * smoothstep( 0.25, 0.6, vTuft.x ) * 0.85' : 'yarn.a * ( 1.0 + 0.6 * far )'} * smoothstep( 1.0, 0.95, vTuft.x );
+        ${fuzz ? SKIP_CLEAR : ''}
         totalEmissiveRadiance += diffuseColor.rgb * 0.045; // 夜でも何色か分かるように`)
       .replace('#include <normal_fragment_begin>',
         THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''))
@@ -263,7 +265,8 @@ function makeFeltFuzz() {
       float edge = 1.0 - abs( dot( normalize( vNormal ), normalize( vViewPosition ) ) );
       diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.95, 0.22, 0.20 ), 0.35 );
       float thin = mix( 0.42, 0.72, smoothstep( 0.35, 0.95, edge ) ); // 外へいくほど、まばらに
-      diffuseColor.a = smoothstep( thin, thin + 0.22, fiber ) * ( 0.12 + 0.60 * edge );`);
+      diffuseColor.a = smoothstep( thin, thin + 0.22, fiber ) * ( 0.12 + 0.60 * edge );
+      ${SKIP_CLEAR}`);
     wrapLight(s, 0.5);
   };
   return finish(m, 'felt-fuzz');

@@ -1,5 +1,5 @@
 // 30m ぶんの景色 (チャンク) を組み立てる。
-// 小物をまとめて 1 つの形にするので、どれだけ並べても描画命令は「小物・葉・地面・絵・明かり」の 5 回で済む。
+// 小物をまとめて 1 つの形にするので、どれだけ並べても描画命令は「小物・看板・葉・地面・絵・明かり」の 6 回で済む。
 import * as THREE from 'three';
 import { props, decalCells } from './assets.js';
 import { materials } from './materials.js';
@@ -89,7 +89,7 @@ export class Builder {
   build() {
     return {
       world: this.world,
-      solid: this.mergeItems('solid'),
+      ...splitSigns(this.mergeItems('solid')),
       leaf: this.mergeItems('leaf'),
       ground: this.buildGround(),
       decal: this.buildDecals(),
@@ -341,6 +341,35 @@ function levels(full, cut) {
   }), full];
 }
 
+const SIGN = 255; // aSurf の 1 つ目がこれなら、看板の絵の面 (materials.js)
+
+/** 看板の面だけを、頂点は共有したまま別の形に分ける。{ solid, sign } のどちらも、無ければ null */
+function splitSigns(shapes) {
+  if (!shapes) return { solid: null, sign: null };
+  const full = shapes[2];
+  const { array } = full.index;
+  const surf = full.attributes.aSurf.array;
+  const ends = shapes.map((g, i) => (i === 2 ? array.length : g === full ? array.length : g.drawRange.count));
+  const part = (want) => {
+    const index = [];
+    const cut = [];
+    for (let k = 0, level = 0; level < 3; level++) {
+      for (; k < ends[level]; k += 3) if ((surf[array[k] * 4] === SIGN) === want) index.push(array[k], array[k + 1], array[k + 2]);
+      if (level < 2) cut.push(index.length);
+    }
+    if (!index.length) return null;
+    const g = new THREE.BufferGeometry();
+    for (const [name, v] of Object.entries(full.attributes)) g.setAttribute(name, v);
+    g.setIndex(new THREE.BufferAttribute(new array.constructor(index), 1));
+    g.boundingSphere = full.boundingSphere;
+    return levels(g, cut);
+  };
+  return { solid: part(false), sign: part(true) };
+}
+
+/** その形に、看板の面があるか */
+export const hasSign = (geometry) => geometry.attributes.aSurf.array.some((v, i) => i % 4 === 0 && v === SIGN);
+
 /** 1 つの小物だけの形 (障害物・拾える物のまとめ描き用) */
 export function singleGeometry(name) {
   const b = new Builder(null, 1);
@@ -359,20 +388,23 @@ export class Slot {
     this.meshes = {
       ground: new THREE.Mesh(undefined, m.ground.beach),
       solid: new THREE.Mesh(undefined, m.solid),
+      sign: new THREE.Mesh(undefined, m.sign),
       leaf: new THREE.Mesh(undefined, m.leaf),
       decal: new THREE.Mesh(undefined, m.decal),
       glow: new THREE.Mesh(undefined, m.glow),
     };
     this.meshes.leaf.customDepthMaterial = m.leafDepth;
-    this.meshes.solid.customDepthMaterial = m.solidDepth;
+    this.meshes.solid.customDepthMaterial = this.meshes.sign.customDepthMaterial = m.solidDepth;
     this.meshes.ground.renderOrder = 0.5; // 物の後に塗ると、隠れる地面を塗らずに済む
     this.meshes.decal.renderOrder = 1;
     this.meshes.glow.renderOrder = 4;
-    for (const k of ['ground', 'solid', 'leaf', 'decal']) this.meshes[k].receiveShadow = true;
+    for (const k of ['ground', 'solid', 'sign', 'leaf', 'decal']) this.meshes[k].receiveShadow = true;
     // 影の絵には、細かい部品を描かない
     let range = Infinity;
-    this.meshes.solid.onBeforeShadow = (r, o, c, sc, g) => { range = g.drawRange.count; g.setDrawRange(0, g.userData.cast); };
-    this.meshes.solid.onAfterShadow = (r, o, c, sc, g) => g.setDrawRange(0, range);
+    for (const mesh of [this.meshes.solid, this.meshes.sign]) {
+      mesh.onBeforeShadow = (r, o, c, sc, g) => { range = g.drawRange.count; g.setDrawRange(0, g.userData.cast); };
+      mesh.onAfterShadow = (r, o, c, sc, g) => g.setDrawRange(0, range);
+    }
     for (const mesh of Object.values(this.meshes)) {
       mesh.matrixAutoUpdate = false;
       this.root.add(mesh);
@@ -385,7 +417,7 @@ export class Slot {
   show(index, plan) {
     this.index = index;
     this.plan = plan;
-    const { ground, solid, leaf, decal, glow } = this.meshes;
+    const { ground, solid, sign, leaf, decal, glow } = this.meshes;
     ground.geometry = plan.ground;
     ground.material = materials().ground[plan.world];
     for (const [mesh, geo] of [[decal, plan.decal], [glow, plan.glow]]) {
@@ -393,6 +425,7 @@ export class Slot {
       if (geo) mesh.geometry = geo;
     }
     solid.visible = !!plan.solid;
+    sign.visible = !!plan.sign;
     leaf.visible = !!plan.leaf;
     this.level = null;
   }
@@ -406,11 +439,10 @@ export class Slot {
     const level = z < -ends[1] ? 0 : z < -ends[0] ? 1 : 2;
     if (level !== this.level) {
       this.level = level;
-      if (this.plan.solid) this.meshes.solid.geometry = this.plan.solid[level];
-      if (this.plan.leaf) this.meshes.leaf.geometry = this.plan.leaf[level];
+      for (const k of ['solid', 'sign', 'leaf']) if (this.plan[k]) this.meshes[k].geometry = this.plan[k][level];
     }
     const cast = sceneryShadow && z > -shadowTo && z - LENGTH < 12;
-    this.meshes.solid.castShadow = cast;
+    this.meshes.solid.castShadow = this.meshes.sign.castShadow = cast;
     this.meshes.leaf.castShadow = cast;
   }
 

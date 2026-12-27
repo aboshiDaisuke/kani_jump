@@ -1,6 +1,7 @@
 // 世界を塗るシェーダー。材質はここで 1 回だけ作り、すべての景色・障害物・道具で使い回す。
 //
-//   solid   … 小物すべて (テクスチャ配列 + 看板アトラス)
+//   solid   … 小物すべて (テクスチャ配列)
+//   sign    … 小物のうち看板の面 (看板アトラス)。絵の抜けた所を捨てるので遅い。使う面だけ分けて、ほかの小物を速く描く
 //   leaf    … 葉の板
 //   ground  … 地面 (世界ごと)
 //   decal   … 地面に置く透過の絵
@@ -10,6 +11,7 @@ import * as THREE from 'three';
 import { textures, layers, foliageCells } from './assets.js';
 import { trailTexture, TRAIL_LENGTH } from './trail.js';
 import { liteLight } from './lite.js';
+import { skipUnlit, SKIP_CLEAR } from './thrift.js';
 
 /** 世界の見た目が切り替わるときに動く値。全部の材質が同じ物を参照する */
 export const uniforms = {
@@ -127,6 +129,7 @@ function patch(material, key, edit) {
     Object.assign(shader.uniforms, uniforms);
     world(shader);
     edit(shader);
+    skipUnlit(shader);
     if (tier === 'lite') liteLight(shader);
   };
   material.customProgramCacheKey = () => `kani-${key}-${tier}`;
@@ -141,7 +144,7 @@ export function materials() {
   const tex = textures();
   const signLayer = '254.5';
 
-  const solid = patch(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1 }), 'solid', (sh) => {
+  const makeSolid = (signs) => patch(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1 }), signs ? 'sign' : 'solid', (sh) => {
     sh.uniforms.uLayers = { value: tex.layersC };
     sh.uniforms.uLayersN = { value: tex.layersN };
     sh.uniforms.uSigns = { value: tex.signs };
@@ -165,16 +168,21 @@ export function materials() {
       .replace('#include <normal_pars_fragment>', `#include <normal_pars_fragment>\n${NORMAL_PARS}`)
       .replace('#include <map_fragment>', /* glsl */ `
         vec2 gx = dFdx(vUvM), gy = dFdy(vUvM);
-        bool sign_ = vSurf.x > ${signLayer};
+        bool sign_ = ${signs ? `vSurf.x > ${signLayer}` : 'false'};
+        // 枝分かれの外で読めば、かたむきを渡さない速い読み方で同じ色になる (看板の点はわずかなので、むだに読んでよい)
+        vec3 cloth_ = texture(uLayers, vec3(vUvM, vSurf.x)).rgb;
         vec3 nr = vec3(0.5, 0.5, 0.5);
-        if (sign_) {
+        #ifndef LOWQ
+        vec3 bump_ = texture(uLayersN, vec3(vUvM, vSurf.x)).rgb;
+        #endif
+        ${signs ? `if (sign_) {
           vec4 s = textureGrad(uSigns, vUvM / 32.0, gx / 32.0, gy / 32.0);
           if (s.a < 0.4) discard;
           diffuseColor.rgb = s.rgb * vTint.rgb;
-        } else {
-          diffuseColor.rgb = textureGrad(uLayers, vec3(vUvM, vSurf.x), gx, gy).rgb * vTint.rgb;
+        } else` : ''} {
+          diffuseColor.rgb = cloth_ * vTint.rgb;
           #ifndef LOWQ
-          nr = textureGrad(uLayersN, vec3(vUvM, vSurf.x), gx, gy).rgb;
+          nr = bump_;
           #endif
         }
         float ao = vTint.a;
@@ -194,6 +202,9 @@ export function materials() {
         reflectedLight.indirectSpecular *= ao * ao;
         reflectedLight.directSpecular *= smoothstep(0.1, 0.7, ao);`);
   });
+
+  const solid = makeSolid(false);
+  const sign = makeSolid(true);
 
   const leaf = patch(new THREE.MeshStandardMaterial({
     map: tex.foliage, roughness: 1, metalness: 0, side: THREE.DoubleSide, alphaTest: 0.42, alphaToCoverage: true,
@@ -236,7 +247,7 @@ export function materials() {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nsway(aLight.a, position); transformed += swayBy;');
   };
 
-  const decal = patch(new THREE.MeshStandardMaterial({
+  const makeDecal = () => patch(new THREE.MeshStandardMaterial({
     map: tex.decals, roughness: 0.92, metalness: 0, transparent: true, depthWrite: false,
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
   }), 'decal', (sh) => {
@@ -245,11 +256,13 @@ export function materials() {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTint = vec4(aTint.rgb * aTint.rgb, aTint.a); vLocal = aLight.rgb * aLight.rgb;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec4 vTint; varying vec3 vLocal; uniform float uLocal; uniform vec3 uShade;')
-      .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor *= vTint;\ndiffuseColor.rgb += uShade * (1.0 - step(0.004, dot(diffuseColor.rgb, vec3(1.0))));')
+      .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor *= vTint;\ndiffuseColor.rgb += uShade * (1.0 - step(0.004, dot(diffuseColor.rgb, vec3(1.0))));\n' + SKIP_CLEAR)
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vLocal * uLocal;');
   });
 
-  const glow = new THREE.ShaderMaterial({
+  const decal = makeDecal();
+
+  const makeGlow = () => new THREE.ShaderMaterial({
     uniforms: { ...uniforms },
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     vertexShader: /* glsl */ `
@@ -279,7 +292,12 @@ export function materials() {
       }`,
   });
 
-  made = { solid, solidDepth, leaf, leafDepth, decal, glow, ground: {}, sky: skyMaterial(), water: waterMaterial(tex) };
+  const glow = makeGlow();
+
+  // まとめ描き (batch.js) の物は別の材質にする。同じ材質で 1 個ずつとまとめ描きを行き来すると、そのたびに three.js がシェーダーを選び直す
+  const many = { solid: makeSolid(false), sign: makeSolid(true), decal: makeDecal(), glow: makeGlow() };
+
+  made = { solid, sign, solidDepth, leaf, leafDepth, decal, glow, many, ground: {}, sky: skyMaterial(), water: waterMaterial(tex) };
   for (const w of ['beach', 'town', 'festival', 'snow']) made.ground[w] = groundMaterial(tex, w);
   return made;
 }
@@ -396,15 +414,15 @@ function groundMaterial(tex, id) {
         colr = vec3(0.0); nrmr = vec3(0.0);
         vec2 dx = dFdx(vP), dy = dFdy(vP);
         // 層の濃淡で境目をほぐす
-        float n0 = textureGrad(uMapC, vec3(vP / 15.0, 0.0), dx / 15.0, dy / 15.0).g;
-        float n1 = textureGrad(uMapC, vec3(vP.yx / 6.0 + 0.37, 1.0), dx.yx / 6.0, dy.yx / 6.0).g;
+        float n0 = texture(uMapC, vec3(vP / 15.0, 0.0)).g;
+        float n1 = texture(uMapC, vec3(vP.yx / 6.0 + 0.37, 1.0)).g;
         vec2 w = clamp((vMix.xy - 0.5) * 2.4 + 0.5 + (n1 - 0.55) * 1.6 * step(0.02, vMix.xy) * step(vMix.xy, vec2(0.98)), 0.0, 1.0);
         float w0 = max(0.0, 1.0 - w.x - w.y);
         float sum = w0 + w.x + w.y;
         lay(0.0, ${m[0].toFixed(4)}, w0 / sum, dx, dy);
         ${id === 'town' ? /* glsl */ `{ // ひび割れが 4m ごとに同じ並びで見えないよう、所々ぼかして消す
           vec3 plain_ = textureGrad(uMapC, vec3(vP / 4.0, 0.0), dx * 0.25 + vec2(0.05, 0.0), dy * 0.25 + vec2(0.0, 0.05)).rgb;
-          float keep = smoothstep(0.42, 0.62, n1 * 0.6 + textureGrad(uMapC, vec3(vP / 37.0 + 0.2, 1.0), dx / 37.0, dy / 37.0).g * 0.4);
+          float keep = smoothstep(0.42, 0.62, n1 * 0.6 + texture(uMapC, vec3(vP / 37.0 + 0.2, 1.0)).g * 0.4);
           colr = mix(plain_ * w0 / sum, colr, 0.25 + 0.6 * keep);
         }` : ''}
         lay(1.0, ${m[1].toFixed(4)}, w.x / sum, dx, dy);
@@ -614,7 +632,7 @@ export function setMaterialQuality(name) {
   if (tier === name) return;
   tier = name;
   const m = materials();
-  for (const x of [m.solid, m.leaf, m.decal, ...Object.values(m.ground)]) {
+  for (const x of [m.solid, m.sign, m.leaf, m.decal, m.many.solid, m.many.sign, m.many.decal, ...Object.values(m.ground)]) {
     x.defines = { ...x.defines };
     if (tier === 'high') delete x.defines.LOWQ;
     else x.defines.LOWQ = '';

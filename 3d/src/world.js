@@ -5,7 +5,7 @@ import { OBSTACLES, LETTERS, WORLDS } from './config.js';
 import { loadAssets, textures, horizonColor, skyAmbient, props } from './world/assets.js';
 import { materials, uniforms, setMaterialQuality, skyMaterial } from './world/materials.js';
 import { ambient as liteAmbient } from './world/lite.js';
-import { Builder, Slot, LENGTH, singleGeometry } from './world/chunks.js';
+import { Builder, Slot, LENGTH, singleGeometry, hasSign } from './world/chunks.js';
 import { LOOKS, lookOf, blendLook, emptyLook, toward } from './world/looks.js';
 import { Stamp, setRenderer, dropBatches } from './world/batch.js';
 import { Ambient } from './world/ambient.js';
@@ -409,7 +409,8 @@ const sources = new Map();
 function source(name) {
   let s = sources.get(name);
   if (!s) {
-    s = { key: name, geometry: singleGeometry(name), material: materials().solid, depth: materials().solidDepth, cast: true, receive: !name.startsWith('item_') };
+    const geometry = singleGeometry(name);
+    s = { key: name, geometry, material: materials().many[hasSign(geometry) ? 'sign' : 'solid'], depth: materials().solidDepth, cast: true, receive: !name.startsWith('item_') };
     sources.set(name, s);
   }
   return s;
@@ -422,7 +423,7 @@ function footing(w, d, cell = 'block', alpha = 1) {
   if (!s) {
     const b = new Builder(null, 1);
     b.decal(cell, 0, 0, 1, 1, { alpha });
-    s = { key, geometry: b.buildDecals(), material: materials().decal, order: 1 };
+    s = { key, geometry: b.buildDecals(), material: materials().many.decal, order: 1 };
     sources.set(key, s);
   }
   const stamp = new Stamp(s);
@@ -436,7 +437,7 @@ function glows(name) {
     const b = new Builder(null, 1);
     for (const [x, y, z, r, g, bl, size] of props.get(name).glows) b.glows.push({ x, y, z, r, g, b: bl, size });
     const geometry = b.buildGlows();
-    sources.set(key, geometry && { key, geometry, material: materials().glow, order: 4 });
+    sources.set(key, geometry && { key, geometry, material: materials().many.glow, order: 4 });
   }
   const s = sources.get(key);
   return s ? new Stamp(s) : null;
