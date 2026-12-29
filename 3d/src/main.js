@@ -10,6 +10,7 @@ import { CONTINUE_PRICES, DIFFICULTIES, HATS, HINTS, ITEMS, LETTERS, OBSTACLES, 
 import { createRun, paceOf, isDusk, worldAt, worldIndexAt } from './sim.js';
 import { createPlayground } from './playground.js';
 import { openSave, POWERS } from './save.js';
+import { createGamepad } from './gamepad.js';
 import { createInput } from './input.js';
 import { createUi, number } from './ui.js';
 import { createView, KNOCK_BACK } from './view.js';
@@ -56,11 +57,15 @@ let backTo = 'title';
 let picking = null; // ステージえらびで、いま選んでいる面。走っている面は run.state.stage
 const misses = {}; // 面の id → つづけて しっぱいした数。何回かつづいたら、あわバリアを わたす
 let usingKeys = !window.matchMedia('(pointer: coarse)').matches;
+let usingPad = false; // コントローラーで遊んでいる (usingKeys も true)
+let deafUntil = 0; // この時刻まで、コントローラーの けってい を数えない
 const queue = []; // 次のコマで sim に渡す操作
 let missionsSeen = save.data.missions.done.length; // ミッションの画面で、もう見た「できた」の数
 
 const buzz = (pattern) => {
-  if (save.data.settings.vibration) navigator.vibrate?.(pattern);
+  if (!save.data.settings.vibration) return;
+  if (usingPad) pad.rumble(pattern);
+  else navigator.vibrate?.(pattern);
 };
 
 // ---------------------------------------------------------------------------
@@ -148,8 +153,11 @@ const input = createInput({
 
 /** options: { focus: 選んでおくボタン, slide: 前の画面の部品をすべらせて消す } */
 function showScreen(name, options) {
+  // ぶつかる直前の連打で、つづきの貝がらを はらったり、けっかを飛ばしたりしないように
+  if (screen === 'run' && name !== 'pause') deafUntil = performance.now() + 700;
   screen = name;
   ui.show(name, options);
+  if (usingPad && !options?.focus && !['run', 'story'].includes(name)) ui.focusMain();
   input.clear();
   queue.length = 0;
   layout();
@@ -224,7 +232,7 @@ function openPanel(name) {
     view.miku.setMood('happy');
     picked = null;
     fillShop(true);
-    ui.shopHint(usingKeys ? 'ドラッグで くるくる まわせるよ' : 'ゆびで くるくる まわせるよ');
+    ui.shopHint(usingPad ? 'L・R で くるくる まわせるよ' : usingKeys ? 'ドラッグで くるくる まわせるよ' : 'ゆびで くるくる まわせるよ');
   }
   if (name === 'missions') missionsSeen = save.data.missions.done.length;
   if (name === 'missions') ui.missions(save.data.missions.slots.map((m) => ({ ...m, done: false })), save.data.missions.done.length);
@@ -528,15 +536,15 @@ function showResult({ list, badge, rank, mode, score, dist, told }) {
 // ---------------------------------------------------------------------------
 
 const HINT_TEXT = {
-  move: ['よこに スワイプして よけよう！', '← → キーで よけよう！', 'ボタンで よこに よけよう！'],
-  jump: ['タップで ジャンプ！', 'スペースキーで ジャンプ！', 'きいろの ボタンで ジャンプ！'],
-  slide: ['したに スワイプで すべろう！', '↓ キーで すべろう！', 'したむきの ボタンで すべろう！'],
-  stomp: ['ジャンプして うえから ふもう！', 'ジャンプして うえから ふもう！', 'ジャンプして うえから ふもう！'],
+  move: ['よこに スワイプして よけよう！', '← → キーで よけよう！', 'ボタンで よこに よけよう！', 'スティックを よこに たおして よけよう！'],
+  jump: ['タップで ジャンプ！', 'スペースキーで ジャンプ！', 'きいろの ボタンで ジャンプ！', 'ボタンを おして ジャンプ！'],
+  slide: ['したに スワイプで すべろう！', '↓ キーで すべろう！', 'したむきの ボタンで すべろう！', 'スティックを したに たおして すべろう！'],
+  stomp: ['ジャンプして うえから ふもう！', 'ジャンプして うえから ふもう！', 'ジャンプして うえから ふもう！', 'ジャンプして うえから ふもう！'],
 };
 let coachStep = 'move';
 
 function coach(waiting) {
-  ui.coach(coachStep, HINT_TEXT[coachStep][usingKeys ? 1 : save.data.settings.buttons ? 2 : 0], waiting);
+  ui.coach(coachStep, HINT_TEXT[coachStep][usingPad ? 3 : usingKeys ? 1 : save.data.settings.buttons ? 2 : 0], waiting);
 }
 
 const at = (e, up = 1.2) => view.project(e.x ?? run.state.player.x, up, Math.min(1, run.state.travel - (e.d ?? run.state.travel)));
@@ -729,6 +737,7 @@ const hints = {
     const { found, seen } = save.data.story;
     const next = seen ? nextLetterOf(found) : null; // お話を聞く前は、まだ何のことか分からない
     const goal = next ? [`${found === LETTERS.length - 1 ? 'さいごの' : 'つぎの'} もじは ${PLACES[next.world]}に あるよ`] : [];
+    if (usingPad) return ['スティックで えらんで、ボタンで けってい', ...goal];
     if (lobby.mode === 'movie') return [...goal, usingKeys ? '← → ↑ ↓ で うごかして あそべるよ' : 'さわって あそべるよ'];
     const ability = { pink: usingKeys ? 'スペースを おしっぱなしで ふわふわ' : 'おしっぱなしで ふわふわ とべるよ', yellow: '貝がらが でたら キャッチ！', red: 'ジャンプちゅうに もう1回 ジャンプ！' }[save.data.color];
     return usingKeys
@@ -1108,7 +1117,7 @@ function stepRun(dt) {
   const slow = hitStop > 0 && !calmQuery.matches ? 0.05 : storyLeft > 0 ? 0.4 : 1;
   hitStop = Math.max(0, hitStop - dt);
   storyLeft = Math.max(0, storyLeft - dt);
-  const events = run.step(dt * slow, { actions: queue.splice(0), hold: input.hold });
+  const events = run.step(dt * slow, { actions: queue.splice(0), hold: input.hold || pad.hold });
   const { state } = run;
   for (const e of events) {
     react(e, state);
@@ -1135,7 +1144,7 @@ function stepToy(dt) {
   ui.beat((musicBeat() ?? lobby.beat) * BEAT);
   hints.tick(dt);
   if (lobby.mode !== 'play') return;
-  const events = toy.step(dt, { actions: queue.splice(0), hold: input.hold, dir: input.dir });
+  const events = toy.step(dt, { actions: queue.splice(0), hold: input.hold || pad.hold, dir: input.dir });
   for (const e of events) onToyEvent[e.type]?.(e);
   if (toy.state.dizzyLeft > 0) view.fx.dizzyStars(toy.state.player.x, toy.state.player.y + 1.75, 0.1, toy.state.time);
   if (moodLeft > 0 && (moodLeft -= dt) <= 0 && toy.state.dizzyLeft <= 0) view.miku.setMood('normal');
@@ -1146,7 +1155,9 @@ let lost = false; // 端末に、絵を描く道具 (WebGL) を取り上げら�
 let manual = false; // テストで時間を手で進めているとき
 function frame(now) {
   requestAnimationFrame(frame);
-  if (manual || lost) return;
+  if (lost) return;
+  pad.poll(performance.now(), document.hasFocus());
+  if (manual) return;
   const dt = view.next(now);
   if (dt !== null) advance(dt);
 }
@@ -1185,8 +1196,20 @@ function showHint() {
 // キーボードと、端末の都合
 // ---------------------------------------------------------------------------
 
+/** いまの画面を閉じる・とめる。することがなければ false */
+function stepBack() {
+  if (ui.cancelDialog) ui.cancelDialog();
+  else if (screen === 'run') pause();
+  else if (screen === 'pause') resume();
+  else if (['shop', 'missions', 'records', 'album', 'settings', 'stages'].includes(screen)) closePanel();
+  else if (screen === 'clear') goTitle();
+  else return false;
+  return true;
+}
+
 window.addEventListener('keydown', (e) => {
   usingKeys = true;
+  setPad(false);
   const { key } = e;
   if (screen === 'story') {
     if (key === 'Escape') theater.skip();
@@ -1197,13 +1220,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (key === 'Escape' || key === 'p' || key === 'P') {
-    if (ui.cancelDialog) ui.cancelDialog();
-    else if (screen === 'run') pause();
-    else if (screen === 'pause') resume();
-    else if (['shop', 'missions', 'records', 'album', 'settings', 'stages'].includes(screen)) closePanel();
-    else if (screen === 'clear') goTitle();
-    else return;
-    e.preventDefault();
+    if (stepBack()) e.preventDefault();
     return;
   }
   if (screen === 'title' && key === 'Enter' && !document.activeElement?.matches('button')) {
@@ -1218,7 +1235,62 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('pointerdown', (e) => {
   usingKeys = e.pointerType === 'mouse';
+  setPad(false);
 }, true);
+
+// コントローラー。走っている間は、4 つの丸ボタンの どれでもジャンプ
+const ARROW = { left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown' };
+const PLAY = { left: 'left', right: 'right', up: 'jump', down: 'down', ok: 'jump', back: 'jump', other: 'jump', l: 'down', r: 'down' };
+let toldSound = false;
+
+function setPad(on) {
+  if (usingPad === on) return;
+  usingPad = on;
+  ui.padMode(on);
+  if (screen === 'title') hints.show();
+}
+
+const pad = createGamepad({
+  read: () => navigator.getGamepads?.() ?? [],
+  onPress(name, again) {
+    if (screen === 'loading') return;
+    usingKeys = true;
+    setPad(true);
+    if (!again) wakeSound();
+    if (ui.cancelDialog) {
+      // 下の「えらぶ」へ
+    } else if (screen === 'run') {
+      if (again) return;
+      if (name === 'menu') pause();
+      else queue.push(PLAY[name]);
+      return;
+    } else if (screen === 'story') {
+      if (name === 'menu') theater.skip();
+      else if (!again && ['ok', 'back', 'other'].includes(name)) theater.next();
+      return;
+    }
+    if (ARROW[name]) ui.moveFocus(ARROW[name]);
+    else if (name === 'l' || name === 'r') {
+      if (screen === 'shop') view.dragSpin(name === 'l' ? -0.8 : 0.8);
+    }
+    else if (performance.now() < deafUntil) return;
+    else if (name === 'ok') ui.pressFocus();
+    else if (name === 'back') stepBack();
+    else if (name === 'menu' && screen === 'title' && !ui.cancelDialog) pressStart();
+    else if (name === 'menu') stepBack();
+  },
+  onLost: pause, // 電池が切れたときなど
+});
+
+/** ブラウザは、コントローラーのボタンだけでは音を出させてくれないことがある */
+function wakeSound() {
+  if (isAudioRunning()) return;
+  unlockAudio();
+  if (toldSound || screen !== 'title') return;
+  toldSound = true;
+  setTimeout(() => { if (!isAudioRunning()) ui.toast('がめんを 1かい さわると、おとが でるよ'); }, 600);
+}
+
 // マウスや指で押したボタンに選択が残ると、スペースキーのジャンプがボタン押しになってしまう
 window.addEventListener('pointerup', () => {
   if (screen === 'title') setTimeout(() => screen === 'title' && ui.blurTouch(), 0);

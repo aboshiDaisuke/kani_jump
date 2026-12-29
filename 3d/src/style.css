@@ -133,7 +133,9 @@ svg { display: block; }
 i[data-icon], .icon { display: block; width: 24px; height: 24px; flex: none; }
 i[data-icon] svg, .icon svg { width: 100%; height: 100%; }
 
-:focus-visible { outline: 4px solid #1f6fd6; outline-offset: 3px; box-shadow: 0 0 0 3px #fff !important; }
+:focus-visible, .pad button:focus { outline: 4px solid #1f6fd6; outline-offset: 3px; box-shadow: 0 0 0 3px #fff !important; }
+/* 指の絵は、コントローラーでは まぎらわしい */
+.pad #coach-hand { display: none; }
 
 /* ---------- 生地 ---------- */
 

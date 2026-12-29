@@ -651,6 +651,22 @@ export function createUi(on) {
       document.activeElement?.blur?.();
     },
 
+    /** コントローラーで遊んでいる間は、選んでいるボタンに いつも印をつける */
+    padMode(on) {
+      $('app').classList.toggle('pad', on);
+    },
+    /** いちばん大事なボタンを選ぶ */
+    focusMain() {
+      const list = all('button:not(:disabled)', screens[api.current]).filter((b) => b.offsetParent);
+      (list.find((b) => b.classList.contains('primary')) ?? list[0])?.focus({ preventScroll: true });
+    },
+    /** 選んでいるボタンを押す。何も選んでいなければ、まず選ぶ */
+    pressFocus() {
+      const now = document.activeElement;
+      if (now?.matches('button') && screens[api.current]?.contains(now) && now.offsetParent) now.click();
+      else api.focusMain();
+    },
+
     /** 矢印キーで、その向きにある近くのボタンへ移る */
     moveFocus(key) {
       const root = screens[api.current];
@@ -658,7 +674,7 @@ export function createUi(on) {
       if (!list.length) return;
       const now = document.activeElement;
       if (!list.includes(now)) {
-        (list.find((b) => b.classList.contains('primary')) ?? list[0]).focus({ preventScroll: true });
+        api.focusMain();
         return;
       }
       const center = (b) => {
@@ -674,7 +690,7 @@ export function createUi(on) {
         const along = (c.x - from.x) * ux + (c.y - from.y) * uy;
         const across = Math.abs((c.x - from.x) * uy) + Math.abs((c.y - from.y) * ux);
         if (along < 4) continue;
-        const cost = along + across * 2.2;
+        const cost = along + across * 2.2 + (across > along ? 5000 : 0); // ななめ 45 度より外は、ほかに ないときだけ
         if (cost < bestCost) [best, bestCost] = [b, cost];
       }
       best?.focus();
