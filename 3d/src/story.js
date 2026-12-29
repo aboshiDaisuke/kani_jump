@@ -42,7 +42,7 @@ export const SCENES = [
       say('きれいな 貝がらを、ひろってきて。', 'ask', 'happy', 5, 'owner'),
       say('いってきまーす！', 'sendoff', 'happy', 5, 'miku'),
       say('ところが、つよい かぜが ぴゅーっ！', 'scatter', 'surprised', 0),
-      say('わたしの なまえ、なんだっけ？', 'look', 'surprised', 0, 'miku'),
+      say('ぼくの なまえ、なんだっけ？', 'look', 'surprised', 0, 'miku'),
       say('さがしに いこう！', 'run', 'happy', 0, 'miku'),
     ],
   },
@@ -58,7 +58,7 @@ export const SCENES = [
     id: 'voices', world: 'town', title: 'よんでくれた こえ', line: '『く』が あった！',
     beats: [
       say('まちの みんなが、手を ふってくれた。', 'recall', 'happy', 2),
-      say('だれかが、わたしを よんでくれたんだ。', 'look', 'normal', 2, 'miku'),
+      say('だれかが、ぼくを よんでくれたんだ。', 'look', 'normal', 2, 'miku'),
       say('みく…。その つづきは？', 'run', 'surprised', 2, 'miku'),
     ],
   },
@@ -79,12 +79,12 @@ export const SCENES = [
     ],
   },
   {
-    id: 'name', world: 'beach', title: 'わたしの なまえ', line: '『ん』が あった！',
+    id: 'name', world: 'beach', title: 'ぼくの なまえ', line: '『ん』が あった！',
     beats: [
       say('なふだに、もじが ぜんぶ そろった！', 'stand', 'surprised', 5),
       say('たびで あった みんなが、きてくれた。', 'gather', 'happy', 5),
       say('せーの！ みくちゃーん！', 'call', 'happy', 5),
-      say('そう！ わたしは、みくちゃん！', 'jump', 'happy', 5, 'miku'),
+      say('そう！ ぼくは、みくちゃん！', 'jump', 'happy', 5, 'miku'),
       say('おかえり、みくちゃん！', 'welcome', 'surprised', 5, 'owner'),
       say('ただいま！ 貝がら、いっぱい ひろったよ。', 'hug', 'happy', 5, 'miku'),
       say('あの日の 手は、この 手だったんだ。', 'hug', 'happy', 5, 'miku'),
