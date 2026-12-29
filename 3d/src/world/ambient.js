@@ -67,10 +67,10 @@ function fireflies(low) {
   });
 }
 
-function petals(low) {
+function petals(low, { count = [18, 46], color = '#f5b8c8', gold = 0.6 } = {}) {
   return drift({
-    count: low ? 18 : 46, box: [30, 7, 48], size: 0.15, color: '#f5b8c8', fall: 0.45, wobble: 1.1, seed: 8,
-    fragment: 'float s = uTime * (1.0 + vRnd.x * 2.0) + vRnd.y * 6.28; mat2 m = mat2(cos(s), -sin(s), sin(s), cos(s)); q = m * q; q.y *= 1.4 + 1.6 * abs(sin(s * 0.7)); if (length(q) > 0.85) discard; gl_FragColor = vec4(mix(uColor, vec3(0.95, 0.75, 0.35), step(0.6, vRnd.z)), 0.95 * vFade);',
+    count: count[low ? 0 : 1], box: [30, 7, 48], size: 0.15, color, fall: 0.45, wobble: 1.1, seed: 8,
+    fragment: `float s = uTime * (1.0 + vRnd.x * 2.0) + vRnd.y * 6.28; mat2 m = mat2(cos(s), -sin(s), sin(s), cos(s)); q = m * q; q.y *= 1.4 + 1.6 * abs(sin(s * 0.7)); if (length(q) > 0.85) discard; gl_FragColor = vec4(mix(uColor, vec3(0.95, 0.75, 0.35), step(${gold.toFixed(2)}, vRnd.z)), 0.95 * vFade);`,
   });
 }
 
@@ -200,7 +200,7 @@ export class Ambient {
   }
 
   build(low) {
-    this.sets = { beach: [gulls()], town: [petals(low)], festival: [fireworks(low), fireflies(low)], snow: [snowfall(low)] };
+    this.sets = { gotanda: [petals(low, { count: [34, 90], color: '#ffc3d6', gold: 1.01 })], beach: [gulls()], town: [petals(low)], festival: [fireworks(low), fireflies(low)], snow: [snowfall(low)] };
     for (const o of Object.values(this.sets).flat()) {
       o.renderOrder = 5;
       o.visible = false;

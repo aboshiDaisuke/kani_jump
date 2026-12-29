@@ -1,9 +1,7 @@
-// ステージ。4 つの世界に 5 面ずつ、ぜんぶで 20 面。ことばと数字の表だけを置く (画面や three.js にはさわらない)。
+// ステージ。1 つの世界に 5 面ずつ。ことばと数字の表だけを置く (画面や three.js にはさわらない)。
 //
 // どの面も種が決まっていて、コースはいつも同じ。難しさの 3 つ (かんたん〜むずかしい) とは別で、面が進むほど むずかしくなる。
 // 星は 3 つ。1 つ目は ゴールすること、のこりの 2 つは targets。どれも 1 回取れば なくならず、別々の回で取ってもよい。
-
-import { WORLDS } from './config.js';
 
 export const STAGES_PER_WORLD = 5;
 export const STAR_REWARD = 30; // はじめて取った星 1 つで もらえる貝がら
@@ -26,7 +24,14 @@ const target = ([stat, goal]) => ({ stat, goal, icon: TARGETS[stat].icon, text: 
  * focus: よく出る障害物 (patterns.js の文字)。tier: 部品のいちばん上の段。deck: 部品表のどの段を見るか
  * length は 30 の倍数 (ゴールの門が、景色の区切りに立つ)
  */
-const TABLE = [
+const GOTANDA = [
+  { name: 'とうきょうの あさ', length: 270, deck: 'easy', tier: 0, focus: '', seed: 2, targets: [['gathered', 20], ['lines', 1]] },
+  { name: 'かいさつ ぴょん', length: 270, deck: 'easy', tier: 0, focus: 'Ll', seed: 4, targets: [['gathered', 20], ['nearMiss', 1]] },
+  { name: 'スーツねこと ごあいさつ', length: 300, deck: 'easy', tier: 1, focus: 'Cc', seed: 5, targets: [['stomps', 2], ['gathered', 25]] },
+  { name: 'タクシーが くるよ', length: 300, deck: 'tier', tier: 1, focus: 'Mm', seed: 6, targets: [['nearMiss', 1], ['gathered', 25]] },
+  { name: 'ゆうやけ めぐろがわ', length: 300, deck: 'easy', tier: 1, focus: '', dusk: true, seed: 4, targets: [['gathered', 30], ['lines', 2]] },
+];
+const BEACH_TO_SNOW = [
   // なみうちビーチ
   { name: 'はじめの いっぽ', length: 300, deck: 'easy', tier: 0, focus: '', seed: 3, targets: [['gathered', 25], ['lines', 1]] },
   { name: 'ぴょんぴょん なみうちぎわ', length: 330, deck: 'easy', tier: 1, focus: 'Ll', seed: 65, targets: [['gathered', 30], ['nearMiss', 1]] },
@@ -53,13 +58,25 @@ const TABLE = [
   { name: 'さいごの ぼうけん', length: 780, deck: 'tier', tier: 4, focus: '', dusk: true, seed: 2, targets: [['stomps', 7], ['bestMultiplier', 3]] },
 ];
 
-export const STAGES = TABLE.map(({ name, length, deck, tier, focus, dusk = false, seed, targets }, index) => {
-  const t = index / (TABLE.length - 1);
+/**
+ * 遊ぶ順。key: 記録に使う面の名前の頭 (いちど決めたら変えない。並びが変わっても、取った星がなくならない)
+ * t: 速さと すき間の決まる むずかしさ。0 = はじめの いっぽ、1 = さいごの ぼうけん
+ */
+const COURSES = [
+  { key: 'g', worlds: ['gotanda'], rows: GOTANDA, t: (i) => -0.16 + 0.03 * i },
+  { key: '', worlds: ['beach', 'town', 'festival', 'snow'], rows: BEACH_TO_SNOW, t: (i) => i / (BEACH_TO_SNOW.length - 1) },
+];
+const ALL = COURSES.flatMap(({ key, worlds, rows, t }) => rows.map((r, i) => ({
+  ...r, t: t(i), id: `${key}${Math.floor(i / STAGES_PER_WORLD) + 1}-${(i % STAGES_PER_WORLD) + 1}`, world: worlds[Math.floor(i / STAGES_PER_WORLD)],
+})));
+/** ステージえらびに並べる世界の順 */
+export const STAGE_WORLDS = COURSES.flatMap((c) => c.worlds);
+
+export const STAGES = ALL.map(({ id, world, t, name, length, deck, tier, focus, dusk = false, seed, targets }, index) => {
   const startSpeed = mix(9.5, 17, t);
   return {
-    index,
-    id: `${Math.floor(index / STAGES_PER_WORLD) + 1}-${(index % STAGES_PER_WORLD) + 1}`,
-    world: WORLDS[Math.floor(index / STAGES_PER_WORLD)].id,
+    index, id, world,
+    label: `${Math.floor(index / STAGES_PER_WORLD) + 1}-${(index % STAGES_PER_WORLD) + 1}`, // 画面に出す番号
     name, length, dusk, seed,
     stars: [{ text: 'ゴールする', stat: null, goal: 1, icon: 'home' }, ...targets.map(target)],
     // config.js の DIFFICULTIES の 1 行と同じ形
@@ -67,7 +84,7 @@ export const STAGES = TABLE.map(({ name, length, deck, tier, focus, dusk = false
       id: 'stage', name: 'ステージ',
       startSpeed, maxSpeed: startSpeed + mix(2, 6, t), speedPerMeter: 0.007,
       tempo: [mix(1.4, 1.08, t), mix(1.3, 0.98, t)], gap: [mix(1.4, 0.8, t), mix(1.1, 0.68, t)],
-      ramp: length, streak: Math.round(mix(3, 5, t)),
+      ramp: length, streak: Math.round(mix(3, 5, Math.max(0, t))),
       tiers: [deck], tierStart: Array(tier + 1).fill(0), tierWeight: [1, 0.8, 0.5, 0.3, 0.2],
       approach: mix(0.6, 1, Math.min(1, t * 2.5)), gift: null, focus,
     },

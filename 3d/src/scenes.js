@@ -27,7 +27,8 @@ function blowAway(t, props) {
 }
 
 /** 仲間の立つ所 [x, カメラ側へ何 m] と、かけつけてくる元の所 */
-const SPOTS = [[-2.55, 0], [-1.3, 1.6], [1.3, 1.6], [2.55, 0]];
+const SPOT = { beach: [-2.55, 0], town: [-1.3, 1.6], festival: [1.3, 1.6], snow: [2.55, 0], gotanda: [1.9, -2.3] };
+const SPOTS = FRIENDS.map((world) => SPOT[world]);
 const friends = FRIENDS.map((world, i) => ({ prop: true, obstacle: 'critter', world, x: SPOTS[i][0], gap: SPOTS[i][1] }));
 const hop = (t, height) => Math.max(0, Math.sin(t)) * height;
 function comeRunning(t, props) {
@@ -44,8 +45,8 @@ function callOut(t, props) {
 }
 
 /** 広報ちゃんがいるあいだ、仲間は 2 人のうしろで見守る */
-const BEHIND = [[-2.85, -1.2], [-1.8, -0.8], [2.55, -1.3], [3.6, -1.3]];
-const watching = FRIENDS.map((world, i) => ({ prop: true, obstacle: 'critter', world, x: BEHIND[i][0], gap: BEHIND[i][1] }));
+const BEHIND = { beach: [-2.85, -1.2], town: [-1.8, -0.8], festival: [2.55, -1.3], snow: [3.6, -1.3], gotanda: [-1.05, -2.2] };
+const watching = FRIENDS.map((world) => ({ prop: true, obstacle: 'critter', world, x: BEHIND[world][0], gap: BEHIND[world][1] }));
 
 /**
  * 広報ちゃん (みくちゃんの飼い主)。owner(t) = そのときの居場所とポーズ (kouhou.js の update に渡す)。
@@ -127,7 +128,7 @@ const ACTS = {
 };
 
 /** その世界の、見ばえのする所 (m) */
-const PLACE = { beach: 1850, town: 700, festival: 1000, snow: 1420 };
+const PLACE = { gotanda: 182, beach: 1850, town: 700, festival: 1000, snow: 1420 };
 
 /**
  * 1 つの場面を、1 行 = 1 カットの一覧にする。

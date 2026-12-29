@@ -22,7 +22,7 @@ export const STORY_ACTS = {
   run: '元気に走り出す',
   recall: '景色を見上げる みくちゃんを、ゆっくり回りこんで見せる',
   jump: 'うれしくて跳びはねる',
-  gather: '4 つの世界で会った 仲間が、みくちゃんのまわりに集まる',
+  gather: '旅で会った 仲間が、みくちゃんのまわりに集まる',
   call: '仲間がいっせいに跳ねて、名前を呼ぶ',
   ask: '広報ちゃんが しゃがんで、みくちゃんに おつかいを たのむ',
   sendoff: '広報ちゃんが手をふって、みくちゃんを見送る',
@@ -34,7 +34,7 @@ const say = (text, act, mood, tag, speaker = null) => ({ text, act, mood, tag, s
 
 export const SCENES = [
   {
-    id: 'start', world: 'beach', title: 'はじまり',
+    id: 'start', world: 'gotanda', title: 'はじまり',
     beats: [
       say('みくちゃんは、てづくりの ぬいぐるみ。', 'stand', 'happy', 5),
       say('だいじな なふだに、5つの もじ。', 'stand', 'happy', 5),
@@ -47,11 +47,11 @@ export const SCENES = [
     ],
   },
   {
-    id: 'sea', world: 'beach', title: 'なみの おと', line: '『み』が あった！',
+    id: 'sakura', world: 'gotanda', title: 'さくらの まち', line: '『み』が あった！',
     beats: [
-      say('ざざーん。なみの おとが する。', 'recall', 'normal', 1),
-      say('はじめて うみを みたひ、うれしかったなあ。', 'jump', 'happy', 1, 'miku'),
-      say('つぎの もじは、まちの ほうだ！', 'run', 'happy', 1, 'miku'),
+      say('ひらひら。さくらが まって いる。', 'recall', 'normal', 1),
+      say('はじめて おさんぽした ひ、うれしかったなあ。', 'jump', 'happy', 1, 'miku'),
+      say('つぎの もじは、となりの まちだ！', 'run', 'happy', 1, 'miku'),
     ],
   },
   {
@@ -75,7 +75,7 @@ export const SCENES = [
     beats: [
       say('ひとりぼっちの、さむい ゆきの よる。', 'recall', 'normal', 4),
       say('だれかの てが、ぎゅっと してくれた。', 'stand', 'happy', 4, 'miku'),
-      say('のこりは 1つ。うみへ かえろう！', 'run', 'happy', 4, 'miku'),
+      say('のこりは 1つ。うみへ いこう！', 'run', 'happy', 4, 'miku'),
     ],
   },
   {
@@ -94,7 +94,7 @@ export const SCENES = [
 ];
 
 /** 世界の、短い呼び名 (つぎの文字のありかを伝えるとき) */
-export const PLACES = { beach: 'うみ', town: 'まち', festival: 'おまつり', snow: 'ゆきの くに' };
+export const PLACES = { gotanda: 'ごたんだ', beach: 'うみ', town: 'まち', festival: 'おまつり', snow: 'ゆきの くに' };
 
 /** おわりに集まる仲間 (それぞれの世界の critter) */
 export const FRIENDS = WORLDS.map((w) => w.id);

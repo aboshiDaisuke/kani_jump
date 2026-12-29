@@ -1,4 +1,4 @@
-"""4 つの世界の、踏める敵 = お話の仲間 (ヤドカリ・おそうじロボット・ちびおばけ・ミニ雪だるま)。
+"""5 つの世界の、踏める敵 = お話の仲間 (ヤドカリ・おそうじロボット・ちびおばけ・ミニ雪だるま・スーツねこ)。
 
 お話の場面では、みくちゃんのとなりに大きく映る。部品の継ぎ目が見えないよう、体は meld() で 1 つにとけあわせる。
 """
@@ -347,8 +347,69 @@ for s in (-1, 1):  # 小枝の腕と、ミトン
     cuff = lathe([(0.040, -0.014), (0.052, -0.010), (0.054, 0.012), (0.040, 0.018)], 18, False, sharp=180)
     p.add(cuff._apply(Matrix.Translation(c - d * 0.040) @ Vector((0, 0, 1)).rotation_difference(d).to_matrix().to_4x4()).mat("fabric", "#fff3e2", 0.95))
 
+# --- スーツねこ (五反田) ------------------------------------------------------
+p = Prop("gotanda_critter", ao=0.3)
+SUIT, FURC = "#2f4a86", "#ffffff"
+body = meld([lathe([(max(0, v.x), v.z) for v in bend([(0, 0, 0.07), (0.17, 0, 0.075), (0.215, 0, 0.15), (0.205, 0, 0.27), (0.150, 0, 0.375), (0, 0, 0.40)], 4)], 28, False, sharp=180)]
+            + [ball(0.08, 14, 10).scale(1.0, 1.35, 0.72).at(s * 0.092, -0.045, 0.052) for s in (-1, 1)]
+            + [limb([(-0.165, -0.02, 0.315), (-0.285, -0.075, 0.255), (-0.315, -0.10, 0.185)], [0.060, 0.052, 0.046], 12),
+               limb([(0.165, -0.02, 0.315), (0.285, -0.10, 0.375), (0.325, -0.14, 0.470)], [0.060, 0.052, 0.046], 12)], 0.011, 3, 2600)
+
+
+def suit(v):
+    if v.z < 0.095:
+        return srgb("#4a2f22")  # くつ
+    if (v.x < -0.27 and v.z < 0.205) or (v.x > 0.27 and v.z > 0.445):
+        return srgb("#ffffff")  # 手
+    if (v.x < -0.27 and v.z < 0.222) or (v.x > 0.27 and v.z > 0.425):
+        return srgb("#f3f6ff")  # そで口
+    return srgb("#24396a") if v.z < 0.15 and abs(v.x) < 0.012 else srgb(SUIT)
+
+
+p.add(body.mat("fabric", (1, 1, 1), 0.85).grade(suit))
+front = Face(body)
+for k, (w, z0, z1, c, o) in enumerate(((0.080, 0.375, 0.215, "#ffffff", 0.004), (0.026, 0.368, 0.232, "#ef4a4a", 0.012))):
+    def chest(u, v, w=w, z0=z0, z1=z1, o=o, k=k):  # シャツと、赤いネクタイ
+        half = w * (1 - v) + 0.002 if k == 0 else w * (0.62 + 0.55 * math.sin(PI * min(1, v * 1.05)) * v) * (1 if v < 0.82 else (1 - v) / 0.18 + 0.05)
+        q, n = front.at((u - 0.5) * 2 * half, z0 + (z1 - z0) * v)
+        return q + n * o
+    p.add(fit_normals(sheet(chest, 6, 9, thick=0.006, w=0.1, h=0.15), (0, -1, 0)).mat("plain", c, 0.6))
+for z in (0.20, 0.16):
+    p.add(front.stud(ball(0.0115, 10, 6).scale(1, 0.5, 1).mat("plain", "#ffd35a", 0.3, 0.5), 0.004, z, 0.002))
+ears = [slab([(-0.075, -0.03), (0.075, -0.03), (0.018, 0.115), (-0.018, 0.115)], 0.07, 0.02).rx(90).ry(s * 20).at(s * 0.150, 0.035, 0.690) for s in (-1, 1)]
+head = meld([ball(0.232, 26, 18).scale(1.10, 0.92, 0.86).at(0, -0.01, 0.560), ball(0.10, 18, 12).scale(1.25, 0.8, 0.72).at(0, -0.175, 0.505)] + ears, 0.011, 3, 3200)
+
+
+def patch(v):
+    edge = 0.05 * noise.noise(v * 11)
+    if v.z > 0.565 + edge and v.x > 0.035 + edge:
+        return srgb("#f39a3d")
+    if v.z > 0.585 + edge and v.x < -0.055 + edge:
+        return srgb("#5a4a46")
+    return srgb("#fffaf2")
+
+
+p.add(head.mat("plain", (1, 1, 1), 0.7).grade(patch))
+face = Face(head)
+for s in (-1, 1):
+    for q in bean(0.034, 0.046):
+        p.add(face.stud(q, s * 0.096, 0.560, -0.003))
+    p.add(face.stud(ball(1, 14, 8).scale(0.034, 0.007, 0.021).mat("plain", "#ff9aa8", 0.7), s * 0.170, 0.500))
+    for k in (0, 1):  # ひげ
+        e, _ = face.at(s * 0.125, 0.512 - k * 0.022)
+        p.add(tube([e, e + Vector((s * 0.085, -0.028, 0.012 - k * 0.026)), e + Vector((s * 0.160, -0.030, 0.014 - k * 0.052))], [0.0055, 0.0045, 0.002], 5).mat("plain", "#6a5b55", 0.5))
+p.add(face.stud(ball(1, 14, 9).scale(0.021, 0.013, 0.014).mat("plain", "#ff7f95", 0.35), 0, 0.532, 0.002))
+for s in (-1, 1):
+    p.add(face.line(smile(0.027, s * 0.027, 0.512, 0.015), 0.0062).mat("plain", "#6a3a34", 0.4))
+    p.add(slab([(-0.036, 0), (0.036, 0), (0.006, 0.068), (-0.006, 0.068)], 0.008).rx(90).ry(s * 20).at(s * 0.158, -0.012, 0.705).mat("plain", "#ffb3c0", 0.7))
+p.add(limb([(0.06, 0.17, 0.13), (0.14, 0.28, 0.16), (0.20, 0.30, 0.30), (0.15, 0.29, 0.42)], [0.036, 0.034, 0.031, 0.024], 12).mat("plain", (1, 1, 1), 0.7).grade(lambda v: mix(srgb("#fffaf2"), srgb("#f39a3d"), step(0.24, 0.30, v.z))))
+# 右手 (画面の左) のかばん
+p.add(box(0.215, 0.075, 0.140, 0.018, 3).at(-0.325, -0.115, 0.028).mat("plain", "#a5602f", 0.45), box(0.219, 0.079, 0.012, 0.004).at(-0.325, -0.115, 0.108).mat("plain", "#7a4220", 0.5),
+      box(0.030, 0.012, 0.026, 0.004).at(-0.325, -0.157, 0.098).mat("plain", "#ffd35a", 0.3, 0.6),
+      tube([(-0.375, -0.115, 0.165), (-0.368, -0.115, 0.198), (-0.282, -0.115, 0.198), (-0.275, -0.115, 0.165)], 0.0085, 6).mat("plain", "#7a4220", 0.5))
+
 # 「かるい」画質の、遊んでいるとき用。同じ形を、部品ごとに間引く
-for name in ("beach", "town", "festival", "snow"):
+for name in ("beach", "town", "festival", "snow", "gotanda"):
     fine = REGISTRY[f"{name}_critter"]
     p = Prop(f"{name}_critter_lite", ao=fine.ao)
     p.parts = [thin(q, 0.24) for q in fine.parts]

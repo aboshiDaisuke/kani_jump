@@ -41,7 +41,7 @@ test('どの色でも、ぶつからず、物を取らず、場面の世界の�
   }
 });
 
-test('飛んでいく文字は、みくちゃんの顔の前を通らず、終わりには遠くへ行く。仲間は 4 つの世界から 1 人ずつ', () => {
+test('飛んでいく文字は、みくちゃんの顔の前を通らず、終わりには遠くへ行く。仲間は 全部の世界から 1 人ずつ', () => {
   const scatter = shots(0).find((shot) => shot.wind);
   const take = createTake(scatter, 'pink');
   const { state } = take.run;

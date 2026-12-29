@@ -12,7 +12,7 @@ const VIEWS = {
   横: { width: 1280, height: 800, free: { left: 0, right: 0, top: 200, bottom: 170 } },
 };
 
-test('ムービー: 10〜12 カット、1 カット 1.5〜3 秒、4 つの世界が全部出て、小節の頭で 1 周が終わる', () => {
+test('ムービー: 10〜12 カット、1 カット 1.5〜3 秒、全部の世界が出て、小節の頭で 1 周が終わる', () => {
   assert.ok(SHOTS.length >= 10 && SHOTS.length <= 12);
   for (const s of SHOTS) assert.ok(s.beats * BEAT >= 1.5 && s.beats * BEAT <= 3, `${s.id} ${s.beats * BEAT}`);
   assert.deepEqual(new Set(SHOTS.map((s) => s.world)), new Set(WORLDS.map((w) => w.id)));

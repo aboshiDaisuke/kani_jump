@@ -27,12 +27,13 @@ export const MISSIONS = [
   { id: 'double4', text: 'スコア2倍を 4回 とる', stat: 'double', goal: 4, once: false, reward: 140 },
   { id: 'shell200', text: '1回で 貝がらを 200まい あつめる', stat: 'shells', goal: 200, once: true, reward: 200 },
   { id: 'snow', text: 'ゆきの くにに つく', stat: 'snow', goal: 1, once: true, reward: 240 },
+  { id: 'beach', text: 'なみうちビーチに つく', stat: 'beach', goal: 1, once: true, reward: 300 },
   { id: 'combo5', text: 'コンボで スコア 5倍に する', stat: 'bestMultiplier', goal: 5, once: true, reward: 250 },
   { id: 'smash30', text: 'にじスターで 30こ はじきとばす', stat: 'smashes', goal: 30, once: false, reward: 220 },
   { id: 'chain5', text: 'つづけて 5回 ふむ', stat: 'bestChain', goal: 5, once: true, reward: 300 },
   { id: 'dist2000', text: '1回で 2000m はしる', stat: 'dist', goal: 2000, once: true, reward: 350 },
   { id: 'score20000', text: '1回で 20000てん とる', stat: 'score', goal: 20000, once: true, reward: 400 },
-  { id: 'lap', text: '4つの 世界を 1しゅう する', stat: 'worlds', goal: 4, once: true, reward: 400 },
+  { id: 'lap', text: '5つの 世界を 1しゅう する', stat: 'worlds', goal: 5, once: true, reward: 400 },
 ];
 
 const BY_ID = new Map(MISSIONS.map((m) => [m.id, m]));

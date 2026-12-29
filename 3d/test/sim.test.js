@@ -264,7 +264,7 @@ test('続きから遊ぶと、少しのあいだ無敵で走りだす', () => {
 });
 
 test('世界は WORLD_LENGTH ごとに順番に変わり、最後まで行くと最初に戻る', () => {
-  assert.deepEqual([0, 1, 2, 3, 4].map((i) => worldAt(i * WORLD_LENGTH + 1)), [...WORLDS, WORLDS[0]].map((w) => w.id));
+  assert.deepEqual(WORLDS.concat(WORLDS[0]).map((_, i) => worldAt(i * WORLD_LENGTH + 1)), [...WORLDS, WORLDS[0]].map((w) => w.id));
   const run = createRun({ seed: 2, color: 'yellow', startDist: WORLD_LENGTH - 5 });
   const events = [];
   while (run.state.dist < WORLD_LENGTH + 2) events.push(...run.step(FRAME));
@@ -627,20 +627,20 @@ test('お話: 1 回のプレイで、いくつでも見つけられる。5 つ�
   assert.equal(got[5][0], 0);
 });
 
-test('お話: 世界の順番は 始まった所からつづき、「〜につく」は その世界にいること、「1 しゅう」は 4 回わたること', () => {
+test('お話: 世界の順番は 始まった所からつづき、「〜につく」は その世界にいること、「1 しゅう」は 世界の数だけ わたること', () => {
   const missions = [{ id: 'town', progress: 0 }, { id: 'snow', progress: 0 }, { id: 'lap', progress: 0 }];
   const run = createRun({ seed: 2, found: 1, missions });
   run.state.safe = 1e9;
   const done = [];
   const worlds = [run.state.world];
-  while (run.state.dist < WORLD_LENGTH * 4 + 20) {
+  while (run.state.dist < WORLD_LENGTH * 5 + 20) {
     for (const e of run.step(FRAME)) {
       if (e.type === 'missionDone') done.push([e.id, Math.round(run.state.dist / WORLD_LENGTH)]);
       if (e.type === 'worldChanged') worlds.push(e.world);
     }
   }
-  assert.deepEqual(worlds, ['town', 'festival', 'snow', 'beach', 'town']);
-  assert.deepEqual(done, [['town', 0], ['snow', 2], ['lap', 4]]);
+  assert.deepEqual(worlds, ['town', 'festival', 'snow', 'beach', 'gotanda', 'town']);
+  assert.deepEqual(done, [['town', 0], ['snow', 2], ['lap', 5]]);
   assert.equal(startWorldOf(5), 0);
   assert.equal(createRun({ seed: 2, found: 5 }).state.telling, false);
   assert.equal(createRun({ seed: 2 }).state.telling, false);

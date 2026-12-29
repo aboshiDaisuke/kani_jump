@@ -76,10 +76,11 @@ export const HATS = [
 /** 世界。WORLD_LENGTH m ごとに順番に切り替わり、最後まで行ったら最初に戻る */
 export const WORLD_LENGTH = 450;
 export const WORLDS = [
-  { id: 'beach', name: 'なみうちビーチ' },
+  { id: 'gotanda', name: 'とうきょう ごたんだ' },
   { id: 'town', name: 'にぎやかタウン' },
   { id: 'festival', name: 'よるの おまつり' },
   { id: 'snow', name: 'ゆきの くに' },
+  { id: 'beach', name: 'なみうちビーチ' },
 ];
 
 /**
@@ -110,6 +111,7 @@ export const HINTS = {
 
 /** 世界ごとの見た目の割り当て (world.js の createObstacle が使う) */
 export const SKINS = {
+  gotanda: { low: '駅の自動改札', bar: '道の案内板', wall: 'とまっているバス', mover: '走ってくるタクシー', critter: 'スーツねこ', flock: 'カラスの群れ' },
   beach: { low: '砂のおしろ', bar: '流木のゲートと貝の旗', wall: 'ひっくり返った大きなボート', mover: 'ころがるビーチボール', critter: 'ヤドカリ', flock: 'カモメの群れ' },
   town: { low: '工事のバリケード', bar: '踏切のしましまバー', wall: 'とまっているトラック', mover: '走ってくる車', critter: 'おそうじロボット', flock: '鳩の群れ' },
   festival: { low: '横だおしの太鼓', bar: 'ちょうちんの列', wall: '屋台', mover: 'ころがるだるま', critter: 'ちびおばけ', flock: 'コウモリの群れ' },

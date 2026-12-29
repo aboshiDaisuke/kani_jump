@@ -23,6 +23,13 @@ export const LOOKS = {
     lamp: c('#ffffff'), lampPower: 0,
     rim: c('#fff0cf'), rimPower: 0.9, back: c('#8fd2ff'), backPower: 0.35, key: c('#fff6ea'), keyPower: 0.0,
   },
+  gotanda: { // 晴れた春の朝
+    sun: toward(146, 44), sunColor: c('#ffeccb'), sunPower: 4.2,
+    shadow: 0.76, env: 1.3, sky: c('#cfe4ff'), floor: c('#cdb9a8'), fill: 0.85, bounce: c('#8d8580'),
+    haze: 0.0056, hazeTint: c('#eaf2ff'), hazeSun: 1.12, moon: 0, shade: c('#000000'), skyLow: c('#eaf2ff'), skyTop: new THREE.Color(0.86, 1.02, 1.22), skyGain: 1.24, exposure: 1.0, glow: 0.55, local: 0.3, wind: 0.8,
+    lamp: c('#ffffff'), lampPower: 0,
+    rim: c('#ffe2b8'), rimPower: 0.95, back: c('#a4d0ff'), backPower: 0.4, key: c('#fff3e8'), keyPower: 0.0,
+  },
   town: {
     sun: toward(150, 40), sunColor: c('#ffd29a'), sunPower: 4.6,
     shadow: 0.78, env: 1.25, sky: c('#dbe6f7'), floor: c('#d2b08e'), fill: 0.8, bounce: c('#8d8176'),
@@ -56,6 +63,11 @@ const DUSK = {
     skyLow: new THREE.Color(1.75, 1.0, 0.56), skyTop: new THREE.Color(1.15, 0.72, 0.74), hazeTint: new THREE.Color(1.75, 1.0, 0.56), skyGain: 1.12, hazeSun: 1.3, glow: 1.3,
     rim: c('#ff9d5a'), rimPower: 1.6, back: c('#a99bff'), backPower: 0.6, key: c('#ffe0c8'), keyPower: 0.12,
   },
+  gotanda: {
+    sun: toward(120, 17), sunColor: c('#ff9a5c'), sunPower: 3.4, env: 0.68, sky: c('#b09ce0'), floor: c('#c08a78'), fill: 0.75,
+    skyLow: new THREE.Color(1.22, 0.66, 0.6), skyTop: new THREE.Color(0.52, 0.42, 0.78), hazeTint: new THREE.Color(1.22, 0.66, 0.6), skyGain: 0.95, hazeSun: 1.35, glow: 1.8, local: 2.8,
+    rim: c('#ff9660'), rimPower: 1.6, back: c('#8f9bff'), backPower: 0.7, key: c('#ffe0c8'), keyPower: 0.14,
+  },
   town: {
     sun: toward(122, 16), sunColor: c('#ff9550'), sunPower: 3.4, env: 0.7, sky: c('#a99ae0'), floor: c('#c08468'), fill: 0.75,
     skyLow: new THREE.Color(1.2, 0.66, 0.52), skyTop: new THREE.Color(0.62, 0.46, 0.72), hazeTint: new THREE.Color(1.2, 0.66, 0.52), skyGain: 0.95, hazeSun: 1.35, glow: 1.7, local: 2.6,
@@ -76,6 +88,7 @@ export const lookOf = (id, dusk = false) => (dusk ? DUSK_LOOKS : LOOKS)[id];
  */
 export const FILM = {
   beach: { sun: [70, 38], key: 0.7, rim: 2.4 },
+  gotanda: { sun: [92, 46], key: 0.6, rim: 2.4 },
   town: { sun: [98, 50], key: 0.55, rim: 2.6 },
   festival: { sun: [-104, 46], key: 0.55, rim: 3.2 },
   snow: { sun: [58, 25], key: 0.8, rim: 2.6 },

@@ -23,9 +23,10 @@ function play(stage, color, options = {}) {
   return { s, events, shells: shells.size, count: (kind) => [...kinds.values()].filter((k) => k === kind).length };
 }
 
-test('ステージ: 4 つの世界に 5 面ずつ、だんだん長く速くなり、門は景色の区切りに立つ', () => {
+test('ステージ: 全部の世界に 5 面ずつ、だんだん長く速くなり、門は景色の区切りに立つ', () => {
   assert.equal(STAGES.length, WORLDS.length * STAGES_PER_WORLD);
   assert.equal(new Set(STAGES.map((s) => s.id)).size, STAGES.length);
+  assert.deepEqual(new Set(STAGES.map((s) => s.world)), new Set(WORLDS.map((w) => w.id)));
   STAGES.forEach((s, i) => {
     assert.equal(s.length % 30, 0, s.id);
     assert.equal(s.stars.length, 3);

@@ -10,6 +10,7 @@ export { layers, foliageCells, signCells, decalCells };
 const TEX = import.meta.glob('./tex/*.webp', { query: '?url', import: 'default', eager: true });
 const url = (name) => TEX[`./tex/${name}.webp`];
 const MODELS = {
+  gotanda: new URL('../models/gotanda.glb', import.meta.url).href,
   beach: new URL('../models/beach.glb', import.meta.url).href,
   town: new URL('../models/town.glb', import.meta.url).href,
   festival: new URL('../models/festival.glb', import.meta.url).href,
@@ -18,7 +19,10 @@ const MODELS = {
   critters: new URL('../models/critters.glb', import.meta.url).href,
   items: new URL('../models/items.glb', import.meta.url).href,
 };
-const WORLD_IDS = ['beach', 'town', 'festival', 'snow'];
+const WORLD_IDS = ['beach', 'town', 'festival', 'snow']; // 空と地面の絵を持っている世界
+/** 空と地面の絵を、ほかの世界から借りる世界 */
+const BORROW = { gotanda: 'town' };
+export const paintedAs = (world) => BORROW[world] ?? world;
 
 const images = {};
 /** 小物の名前 → { solid, leaf, lights, glows } */
@@ -176,6 +180,7 @@ export function textures() {
     shared.groundC[w] = arrayTexture(`ground_${w}_c`, { cell: 1024, cols: 1, count: 3, size: 1024, srgb: true, anisotropy: 8 });
     shared.groundN[w] = arrayTexture(`ground_${w}_n`, { cell: 512, cols: 1, count: 3, size: 512, srgb: false, anisotropy: 4 });
   }
+  for (const [w, from] of Object.entries(BORROW)) for (const k of ['sky', 'groundC', 'groundN']) shared[k][w] = shared[k][from];
   return shared;
 }
 
@@ -190,7 +195,7 @@ export function skyAmbient(world, bounce) {
   c.width = W;
   c.height = H;
   const ctx = c.getContext('2d', { willReadFrequently: true });
-  ctx.drawImage(images[`sky_${world}`], 0, 0, W, H);
+  ctx.drawImage(images[`sky_${paintedAs(world)}`], 0, 0, W, H);
   const px = ctx.getImageData(0, 0, W, H).data;
   const out = { up: new THREE.Color(0, 0, 0), side: new THREE.Color(0, 0, 0), down: new THREE.Color(0, 0, 0) };
   const warp = (x, k) => (x * (1 + k)) / (1 + k * x);
@@ -218,7 +223,7 @@ export function skyAmbient(world, bounce) {
 
 /** 地平線のすぐ上の空の色 (線形)。霧の色に使うと、遠くの物が空にとける */
 export function horizonColor(world) {
-  const im = images[`sky_${world}`];
+  const im = images[`sky_${paintedAs(world)}`];
   const c = document.createElement('canvas');
   c.width = 8;
   c.height = 1;

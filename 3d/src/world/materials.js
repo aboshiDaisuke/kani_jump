@@ -299,6 +299,7 @@ export function materials() {
 
   made = { solid, sign, solidDepth, leaf, leafDepth, decal, glow, many, ground: {}, sky: skyMaterial(), water: waterMaterial(tex) };
   for (const w of ['beach', 'town', 'festival', 'snow']) made.ground[w] = groundMaterial(tex, w);
+  made.ground.gotanda = made.ground.town; // 道と歩道の絵は同じ
   return made;
 }
 

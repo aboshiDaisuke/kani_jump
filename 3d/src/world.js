@@ -452,7 +452,7 @@ const FLOCK = [
   [-0.62, 3.34, -0.22, 0.94], [0.62, 3.46, 0.10, 1],
   [-0.02, 3.86, -0.16, 0.92],
 ];
-const FLAP = { beach: [7, 0.62], town: [12, 0.78], festival: [9, 0.80], snow: [15, 0.85] }; // 羽ばたきの速さと深さ
+const FLAP = { gotanda: [8, 0.7], beach: [7, 0.62], town: [12, 0.78], festival: [9, 0.80], snow: [15, 0.85] }; // 羽ばたきの速さと深さ
 
 function createFlock(worldId) {
   const name = `${worldId}_flock`;
@@ -511,7 +511,7 @@ export function createObstacle(kind, worldId, { lite = false } = {}) {
   if (light) body.add(light);
   root.add(body, footing(box.halfX * 2, box.halfZ * 2));
   const phase = (born++ * 1.7) % 6.28;
-  const rolls = kind === 'mover' && worldId !== 'town';
+  const rolls = kind === 'mover' && worldId !== 'town' && worldId !== 'gotanda';
   const radius = 0.7;
   if (rolls) body.position.y = radius;
   return {
@@ -528,6 +528,7 @@ export function createObstacle(kind, worldId, { lite = false } = {}) {
 
 /** 踏める敵のしぐさ */
 const MOVES = {
+  gotanda(b, s) { b.position.y = Math.abs(Math.sin(s * 0.9)) * 0.05; b.rotation.z = Math.sin(s * 0.9) * 0.08; b.rotation.y = Math.sin(s * 0.3) * 0.25; }, // せかせか足ぶみ
   beach(b, s) { b.position.x = Math.sin(s * 0.8) * 0.07; b.rotation.z = Math.sin(s * 1.6) * 0.06; b.position.y = Math.abs(Math.sin(s * 1.6)) * 0.03; },
   town(b, s) { b.rotation.y = Math.sin(s * 0.5) * 0.45; b.position.x = Math.sin(s * 0.5) * 0.08; },
   festival(b, s) { b.position.y = 0.06 + Math.sin(s * 0.7) * 0.06; b.rotation.z = Math.sin(s * 0.45) * 0.12; },

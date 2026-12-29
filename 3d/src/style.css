@@ -802,7 +802,9 @@ h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-heigh
 .star.on { color: #f5b81f; filter: drop-shadow(0 1px 0 #a86f05); }
 .stars-pill i { color: #f5b81f; }
 
-.four .tab { flex: 1 1 auto; padding: 0 4px; font-size: 16px; letter-spacing: -0.03em; }
+.four { overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; } /* 場所が増えて入りきらないときは、横に送れる */
+.four::-webkit-scrollbar { display: none; }
+.four .tab { flex: 1 0 auto; padding: 0 4px; font-size: 16px; letter-spacing: -0.03em; }
 .stage-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
 .stage { position: relative; display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 64px; padding: 6px 0 7px; border: 0; border-radius: 18px; background: var(--card); cursor: pointer; transition: transform 0.34s var(--spring); }
 .stage:active { transform: scale(1.02, 0.94); }
@@ -854,6 +856,7 @@ h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-heigh
 .wipe::before, .wipe::after { content: ''; position: absolute; top: 0; bottom: 0; border-left: 5px dashed rgba(255, 250, 238, 0.85); }
 .wipe::before { left: 18px; }
 .wipe::after { right: 18px; }
+[data-world='gotanda'] { --world: #6fb84a; --world-deep: #2f6a1c; }
 [data-world='beach'] { --world: #35a9c9; --world-deep: #0c6480; }
 [data-world='town'] { --world: #f0964a; --world-deep: #a34a0c; }
 [data-world='festival'] { --world: #54409a; --world-deep: #40308a; }

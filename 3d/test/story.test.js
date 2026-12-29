@@ -8,10 +8,10 @@ test('はじまりと、5 文字ぶんの場面がある', () => {
   SCENES.slice(1).forEach((s, i) => assert.ok(s.line.includes(`『${LETTERS[i]}』`)));
 });
 
-test('文字は み・く・ち・ゃ・ん の順に、ビーチ → タウン → おまつり → 雪 → ビーチ で見つかる', () => {
+test('文字は み・く・ち・ゃ・ん の順に、五反田 → タウン → おまつり → 雪 → ビーチ で見つかる', () => {
   const trip = LETTERS.map((_, found) => nextLetterOf(found));
   assert.deepEqual(trip.map((n) => n.letter), LETTERS);
-  assert.deepEqual(trip.map((n) => n.world), ['beach', 'town', 'festival', 'snow', 'beach']);
+  assert.deepEqual(trip.map((n) => n.world), ['gotanda', 'town', 'festival', 'snow', 'beach']);
   assert.equal(nextLetterOf(LETTERS.length), null);
 });
 
@@ -22,7 +22,7 @@ test('走り始める世界に、いつも次の文字がある', () => {
 
 test('見ていない場面だけを、順番に返す', () => {
   assert.deepEqual(unseenScenes(0, 0).map((s) => s.id), ['start']);
-  assert.deepEqual(unseenScenes(3, 1).map((s) => s.id), ['sea', 'voices', 'fireworks']);
+  assert.deepEqual(unseenScenes(3, 1).map((s) => s.id), ['sakura', 'voices', 'fireworks']);
   assert.deepEqual(unseenScenes(5, 6), []);
   assert.equal(isFinished(4), false);
   assert.equal(isFinished(5), true);

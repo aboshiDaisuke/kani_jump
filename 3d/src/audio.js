@@ -19,6 +19,9 @@ const TRACKS = {
   festival: { bpm: 126, bars: 48 },
   snow: { bpm: 122, bars: 48 },
 };
+/** 曲を持たない世界は、つぎの世界と同じ曲で走る */
+const SAME_SONG = { gotanda: 'town' };
+const songOf = (name) => SAME_SONG[name] ?? name;
 const PAD = 0.5; // 曲のファイルの前後に付けた、つながりの余分
 
 let ctx = null;
@@ -242,7 +245,8 @@ export const bgm = {
   },
 
   /** 曲を最初から鳴らす (音が解禁される前なら、解禁されたときに始まる) */
-  play(name) {
+  play(world) {
+    const name = songOf(world);
     if (this.track === name) return;
     this.track = name;
     this.intensity = 0;
@@ -251,7 +255,8 @@ export const bgm = {
     this.begin(false);
   },
   /** 次の小節の頭から別の曲へ (世界が変わったとき) */
-  change(name) {
+  change(world) {
+    const name = songOf(world);
     if (this.track === name) return;
     const fresh = !this.track;
     this.track = name;
@@ -328,7 +333,7 @@ export const bgm = {
     this.shape();
     // つぎの世界の曲を先に用意しておく
     const i = WORLDS.findIndex((w) => w.id === name);
-    if (i >= 0) track(WORLDS[(i + 1) % WORLDS.length].id).catch(() => {});
+    if (i >= 0) track(songOf(WORLDS[(i + 1) % WORLDS.length].id)).catch(() => {});
   },
 
   shape() {

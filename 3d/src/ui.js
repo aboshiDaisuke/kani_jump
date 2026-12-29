@@ -1,13 +1,13 @@
 // 画面 (DOM)。言われたものを表示し、押されたことを伝えるだけ。ルールも保存もここではしない。
 
-import { COLORS, DIFFICULTIES, HATS, ITEMS, LETTERS, UPGRADE_PRICES, COMBO, WORLDS } from './config.js';
+import { COLORS, DIFFICULTIES, HATS, ITEMS, LETTERS, UPGRADE_PRICES, COMBO } from './config.js';
 import { POWERS } from './save.js';
 import { missionById } from './missions.js';
 import { icon, fillIcons } from './icons.js';
 import { makePoms } from './pom.js';
 import { createRandom } from './sim.js';
 import { PLACES, SCENES, STORY_TITLE, homeOf, isFinished } from './story.js';
-import { STAGES, hasStar, isOpen, stageById, stagesOf, starsOf, totalStars } from './stages.js';
+import { STAGES, STAGE_WORLDS, hasStar, isOpen, stageById, stagesOf, starsOf, totalStars } from './stages.js';
 
 const $ = (id) => document.getElementById(id);
 const all = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -99,10 +99,10 @@ export function createUi(on) {
   click('btn-clear-again', on.startStage);
   click('btn-clear-stages', () => on.go('stages'));
   click('btn-clear-title', on.quit);
-  for (const w of WORLDS) {
-    const b = el('button', { type: 'button', className: 'tab', id: `tab-stage-${w.id}`, textContent: PLACES[w.id].split('の ')[0] });
+  for (const w of STAGE_WORLDS) {
+    const b = el('button', { type: 'button', className: 'tab', id: `tab-stage-${w}`, textContent: PLACES[w].split('の ')[0] });
     b.setAttribute('role', 'tab');
-    b.addEventListener('click', () => on.stageWorld(w.id));
+    b.addEventListener('click', () => on.stageWorld(w));
     $('stage-tabs').append(b);
   }
   click('btn-story-skip', (e) => {
@@ -389,14 +389,17 @@ export function createUi(on) {
     stages(records, id) {
       const stage = stageById(id);
       const open = isOpen(records, stage);
-      for (const w of WORLDS) $(`tab-stage-${w.id}`).setAttribute('aria-selected', String(w.id === stage.world));
+      for (const w of STAGE_WORLDS) $(`tab-stage-${w}`).setAttribute('aria-selected', String(w === stage.world));
+      const bar = $('stage-tabs');
+      const tab = $(`tab-stage-${stage.world}`);
+      bar.scrollLeft = tab.offsetLeft - bar.offsetLeft - (bar.clientWidth - tab.offsetWidth) / 2; // 選んだ場所を、見える所へ
       $('star-total').textContent = `${totalStars(records)}/${STAGES.length * 3}`;
       $('stage-row').replaceChildren(...stagesOf(stage.world).map((s) => {
         const can = isOpen(records, s);
-        const b = el('button', { type: 'button', className: 'stage' }, can ? el('b', { textContent: s.id }) : iconEl('lock'), el('span', { className: 'stars' }, ...stars((n) => hasStar(records, s, n))));
+        const b = el('button', { type: 'button', className: 'stage' }, can ? el('b', { textContent: s.label }) : iconEl('lock'), el('span', { className: 'stars' }, ...stars((n) => hasStar(records, s, n))));
         b.setAttribute('role', 'radio');
         b.setAttribute('aria-checked', String(s === stage));
-        b.setAttribute('aria-label', `ステージ ${s.id} ${can ? `ほし ${starsOf(records, s)}こ` : 'まだ あいていない'}`);
+        b.setAttribute('aria-label', `ステージ ${s.label} ${can ? `ほし ${starsOf(records, s)}こ` : 'まだ あいていない'}`);
         b.dataset.stage = s.id;
         b.addEventListener('click', () => on.stage(s.id));
         return b;
@@ -412,7 +415,7 @@ export function createUi(on) {
     /** 走りおわり。got: この回で取った星、left: ゴールまで のこり何 m、main: 大きなボタンの文字 */
     clear({ stage, records, stats, got, left, shells, main }) {
       const ok = got > 0;
-      $('clear-stage').textContent = `${stage.id} ${stage.name}`;
+      $('clear-stage').textContent = `${stage.label} ${stage.name}`;
       $('clear-title').textContent = ok ? 'クリア！' : `おしい！ あと ${number(left)}m`;
       $('clear-title').classList.toggle('miss', !ok);
       $('clear-stars').hidden = !ok;

@@ -38,7 +38,7 @@ const arc = (top, lane, n = 7) => shells(top - 0.3, top + 0.3, n, lane, (t) => 0
  */
 export const SHOTS = [
   {
-    id: 'hello', world: 'beach', from: 1850, dir: -1, beats: 4, keyBeat: 4, // 見せ場 = 踏み切り。跳んだ瞬間に次へ
+    id: 'hello', world: 'gotanda', from: 2432, dir: -1, beats: 4, keyBeat: 4, // 見せ場 = 踏み切り。跳んだ瞬間に次へ
     acts: [[-1.55, 'left'], [-0.72, 'right'], [0, 'jump']],
     things: [...shells(-1.4, -0.75, 5, 0), ...shells(-0.6, 0.1, 5, 1), ...row(-1.1, 'wall', [1]), ...row(0.32, 'low', [1])],
     mood: [[0, 'happy']],

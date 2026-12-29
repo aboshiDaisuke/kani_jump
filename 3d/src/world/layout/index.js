@@ -3,5 +3,6 @@ import { beach } from './beach.js';
 import { town } from './town.js';
 import { festival } from './festival.js';
 import { snow } from './snow.js';
+import { gotanda } from './gotanda.js';
 
-export const LAYOUTS = { beach, town, festival, snow };
+export const LAYOUTS = { gotanda, town, festival, snow, beach };

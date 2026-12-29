@@ -6,7 +6,7 @@ const MAX = 420;
 const SPRITES = ['dot', 'star', 'square', 'puff', 'heart', 'petal'];
 const CELL = 64;
 /** 世界ごとの、足もとの砂ぼこりの色 */
-export const DUST = { beach: '#f3dfb4', town: '#d9d5cd', festival: '#c9b292', snow: '#ffffff' };
+export const DUST = { gotanda: '#d9d5cd', beach: '#f3dfb4', town: '#d9d5cd', festival: '#c9b292', snow: '#ffffff' };
 
 /** 粒の絵を 1 枚の画像に並べる */
 function drawSprites() {
@@ -122,6 +122,7 @@ export function createFx(scene) {
   let kickDebt = 0;
   const AIR = {
     beach: { colors: ['#f7e6bd', '#fff6dd', '#e9cf97'], sprite: 'dot', size: [0.06, 0.18], glow: 0, rise: [0.2, 1.6], top: 1.9, rate: 100 },
+    gotanda: { colors: ['#ffffff', '#ffc3d6', '#ffe0ea'], sprite: 'petal', size: [0.08, 0.2], glow: 0, rise: [-0.6, 0.8], top: 3, rate: 70 },
     town: { colors: ['#ffffff', '#ffe9a8', '#ffd0dc'], sprite: 'petal', size: [0.08, 0.2], glow: 0, rise: [-0.6, 0.8], top: 3, rate: 60 },
     festival: { colors: ['#ffb347', '#ffd27a', '#ff8a3d'], sprite: 'dot', size: [0.07, 0.2], glow: 0.8, rise: [0.3, 1.2], top: 3, rate: 75 },
     snow: { colors: ['#ffffff', '#eaf4ff'], sprite: 'dot', size: [0.08, 0.22], glow: 0, rise: [-1.6, -0.4], top: 3.6, rate: 130 },

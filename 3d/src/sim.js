@@ -70,7 +70,7 @@ export const worldIndexAt = (dist) => Math.floor(Math.max(0, dist) / WORLD_LENGT
 /** first: 走りはじめの世界が WORLDS の何番目か (お話のとちゅうは、つぎの文字のある世界から始まる) */
 export const worldAt = (dist, first = 0) => WORLDS[(worldIndexAt(dist) + first) % WORLDS.length].id;
 
-/** 4 つの世界をひとまわりするごとに、昼と夕暮れが入れかわる */
+/** 全部の世界をひとまわりするごとに、昼と夕暮れが入れかわる */
 export const isDusk = (dist) => Math.floor(worldIndexAt(dist) / WORLDS.length) % 2 === 1;
 
 /** dist から t 秒走ったあとの距離 (だんだん速くなるぶんも正確に入れる) */
@@ -393,7 +393,7 @@ export const TUTORIAL = [
 export const newStats = () => ({
   dist: 0, score: 0, shells: 0, gathered: 0, jumps: 0, slides: 0, moves: 0, stomps: 0, bestChain: 0, nearMiss: 0, smashes: 0, lines: 0,
   letters: 0, words: 0, powers: 0, magnet: 0, bubble: 0, double: 0, fever: 0, bestMultiplier: 1, worlds: 0, revives: 0,
-  beach: 0, town: 0, festival: 0, snow: 0, // その世界に行ったか
+  gotanda: 0, beach: 0, town: 0, festival: 0, snow: 0, // その世界に行ったか
 });
 
 /**
