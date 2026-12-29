@@ -44,7 +44,7 @@ function callOut(t, props) {
 }
 
 /** 広報ちゃんがいるあいだ、仲間は 2 人のうしろで見守る */
-const BEHIND = [[-2.35, -1.3], [-1.4, -0.7], [2.55, -1.3], [3.6, -1.3]];
+const BEHIND = [[-2.85, -1.2], [-1.8, -0.8], [2.55, -1.3], [3.6, -1.3]];
 const watching = FRIENDS.map((world, i) => ({ prop: true, obstacle: 'critter', world, x: BEHIND[i][0], gap: BEHIND[i][1] }));
 
 /**
@@ -55,7 +55,7 @@ const speaking = (line, t) => line.speaker === 'owner' && t > 0.25 && t < 0.4 + 
 const FACING = 1.3; // だきしめる時の、みくちゃんの向き。まっすぐ向かい合って 1.27 m だと、どこも刺さらずに両手が届く
 const OWNER = {
   ask: (line, n) => (t) => ({ x: n % 2 ? 1.56 : 1.42, z: 0.1, turn: -0.75, pose: n % 2 ? 'offer' : 'ask', look: -0.12, nod: 2, mood: n % 2 && t > 2.1 ? 'tender' : 'normal', talking: speaking(line, t) }),
-  sendoff: () => () => ({ x: 1.5, z: -0.7, turn: -0.3, pose: 'wave', look: -0.2, nod: 9, mood: 'gentle' }),
+  sendoff: () => () => ({ x: 1.95, z: -0.7, turn: -0.3, pose: 'wave', look: -0.2, nod: 9, mood: 'gentle' }),
   welcome: (line) => (t) => {
     const k = smooth(clamp01(t / 1.5));
     const there = t > 1.35;
@@ -117,12 +117,12 @@ const ACTS = {
   welcome: (beats) => ({
     ...still, things: watching, move: wait, hold: 3,
     yaw: (t) => 0.75 * smooth(clamp01((t - 0.35) / 0.5)),
-    cam: cam({ ...TWO, az: -10, el: 5, w: 5.4, tall: 3.8, span: 7, y: 1.35 }, { ...TWO, az: 0, w: 4.2, tall: 3.2, span: 7 }, beats),
+    cam: cam({ ...TWO, az: -10, el: 5, w: 5.4, tall: 3.8, span: 7.6, off: 0.5, y: 1.35 }, { ...TWO, az: 0, w: 4.2, tall: 3.2, span: 7.6, off: 0.5 }, beats),
   }),
   hug: (beats, n) => ({
     ...still, things: watching, move: wait, hold: 1,
     yaw: () => FACING,
-    cam: cam({ ...TWO, off: 0.48, az: n % 2 ? -18 : -10, w: 4.4, span: 7 }, { ...TWO, off: 0.48, az: n % 2 ? -10 : -2, w: 4, span: 6.8 }, beats),
+    cam: cam({ ...TWO, off: 0.4, az: n % 2 ? -18 : -10, w: 4.4, span: 7.5 }, { ...TWO, off: 0.4, az: n % 2 ? -10 : -2, w: 4, span: 7.4 }, beats),
   }),
 };
 
