@@ -25,12 +25,39 @@ const MOODS = {
  */
 const both = (pose) => Object.fromEntries(Object.entries(pose).flatMap(([k, [x, y, z]]) => (k.endsWith('*') ? [[`${k.slice(0, -1)}L`, [x, y, z]], [`${k.slice(0, -1)}R`, [x, -y, -z]]] : [[k, [x, y, z]]])));
 const LOW = { hips: [12, 0, 0], spine: [12, 0, 0], 'thigh*': [-92, 0, 0], 'shin*': [118, 0, 0], 'foot*': [-38, 0, 0] };
+const REST = both({ 'arm*': [0, 0, -17], 'forearm*': [-8, 0, 0], 'fingers*': [0, 0, -14] });
 const POSES = {
-  stand: both({ 'arm*': [0, 0, -17], 'forearm*': [-8, 0, 0] }),
-  wave: { ...both({ 'arm*': [0, 0, -17], 'forearm*': [-8, 0, 0] }), armR: [0, 0, -92], forearmR: [0, 0, -38], head: [0, 0, -5] },
-  ask: both({ ...LOW, 'arm*': [-52, 0, -12], 'forearm*': [-42, -18, 0], head: [-16, 0, 0] }),
-  open: both({ ...LOW, spine: [6, 0, 0], 'arm*': [-58, 0, 22], 'forearm*': [-14, 0, 0], head: [-14, 0, 0] }),
-  hug: both({ ...LOW, hips: [16, 0, 0], spine: [18, 0, 0], 'thigh*': [-96, 0, 0], 'arm*': [-62, -14, 4], 'forearm*': [-22, -48, 0], head: [-22, 0, 0] }),
+  stand: REST,
+  wave: { ...REST, head: [0, 0, -5] },
+  ask: { ...REST, ...both({ ...LOW, head: [-16, 0, 0] }) },
+  offer: { ...REST, ...both({ ...LOW, head: [-16, 0, 0] }) },
+  open: { ...REST, ...both({ ...LOW, spine: [6, 0, 0], head: [-14, 0, 0] }) },
+  hug: { ...REST, ...both({ ...LOW, hips: [16, 0, 0], spine: [18, 0, 0], 'thigh*': [-96, 0, 0], head: [-22, 0, 0] }) },
+};
+
+/**
+ * 手の置き場所。腕の角度は、ここから逆に求める。L = 左手 (モデルの x の + 側)、R = 右手
+ *   on: 'shoulder' 肩から / 'knee' 同じ側のひざから / 'world' 場面の中の決まった所 (みくちゃんの体。みくちゃんは原点にいる)
+ *   at: 手のひらの真ん中、tip: 指先の向き、palm: 手のひらの向き、elbow: ひじを張る向き。world のほかは、広報ちゃんから見た向き (x 左手側・y 上・z 前)
+ */
+const HANDS = {
+  wave: { R: { on: 'shoulder', at: [-0.42, 0.5, 0.16], tip: [-0.12, 1, 0], palm: [0.1, 0, 1], elbow: [-1, -0.9, 0], swing: 0.4 } },
+  ask: {
+    R: { on: 'world', at: [0.68, 1.02, 0.5], tip: [-0.75, 0.6, -0.1], palm: [-0.7, -0.35, -0.6], elbow: [-0.4, -1, 0] },
+    L: { on: 'knee', at: [0, 0.1, 0.02], tip: [-0.35, -0.25, 1], palm: [0, -1, -0.25], elbow: [1, -0.1, -0.3] },
+  },
+  offer: {
+    R: { on: 'knee', at: [0, 0.1, 0.02], tip: [0.35, -0.25, 1], palm: [0, -1, -0.25], elbow: [-1, -0.1, -0.3] },
+    L: { on: 'shoulder', at: [0.06, -0.24, 0.56], tip: [0.1, 0.12, 1], palm: [-0.15, 1, -0.1], elbow: [0.5, -1, 0] },
+  },
+  open: {
+    R: { on: 'shoulder', at: [-0.4, -0.1, 0.5], tip: [-0.45, 0.15, 0.9], palm: [0.65, 0.7, 0.2], elbow: [-0.6, -1, 0] },
+    L: { on: 'shoulder', at: [0.4, -0.1, 0.5], tip: [0.45, 0.15, 0.9], palm: [-0.65, 0.7, 0.2], elbow: [0.6, -1, 0] },
+  },
+  hug: {
+    R: { on: 'world', at: [0.42, 1.0, -0.72], tip: [-1, 0.1, -0.1], palm: [-0.3, -0.2, 1], elbow: [-0.5, 0.1, -1] },
+    L: { on: 'world', at: [0.6, 0.86, 0.62], tip: [-0.85, 0.35, 0.3], palm: [-0.6, -0.1, -0.75], elbow: [1, -0.6, 0.2] },
+  },
 };
 
 const RAD = Math.PI / 180;
@@ -52,7 +79,7 @@ export function loadKouhou() {
 
 /** 目と口の絵を、顔の色の上に重ねる材質 */
 function makeMaterial(map, uniforms, isLite) {
-  const m = new THREE.MeshStandardMaterial({ map, roughness: 0.72, metalness: 0 });
+  const m = new THREE.MeshStandardMaterial({ map, roughness: 0.92, metalness: 0 });
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
@@ -108,17 +135,77 @@ export function createKouhou({ quality = 'high' } = {}) {
   const footHeight = () => Math.min(...['footL', 'footR'].map((k) => root.worldToLocal(bones[k].o.getWorldPosition(ankle)).y));
   const sole = footHeight();
 
+  // ---- 手の置き場所 → 腕の角度 ----
+  const UP = new THREE.Vector3(0, 1, 0);
+  const V = () => new THREE.Vector3();
+  const length = (from, to) => bones[from].o.getWorldPosition(V()).distanceTo(bones[to].o.getWorldPosition(V()));
+  const arms = Object.fromEntries([['L', 1], ['R', -1]].map(([k, side]) => {
+    const tip = UP.clone().applyQuaternion(bones[`hand${k}`].world); // もとの姿での、指先と手のひらの向き
+    const palm = new THREE.Vector3(-0.75 * side, -0.65, 0);
+    return [k, {
+      upper: length(`arm${k}`, `forearm${k}`), fore: length(`forearm${k}`, `hand${k}`), power: 0, spec: null,
+      frame: frameOf(tip, palm).invert().multiply(bones[`hand${k}`].world),
+    }];
+  }));
+  function frameOf(tip, palm) {
+    const y = tip.clone().normalize();
+    const x = V().crossVectors(y, palm).normalize();
+    return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, V().crossVectors(x, y)));
+  }
+  /** 骨を、世界での向き q にする。power = もとの角度からどれだけ寄せるか */
+  function aim(o, world, power) {
+    o.quaternion.slerp(o.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(world), power);
+    o.updateWorldMatrix(false, true);
+  }
+  function placeHand(k, dt, spec, snap) {
+    const arm = arms[k];
+    if (spec) arm.spec = spec;
+    arm.power = snap ? Number(Boolean(spec)) : approach(arm.power, spec ? 1 : 0, 7, dt);
+    if (!arm.spec || arm.power < 0.001) return;
+    const { on, at, swing = 0 } = arm.spec;
+    const [upper, fore, hand] = ['arm', 'forearm', 'hand'].map((n) => bones[n + k].o);
+    const facing = (v, free) => { const d = V().fromArray(v); return on === 'world' && !free ? d : d.applyQuaternion(root.quaternion); };
+    const tip = facing(arm.spec.tip).normalize();
+    const palm = facing(arm.spec.palm).normalize();
+    if (swing) tip.applyAxisAngle(palm, Math.sin(time * 9) * swing);
+    const shoulder = upper.getWorldPosition(V());
+    const goalAt = facing(at);
+    if (on === 'shoulder') goalAt.add(shoulder);
+    if (on === 'knee') goalAt.add(bones[`shin${k}`].o.getWorldPosition(V()));
+    goalAt.addScaledVector(tip, -0.09).addScaledVector(palm, -0.03); // 手のひら → 手首
+    const reach = goalAt.sub(shoulder);
+    const far = Math.min(reach.length(), (arm.upper + arm.fore) * 0.995);
+    const to = reach.normalize();
+    const bend = Math.acos(THREE.MathUtils.clamp((arm.upper ** 2 + far ** 2 - arm.fore ** 2) / (2 * arm.upper * far), -1, 1));
+    const out = facing(arm.spec.elbow, true);
+    out.addScaledVector(to, -out.dot(to)).normalize();
+    const elbow = to.clone().multiplyScalar(Math.cos(bend)).addScaledVector(out, Math.sin(bend)); // 上腕の向き
+    const wrist = shoulder.clone().addScaledVector(to, far);
+    const turnTo = (o, dir) => {
+      const now = o.getWorldQuaternion(new THREE.Quaternion());
+      const axis = UP.clone().applyQuaternion(now);
+      aim(o, new THREE.Quaternion().setFromUnitVectors(axis, dir).multiply(now), arm.power);
+    };
+    turnTo(upper, elbow);
+    turnTo(fore, wrist.sub(shoulder.addScaledVector(elbow, arm.upper)).normalize());
+    aim(hand, frameOf(tip, palm).multiply(arm.frame), arm.power);
+  }
+
   const euler = new THREE.Euler();
   const q = new THREE.Quaternion();
   const goal = new THREE.Vector3();
   let time = 0;
   let steps = 0; // 歩いた歩数 (ラジアン)
+  let face = null; // いまの表情
+  let changed = -1; // 表情が替わった時刻
 
   function showFace(mood, talking) {
+    if (mood !== face) { if (face) changed = time; face = mood; }
     const [eye, mouth] = MOODS[mood] ?? MOODS.normal;
-    const shut = (eye === 'normal' || eye === 'worried') && time % 3.4 > 3.28;
+    // 表情が替わるときは、まばたきをはさむ (目が急に入れ替わって見えないように)
+    const shut = time - changed < 0.11 || (eye !== 'happy' && time % 3.4 > 3.28);
     const e = EYES.indexOf(shut ? 'blink' : eye);
-    const flap = ['talk', 'open', 'smile', 'talk', 'round', 'smile'][Math.floor(time * 8.5) % 6];
+    const flap = ['talk', 'open', 'talk', 'smile', 'talk', 'smile', 'open', 'smile'][Math.floor(time * 7.5) % 8];
     const m = MOUTHS.indexOf(talking ? flap : mouth);
     const [ew, eh] = FACE.eyeCell;
     const [mw, mh] = FACE.mouthCell;
@@ -140,7 +227,7 @@ export function createKouhou({ quality = 'high' } = {}) {
     update(dt, to, snap = false) {
       root.visible = Boolean(to);
       if (!to) return;
-      if (snap) time = 0.4;
+      if (snap) { time = 0.4; face = null; changed = -1; }
       time += dt;
       const { x, z, turn = 0, pose = 'stand', mood = 'normal', talking = false, walk = 0, look = 0, nod = 0 } = to;
       root.position.set(x, 0, z);
@@ -163,7 +250,6 @@ export function createKouhou({ quality = 'high' } = {}) {
         // 息・手ふり・髪のゆれは、なめらかにつなぐ値の上から足す
         if (name === 'chest') euler.x += breath * 0.8;
         if (name === 'head') { euler.z += Math.sin(time * 1.3) * 1.2; if (talking) euler.x += Math.sin(time * 7) * 1.6; }
-        if (name === 'forearmR' && pose === 'wave') euler.z += Math.sin(time * 9) * 17;
         if (name.startsWith('hair')) { euler.x += Math.sin(time * 2.6 + side) * 2 + walk * Math.sin(steps * 2) * 4; euler.z += Math.sin(time * 2.2) * 1.5; }
         euler.set(euler.x * RAD, euler.y * RAD, euler.z * RAD);
         b.o.quaternion.copy(b.rest).multiply(q.copy(b.back).multiply(new THREE.Quaternion().setFromEuler(euler)).multiply(b.world));
@@ -172,6 +258,8 @@ export function createKouhou({ quality = 'high' } = {}) {
       model.position.y = 0; // 足が地面につく高さへ
       root.updateMatrixWorld(true);
       model.position.y = sole - footHeight();
+      root.updateMatrixWorld(true);
+      for (const k of ['L', 'R']) placeHand(k, dt, HANDS[pose]?.[k], snap);
     },
   };
 }

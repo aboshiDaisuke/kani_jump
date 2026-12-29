@@ -53,14 +53,14 @@ const watching = FRIENDS.map((world, i) => ({ prop: true, obstacle: 'critter', w
  */
 const speaking = (line, t) => line.speaker === 'owner' && t > 0.25 && t < 0.4 + [...line.text].length * 0.11;
 const OWNER = {
-  ask: (line) => (t) => ({ x: 1.42, z: 0.1, turn: -0.75, pose: 'ask', look: -0.12, nod: 2, mood: line.mood === 'happy' ? 'tender' : 'normal', talking: speaking(line, t) }),
-  sendoff: () => () => ({ x: 1.5, z: -0.7, turn: -0.3, pose: 'wave', look: -0.2, nod: 9, mood: 'happy' }),
+  ask: (line, n) => (t) => ({ x: 1.42, z: 0.1, turn: -0.75, pose: n % 2 ? 'offer' : 'ask', look: -0.12, nod: 2, mood: n % 2 && t > 2.1 ? 'tender' : 'normal', talking: speaking(line, t) }),
+  sendoff: () => () => ({ x: 1.5, z: -0.7, turn: -0.3, pose: 'wave', look: -0.2, nod: 9, mood: 'gentle' }),
   welcome: (line) => (t) => {
     const k = smooth(clamp01(t / 1.5));
     const there = t > 1.35;
-    return { x: 4.4 - 2.85 * k, z: 0.05, turn: lerp(-1.25, -0.85, k), pose: there ? 'open' : 'stand', walk: there ? 0 : 1, look: -0.1, mood: there ? 'happy' : 'surprised', talking: speaking(line, t) };
+    return { x: 4.4 - 2.85 * k, z: 0.05, turn: lerp(-1.25, -0.85, k), pose: there ? 'open' : 'stand', walk: there ? 0 : 1, look: -0.1, mood: t < 0.7 ? 'surprised' : t < 2.6 ? 'gentle' : 'happy', talking: speaking(line, t) };
   },
-  hug: () => () => ({ x: 1.12, z: -0.3, turn: -0.62, pose: 'hug', look: 0.1, nod: 0, mood: 'tender' }),
+  hug: (line, n) => () => ({ x: 1.12, z: -0.3, turn: -0.62, pose: 'hug', look: n % 2 ? 0.1 : -0.15, nod: n % 2 ? 0 : 5, mood: n % 2 ? 'tender' : 'normal' }),
 };
 
 const cam = (from, to, beats) => [[0, from], [beats, to]];
@@ -136,7 +136,7 @@ export function shotsOf(scene, index, last, { calm = false } = {}) {
   const beats = lengthOf(index, last);
   let friendly = false; // 仲間が来たあとは、おわりまで いっしょにいる
   return scene.beats.map((line, n) => {
-    const shot = { id: `${scene.id}-${n}`, world: scene.world, from: PLACE[scene.world], beats, mood: [[0, line.mood]], ...ACTS[line.act](beats, n), owner: OWNER[line.act]?.(line) };
+    const shot = { id: `${scene.id}-${n}`, world: scene.world, from: PLACE[scene.world], beats, mood: [[0, line.mood]], ...ACTS[line.act](beats, n), owner: OWNER[line.act]?.(line, n) };
     if (line.act === 'gather') friendly = true;
     else if (friendly && !shot.things.length) Object.assign(shot, { things: friends, move: wait, cam: shot.cam.map(([b, c]) => [b, { ...c, ...(line.act === 'jump' ? { w: 5.6, tall: 5.6, el: 8, y: 1.35, up: 0.15 } : { w: 5.2, el: 11, y: 0.75, up: 0 }), fov: 42 }]) });
     if (calm) {

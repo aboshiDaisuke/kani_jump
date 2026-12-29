@@ -157,12 +157,12 @@ def eyes(plate):
     bare = wipe(clean, shape(size, lambda d: [d.polygon(p, fill=255) for p in both(lids)]), 500)
 
     def happy(d):
-        for p in both([(418, 990), (470, 790), (730, 775), (792, 965)]): stroke(d, p, 36, INK, (0.45, 0.35))
-        for p in both([(424, 965), (395, 962), (366, 940)]) + both([(442, 915), (412, 900), (388, 868)]): stroke(d, p, 15, INK, (1, 0.1))
+        for p in both([(396, 1012), (446, 770), (748, 755), (806, 985)]): stroke(d, p, 58, INK, (0.4, 0.3))
+        for p in both([(405, 975), (378, 968), (348, 938)]) + both([(432, 905), (400, 885), (376, 846)]): stroke(d, p, 24, INK, (1, 0.1))
 
     def blink(d):
-        for p in both([(405, 930), (470, 1050), (700, 1062), (790, 960)]): stroke(d, p, 32, INK, (0.4, 0.35))
-        for p in both([(418, 955), (390, 968), (358, 962)]) + both([(448, 992), (425, 1016), (394, 1022)]): stroke(d, p, 15, INK, (1, 0.1))
+        for p in both([(392, 915), (462, 1068), (712, 1080), (802, 955)]): stroke(d, p, 52, INK, (0.4, 0.3))
+        for p in both([(408, 948), (376, 962), (344, 954)]) + both([(440, 992), (414, 1020), (382, 1026)]): stroke(d, p, 24, INK, (1, 0.1))
 
     # びっくり: 白目を広く塗り直し、元の黒目を小さくして置く
     wide = clean.copy()
@@ -171,7 +171,7 @@ def eyes(plate):
     inside = curve([(446, 985), (462, 870), (545, 815), (640, 812)]) + curve([(640, 812), (730, 812), (783, 890), (780, 975)]) + curve([(780, 975), (770, 1075), (705, 1117), (630, 1117)]) + curve([(630, 1117), (530, 1112), (455, 1060), (446, 985)])
     wide.paste(white, mask=shape(size, lambda d: [d.polygon(p, fill=255) for p in both(inside)]).filter(ImageFilter.GaussianBlur(1.2)))
     for cx in (632, 1338):
-        cy, rx, ry, k = 962, 127, 152, 0.72
+        cy, rx, ry, k = 962, 127, 152, 0.86
         box = (cx - rx, cy - ry, cx + rx, cy + ry)
         small = (round(2 * rx * k), round(2 * ry * k))
         m = Image.new("L", (rx * 2, ry * 2), 0)
@@ -204,7 +204,7 @@ def mouths(plate):
         d.ellipse((MID - 33, 1320, MID + 33, 1408), fill=(118, 26, 34))
         d.ellipse((MID - 23, 1376, MID + 23, 1406), fill=(224, 112, 108))
     return {
-        "smile": plate, "open": skin(bowl(108, 1326, 104, 22, True)), "talk": skin(bowl(66, 1338, 56, 12, True)), "round": skin(oval),
+        "smile": plate, "open": skin(bowl(124, 1320, 122, 24, True)), "talk": skin(bowl(100, 1330, 64, 20, True)), "round": skin(oval),
         "worried": skin(lambda d: stroke(d, [(MID - 66, 1374), (MID - 24, 1330), (MID + 24, 1330), (MID + 66, 1374)], 11, LIP, (0.5, 0.5))),
     }
 
