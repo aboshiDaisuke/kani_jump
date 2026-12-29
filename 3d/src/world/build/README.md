@@ -1,6 +1,6 @@
 # 世界の素材の作り方
 
-ゲームが読むのは `../tex/` の画像と `../../models/{beach,town,festival,snow,flock,items}.glb` だけ。
+ゲームが読むのは `../tex/` の画像と `../../models/{beach,town,festival,snow,critters,flock,items}.glb` だけ。
 ここにあるのは、それを作り直すための道具。`3d/` で実行する。`$W` は作業用のフォルダ（リポジトリの外に置く）。
 
 ## 形だけ直すとき
@@ -11,6 +11,7 @@ blender -b --factory-startup -P blender/build_assets.py -- src/models town      
 ```
 
 - `props_<世界>.py` … 小物・障害物の形。名前は `<世界>_<種類>` が障害物、`<頭文字>_…` が背景の小物、`gate_<世界>` が入口の門
+- `props_critters.py` … 踏める敵 = お話の仲間 4 人（ヤドカリ・おそうじロボット・ちびおばけ・ミニ雪だるま）
 - `props_flock.py` … 鳥のむれ（胴と左右の羽を別々に作り、羽ばたきは JS で回す）
 - `props_items.py` … 拾える物
 - `shapes.py` … 箱・筒・布などの部品 ／ `kit.py` … 陰を頂点に焼いて glb に書き出す

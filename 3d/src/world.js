@@ -498,9 +498,10 @@ function createFlock(worldId) {
   };
 }
 
-export function createObstacle(kind, worldId) {
+export function createObstacle(kind, worldId, { lite = false } = {}) {
   if (kind === 'flock') return createFlock(worldId);
-  const name = `${worldId}_${kind}`;
+  const fine = `${worldId}_${kind}`;
+  const name = lite && props.has(`${fine}_lite`) ? `${fine}_lite` : fine; // 遊んでいるとき・「かるい」画質は、間引いた形
   const box = OBSTACLES[kind];
   if (!box || !props.has(name)) throw new Error(`障害物がない: ${name}`);
   const root = new THREE.Group();

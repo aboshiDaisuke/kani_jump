@@ -338,7 +338,10 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
     if (!pool.has(v.key)) pool.set(v.key, []);
     pool.get(v.key).push(v);
   }
-  const obstacleView = (kind, id) => acquire(`${id}:${kind}`, () => createObstacle(kind, id));
+  const obstacleView = (kind, id) => {
+    const lite = quality !== 'high' || current !== 'movie'; // 仲間を大きく映すお話の場面だけ、細かい形にする
+    return acquire(`${id}:${kind}${lite ? '' : ':fine'}`, () => createObstacle(kind, id, { lite }));
+  };
   const itemView = (kind, letter) => acquire(`${kind}:${letter ?? ''}`, () => createItem(kind, { letter }));
 
   const live = new Map(); // sim の id → 絵

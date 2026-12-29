@@ -24,7 +24,7 @@ const MOODS = {
  * X の + は、体なら前かがみ・ひざなら曲げる向き、腕と太ももは - で前へ上がる。Z の + は、左腕 (x の + 側) が上がる向き
  */
 const both = (pose) => Object.fromEntries(Object.entries(pose).flatMap(([k, [x, y, z]]) => (k.endsWith('*') ? [[`${k.slice(0, -1)}L`, [x, y, z]], [`${k.slice(0, -1)}R`, [x, -y, -z]]] : [[k, [x, y, z]]])));
-const LOW = { hips: [12, 0, 0], spine: [12, 0, 0], 'thigh*': [-92, 0, 0], 'shin*': [118, 0, 0], 'foot*': [-38, 0, 0] };
+const LOW = { hips: [12, 0, 0], spine: [12, 0, 0], 'thigh*': [-92, 0, -5], 'shin*': [118, 0, 0], 'foot*': [-38, 0, 0] };
 const REST = both({ 'arm*': [0, 0, -17], 'forearm*': [-8, 0, 0], 'fingers*': [0, 0, -14] });
 const POSES = {
   stand: REST,

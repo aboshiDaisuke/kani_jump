@@ -15,6 +15,7 @@ const MODELS = {
   festival: new URL('../models/festival.glb', import.meta.url).href,
   snow: new URL('../models/snow.glb', import.meta.url).href,
   flock: new URL('../models/flock.glb', import.meta.url).href,
+  critters: new URL('../models/critters.glb', import.meta.url).href,
   items: new URL('../models/items.glb', import.meta.url).href,
 };
 const WORLD_IDS = ['beach', 'town', 'festival', 'snow'];

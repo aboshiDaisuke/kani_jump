@@ -49,6 +49,7 @@ class Part:
         self.sign = None
         self.turn = False
         self.shade = None
+        self.tint = None  # 頂点ごとの色の並び
         self.keep = False
         self.sway = None  # 頂点ごとの、風でゆれる幅 (m)。+ = つり下がった物、- = 布
 
@@ -113,7 +114,7 @@ class Part:
     def copy(self):
         self._bake_uv()
         o = Part(self.v, self.f, [list(q) for q in self.uv], self.sharp)
-        for k in ("layer", "color", "rough", "metal", "emit", "sign", "turn", "shade", "keep", "sway"):
+        for k in ("layer", "color", "rough", "metal", "emit", "sign", "turn", "shade", "tint", "keep", "sway"):
             setattr(o, k, getattr(self, k))
         return o
 
@@ -333,6 +334,53 @@ def wrap(part, name, box_uv):
     return part
 
 
+def meld(parts, voxel=0.012, smooth=3, faces=3000):
+    """閉じた形どうしを、継ぎ目のない 1 つのなめらかな体にとけあわせる。faces = できあがりの三角形の数のめやす"""
+    bm = bmesh.new()
+    for p in parts:
+        vs = [bm.verts.new(v) for v in p.v]
+        for q in p.f:
+            bm.faces.new([vs[i] for i in q])
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6)
+    me = bpy.data.meshes.new("meld")
+    bm.to_mesh(me)
+    bm.free()
+    ob = bpy.data.objects.new("meld", me)
+    bpy.context.scene.collection.objects.link(ob)
+    m = ob.modifiers.new("r", "REMESH")
+    m.mode, m.voxel_size = "VOXEL", voxel
+    m = ob.modifiers.new("s", "SMOOTH")
+    m.factor, m.iterations = 0.5, smooth
+    count = lambda: sum(len(p.vertices) - 2 for p in ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).data.polygons)
+    m = ob.modifiers.new("d", "DECIMATE")
+    m.ratio = min(1, faces / count())
+    out = ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
+    part = Part([v.co.copy() for v in out.vertices], [tuple(p.vertices) for p in out.polygons], None, 180)
+    bpy.data.objects.remove(ob)
+    return part
+
+
+def thin(p, ratio):
+    """面を間引いた写し。絵を貼った部品と、もとから少ない部品は、そのまま"""
+    if p.sign or len(p.f) < 24:
+        return p.copy()
+    p._bake_uv()
+    me = bpy.data.meshes.new("thin")
+    me.from_pydata([tuple(v) for v in p.v], [], p.f)
+    ob = bpy.data.objects.new("thin", me)
+    bpy.context.scene.collection.objects.link(ob)
+    ob.modifiers.new("d", "DECIMATE").ratio = max(ratio, 24 / len(p.f))
+    out = ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
+    q = Part([v.co.copy() for v in out.vertices], [tuple(f.vertices) for f in out.polygons], None, p.sharp)
+    q._bake_uv()
+    for k in ("layer", "color", "rough", "metal", "emit", "turn", "shade", "keep"):
+        setattr(q, k, getattr(p, k))
+    if p.tint:
+        q.tint = [p.tint[min(range(len(p.v)), key=lambda i: (p.v[i] - v).length_squared)] for v in q.v]
+    bpy.data.objects.remove(ob)
+    return q
+
+
 def recut(p, size):
     """長い辺を size m より短く切る。頂点に焼く陰がなめらかになる"""
     p._bake_uv()
@@ -467,7 +515,7 @@ def assemble(prop):
         unit = [n.normalized() if n.length > 1e-12 else Vector((0, 0, 1)) for n in fn]
         layer = SIGN_LAYER if p.sign else LAYER[p.layer]
         k_uv = SIGN_UV if p.sign else 1 / METRES[p.layer]
-        col = [Vector(p.shade(v)) if p.shade else Vector(p.color) for v in p.v]
+        col = [Vector(c) for c in p.tint] if p.tint else [Vector(p.shade(v)) if p.shade else Vector(p.color) for v in p.v]
         surf = (layer, p.rough, p.metal, p.emit)
         for k, q in enumerate(p.f):
             if fn[k].length < 1e-10:

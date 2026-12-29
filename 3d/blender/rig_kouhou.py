@@ -50,6 +50,11 @@ def ramp(x, a, b):
     return t * t * (3 - 2 * t)
 
 
+def lap_of(x, z):
+    """スカートと上着のすそが、どれだけ太ももについていくか。足の付け根 (z = 0.51) までは、太ももと同じ動き"""
+    return 1 - ramp(z, 0.515, 0.625), ramp(x, -0.075, 0.075)
+
+
 def load():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=SRC)
@@ -190,7 +195,7 @@ def weigh(o, arm):
     P, parts = name_parts(me)
     n = len(P)
     W = {b.name: np.zeros(n) for b in arm.data.bones}
-    x, y, z = P.T
+    x, y, z = P.T  # P を動かすと、ここも変わる
 
     g = parts["jacket"]
     for k, w in jacket_weights(o, arm, g).items(): W[k][g] = w
@@ -204,7 +209,10 @@ def weigh(o, arm):
     low = 1 - ramp(z[g], 0.60, 0.70)  # すそは腰に付ける。腕の下がりは入れない
     body = (np.abs(x[g]) < 0.18) & (sleeve < 0.5)
     for k in W: W[k][g] = np.where(body, W[k][g] * (1 - low), W[k][g])
-    W["hips"][g] += np.where(body, low, 0)
+    lap, left = lap_of(x[g], z[g])  # 上着のすそは、スカートと同じように太ももへ乗せる。別々に動くと、スカートをつきぬける
+    W["hips"][g] += np.where(body, low * (1 - lap), 0)
+    W["thigh.L"][g] += np.where(body, low * lap * left, 0)
+    W["thigh.R"][g] += np.where(body, low * lap * (1 - left), 0)
 
     g = parts["head"]
     up = ramp(z[g], 0.965, 1.02)
@@ -220,14 +228,22 @@ def weigh(o, arm):
     W["head"][g] = skull - hang * (back + side)
 
     g = parts["skirt"]
-    legs = 1 - ramp(z[g], 0.44, 0.64)
-    left = ramp(x[g], -0.075, 0.075)
+    # すその少し上に、内側をふさぐ面がある。しゃがむと足がつきぬけて見えるので、おくへ上げる
+    roof = [i for i in g if 0.405 < P[i][2] < 0.425 and me.vertices[i].normal.z < -0.45]
+    assert len(roof) >= 8, "スカートの内側の面が見つからない"
+    for i in roof:
+        P[i] = (P[i][0] * 0.92, P[i][1] * 0.92, 0.525)
+        me.vertices[i].co = P[i]
+    legs, left = lap_of(x[g], z[g])
     W["hips"][g] = 1 - legs
     W["thigh.L"][g] = legs * left
     W["thigh.R"][g] = legs * (1 - left)
 
     for s in "LR":
         g = parts["leg." + s]
+        slim = 1 - 0.24 * ramp(z[g], 0.335, 0.39)  # スカートの中は細くする。曲げても、すそに食いこまない
+        cx, cy = (0.069 if s == "L" else -0.069), -0.02
+        for i, k in zip(g, slim): me.vertices[i].co = (cx + (P[i][0] - cx) * k, cy + (P[i][1] - cy) * k, P[i][2])
         shin = 1 - ramp(z[g], 0.24, 0.335)
         foot = 1 - ramp(z[g], 0.065, 0.12)
         W["thigh." + s][g] = 1 - shin

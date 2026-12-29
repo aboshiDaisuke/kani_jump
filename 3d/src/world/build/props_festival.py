@@ -470,31 +470,6 @@ f = sheet(onbody, 12, 10, w=1, h=1)
 f.sharp = 180
 p.add(fit_normals(wrap(f, "daruma", (1, 1)), (0, -1, 0)).mat("plain", (1, 1, 1), 0.25, 0, 0.4))
 
-# ちびおばけ
-p = Prop("festival_critter", ao=0.3)
-n = 24
-prof = [(0.40, 0.10), (0.41, 0.22), (0.38, 0.42), (0.31, 0.62), (0.18, 0.76), (0, 0.80)]
-g = lathe(prof, n, False, sharp=180)
-def hem(v):
-    a = math.atan2(v.x, -v.y)
-    if v.z < 0.12:
-        k = 1 + 0.10 * math.cos(a * 6)
-        return Vector((v.x * k, v.y * k + 0.04, 0.05 + 0.05 * math.cos(a * 6 + PI)))
-    return v
-p.add(g.warp(hem).mat("plain", "#eaf6ff", 0.35, 0, 0.62))
-u = lathe([(0.0, 0.24), (0.36, 0.16)], n, False, sharp=180)
-p.add(u.mat("plain", "#6f9fd0", 0.8, 0, 0.4))
-for s in (-1, 1):
-    p.add(ball(0.065, 10, 7).scale(0.8, 0.5, 1.25).at(s * 0.125, -0.355, 0.47).mat("plain", "#1a1420", 0.15), ball(0.02, 6, 4).at(s * 0.125 - 0.02, -0.395, 0.515).mat("plain", "#ffffff", 0.2, 0, 1))
-    p.add(ball(0.05, 8, 5).scale(1.2, 0.4, 0.7).at(s * 0.225, -0.33, 0.39).mat("plain", "#ff8fb0", 0.6, 0, 0.5))
-    p.add(tube([(s * 0.34, -0.05, 0.42), (s * 0.50, -0.16, 0.44), (s * 0.54, -0.24, 0.36)], [0.085, 0.07, 0.04], 7).mat("plain", "#eaf6ff", 0.35, 0, 0.62))
-p.add(ball(0.05, 8, 6).scale(1.1, 0.5, 0.9).at(0, -0.375, 0.375).mat("plain", "#c8324a", 0.4, 0, 0.3), ball(0.05, 7, 5).scale(0.8, 0.5, 1.1).at(0.0, -0.40, 0.345).mat("plain", "#ff6f86", 0.4, 0, 0.5))
-p.add(upright([(-0.12, 0), (0.12, 0), (0, 0.2)], 0.02).rx(-22).at(0, -0.285, 0.62).mat("washi", (1, 1, 1), 0.7, 0, 0.7))
-for s in (-1, 1):
-    p.add(blob(0.075, s + 4, 0.2, 3, 1, (0.8, 0.8, 1.5)).at(s * 0.5, 0.1, 0.72).mat("plain", "#4ad0ff", 0.3, 0, 1.0))
-    p.glow((s * 0.5, 0.1, 0.72), "#3ab8ff", 0.42)
-p.glow((0, 0, 0.42), "#7fb8e8", 0.85)
-
 # 世界の境目に渡す敷石 (となりの世界の地面との継ぎ目をかくす)
 p = Prop("festival_sill", ao=0.2, ground=False)
 for k in range(12):
