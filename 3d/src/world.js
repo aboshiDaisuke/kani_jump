@@ -2,7 +2,7 @@
 // 使い方の約束は、ゲーム側からは loadWorld / createWorld / createObstacle / createItem だけを呼ぶこと。
 import * as THREE from 'three';
 import { OBSTACLES, LETTERS, WORLDS, CORE_WORLDS } from './config.js';
-import { loadAssets, loadGuest, dropGuest, textures, horizonColor, skyAmbient, props } from './world/assets.js';
+import { loadAssets, loadGuest, keepSky, dropGuest, textures, horizonColor, skyAmbient, props } from './world/assets.js';
 import { materials, uniforms, setMaterialQuality, skyMaterial } from './world/materials.js';
 import { ambient as liteAmbient } from './world/lite.js';
 import { Builder, Slot, LENGTH, singleGeometry, hasSign } from './world/chunks.js';
@@ -34,9 +34,9 @@ const GUESTS_KEPT = 2; // 追加の世界を、いちどに いくつまで持�
 function buildGuest(id) {
   const worker = new Worker(new URL('./world/guest.worker.js', import.meta.url), { type: 'module' });
   return new Promise((ok, no) => {
-    worker.onmessage = ({ data }) => (data.error ? no(new Error(data.error)) : ok(unpackPlan(data.packed)));
+    worker.onmessage = ({ data }) => (data.error ? no(new Error(data.error)) : ok(data));
     worker.onerror = (e) => no(new Error(e.message));
-    worker.postMessage({ id, seed: seedOf(id) });
+    worker.postMessage({ id, seed: seedOf(id), bounce: LOOKS[id].bounce.toArray() });
   }).finally(() => worker.terminate());
 }
 
@@ -211,11 +211,20 @@ export function createWorld({ scene, renderer, camera, quality = 'high' }) {
   /** 追加の世界。id → { job, ready, used } */
   const guests = new Map();
   let visits = 0;
+  /** 走っている途中で画面が止まらないように、用意を何コマかに分ける */
+  const breath = () => new Promise((ok) => { setTimeout(ok, 34); });
   async function prepare(id) {
-    const [list] = await Promise.all([buildGuest(id), loadGuest(id)]);
+    const { packed, sky, colors } = await buildGuest(id);
+    await breath();
+    await loadGuest(id);
+    await breath();
+    const list = unpackPlan(packed);
+    const color = (key) => new THREE.Color().fromArray(colors[key]);
+    keepSky(id, sky);
     renderer.initTexture(tex.sky[id]);
-    horizon[id] = horizonColor(id);
-    softLight[id] = skyAmbient(id, LOOKS[id].bounce);
+    horizon[id] = color('horizon');
+    softLight[id] = { up: color('up'), side: color('side'), down: color('down') };
+    await breath();
     env.add(id);
     plans[id] = { gate: list.at(-1), list: list.slice(0, -1) };
   }
@@ -345,6 +354,16 @@ export function createWorld({ scene, renderer, camera, quality = 'high' }) {
      * 初めて見える瞬間に引っかからないよう、全部の材質・絵・形を先に GPU へ送っておく。
      * 描く先が画面でないと別のシェーダーになり、遊んでいる途中で作り直しになるので、(読みこみ画面のうしろの) 画面へ描く
      */
+    /** 追加の世界の地面の塗り方を、GPU に用意してもらう。景色を読む前でもできる */
+    warmGuests() {
+      const patches = new THREE.Group();
+      for (const { id } of WORLDS.filter((w) => w.guest)) {
+        const patch = new THREE.Mesh(plans[WORLDS[0].id].list[0].ground, materials().ground[id]);
+        patch.receiveShadow = true;
+        patches.add(patch);
+      }
+      return renderer.compileAsync(patches, new THREE.PerspectiveCamera(), scene);
+    },
     async warmUp(onStep) {
       const eye = new THREE.PerspectiveCamera(60, 1, 0.1, 400);
       eye.position.set(0, 5, 8);

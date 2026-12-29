@@ -56,15 +56,28 @@ async function loadModels(href) {
 
 export const loadModelsOf = (world) => loadModels(GUEST_MODELS[world]);
 
-/** 追加の世界の、空の絵と、障害物の形 */
-export async function loadGuest(world) {
-  await Promise.all([loadImage(`sky_${world}`), loadModelsOf(world)]);
-  textures().sky[world] = imageTexture(`sky_${world}`, { mip: false });
+/** 追加の世界の、障害物の形。空の絵は guest.worker.js が読んで、keepSky で受けとる */
+export const loadGuest = loadModelsOf;
+/** 処理係の中で空の絵を開き、色の計算に使えるようにする。返り値は GPU へそのまま送れる、上下を返した絵 */
+export async function openSky(world) {
+  const res = await fetch(url(`sky_${world}`));
+  if (!res.ok) throw new Error(`空の絵を読めません: ${world} (${res.status})`);
+  const blob = await res.blob();
+  const [im, flipped] = await Promise.all([createImageBitmap(blob), createImageBitmap(blob, { imageOrientation: 'flipY' })]);
+  images[`sky_${world}`] = im;
+  return flipped;
+}
+export function keepSky(world, bitmap) {
+  images[`sky_${world}`] = bitmap;
+  const t = imageTexture(`sky_${world}`, { mip: false });
+  t.flipY = false; // ImageBitmap は、送るときに上下を返せない
+  textures().sky[world] = t;
 }
 /** 使わなくなった、空の絵と、景色の小物を手放す (障害物の形は小さいので残す) */
 export function dropGuest(world) {
   textures().sky[world]?.dispose();
   delete textures().sky[world];
+  images[`sky_${world}`]?.close();
   delete images[`sky_${world}`];
 }
 
@@ -211,6 +224,9 @@ export function textures() {
   return shared;
 }
 
+/** 色を読むための小さな紙。処理係の中には document がない */
+const sheet = (width, height) => (typeof document === 'undefined' ? new OffscreenCanvas(width, height) : Object.assign(document.createElement('canvas'), { width, height }));
+
 /**
  * 空からの光を「上・横・下」の 3 色にまとめる (線形。lite.js が使う)。bounce = 地平線より下の、地面の色
  * 空の絵の引き方は materials.js の skyUV と同じ
@@ -218,9 +234,7 @@ export function textures() {
 export function skyAmbient(world, bounce) {
   const W = 64;
   const H = 32;
-  const c = document.createElement('canvas');
-  c.width = W;
-  c.height = H;
+  const c = sheet(W, H);
   const ctx = c.getContext('2d', { willReadFrequently: true });
   ctx.drawImage(images[`sky_${skyOf(world)}`], 0, 0, W, H);
   const px = ctx.getImageData(0, 0, W, H).data;
@@ -251,9 +265,7 @@ export function skyAmbient(world, bounce) {
 /** 地平線のすぐ上の空の色 (線形)。霧の色に使うと、遠くの物が空にとける */
 export function horizonColor(world) {
   const im = images[`sky_${skyOf(world)}`];
-  const c = document.createElement('canvas');
-  c.width = 8;
-  c.height = 1;
+  const c = sheet(8, 1);
   const ctx = c.getContext('2d', { willReadFrequently: true });
   ctx.drawImage(im, im.width * 0.3, im.height * 0.955, im.width * 0.4, im.height * 0.03, 0, 0, 8, 1);
   const px = ctx.getImageData(0, 0, 8, 1).data;

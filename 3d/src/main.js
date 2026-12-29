@@ -233,6 +233,7 @@ function openPanel(name) {
     bankShells();
     picking = screen === 'clear' ? picking : currentStage(save.data.stages);
     ui.stages(save.data.stages, picking.id);
+    showPicked();
   }
   if (backTo === 'title') {
     lobby.close();
@@ -387,8 +388,18 @@ function showAlbum() {
 function chooseStage(id) {
   sfx.uiTap();
   picking = stageById(id);
-  prepare(picking.world);
+  showPicked();
   ui.stages(save.data.stages, id);
+}
+
+/** 選んだ面の世界を、うしろに出す。まだ読めていなければ、読めてから替える */
+function showPicked() {
+  const { world, dusk } = picking;
+  const swap = () => {
+    if (screen !== 'stages' || picking.world !== world || picking.dusk !== dusk) return;
+    if (view.worldId !== world || view.dusk !== dusk) wipe.start(world, () => { if (screen === 'stages') showWorld(world, dusk); });
+  };
+  view.need(world).then(swap, (err) => console.warn('世界を読めませんでした', world, err));
 }
 
 function startStage(stage) {

@@ -379,7 +379,7 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
     }
     miku.setHat(look.hat);
     onStep(0.1);
-    await renderer.compileAsync(scene, camera);
+    await Promise.all([renderer.compileAsync(scene, camera), world.warmGuests()]);
     onStep(0.6);
     booth.add(miku.root); // お店の見本は光がちがうので、別のシェーダーになる
     await renderer.compileAsync(booth, boothCam);
@@ -483,6 +483,7 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
       world.update(0, road, clock);
       renderer.render(scene, camera);
     }
+    world.warmGuests();
     auto.rest();
   }
   window.addEventListener('resize', measureWindow);
