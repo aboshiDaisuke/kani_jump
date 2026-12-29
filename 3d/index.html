@@ -99,6 +99,7 @@
           <p class="look-name"><b>みくちゃん</b><span data-ability></span></p>
         </div>
         <div class="tiles">
+          <button class="tile" data-go="album" type="button"><i data-icon="book"></i>おはなし</button>
           <button class="tile" data-go="shop" type="button"><i data-icon="hat"></i>きせかえ</button>
           <button class="tile" data-go="missions" type="button"><i data-icon="list"></i>ミッション</button>
           <button class="tile" data-go="records" type="button"><i data-icon="trophy"></i>きろく</button>
@@ -203,6 +204,7 @@
         <h2 id="album-title"></h2>
         <div class="nametag" data-nametag></div>
         <ul class="scroll" id="album"></ul>
+        <button class="btn small" id="btn-again" type="button" hidden>おはなしを はじめから</button>
         <button class="btn primary" data-start type="button">スタート！</button>
       </div>
     </section>
@@ -266,10 +268,28 @@
     </section>
 
     <!-- けっか -->
+    <section class="screen side" id="screen-end" hidden>
+      <div class="panel end-panel">
+        <div class="scroll">
+          <p class="mode-name">おつかい かんりょう！</p>
+          <p class="clear-title">おしまい</p>
+          <div class="nametag" data-nametag></div>
+          <p class="note">あそんでくれて ありがとう！</p>
+        </div>
+        <div class="tiles">
+          <button class="tile" id="btn-end-again" type="button"><i data-icon="book"></i>はじめから</button>
+          <button class="tile" id="btn-end-result" type="button"><i data-icon="trophy"></i>てんすう</button>
+          <button class="tile" id="btn-end-title" type="button"><i data-icon="home"></i>タイトル</button>
+        </div>
+        <button class="btn primary" id="btn-end-run" type="button">じゆうに はしる</button>
+      </div>
+    </section>
+
     <section class="screen side" id="screen-over" hidden>
       <div class="panel over-panel">
         <div class="scroll">
           <p class="mode-name" data-over-mode></p>
+          <p class="quest" id="over-quest"><span class="nametag mini" data-nametag></span><b></b></p>
           <p class="final" id="final-score">0</p>
           <p class="badge" id="over-badge" hidden></p>
           <dl class="stats">

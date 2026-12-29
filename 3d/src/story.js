@@ -36,10 +36,10 @@ export const SCENES = [
   {
     id: 'start', world: 'beach', title: 'はじまり',
     beats: [
-      say('みくちゃんは、手づくりの ぬいぐるみ。', 'stand', 'happy', 5),
+      say('みくちゃんは、てづくりの ぬいぐるみ。', 'stand', 'happy', 5),
       say('だいじな なふだに、5つの もじ。', 'stand', 'happy', 5),
       say('みくちゃん、おつかい おねがいね。', 'ask', 'normal', 5, 'owner'),
-      say('きれいな 貝がらを、ひろってきて。', 'ask', 'happy', 5, 'owner'),
+      say('きれいな かいがらを、ひろってきて。', 'ask', 'happy', 5, 'owner'),
       say('いってきまーす！', 'sendoff', 'happy', 5, 'miku'),
       say('ところが、つよい かぜが ぴゅーっ！', 'scatter', 'surprised', 0),
       say('ぼくの なまえ、なんだっけ？', 'look', 'surprised', 0, 'miku'),
@@ -50,14 +50,14 @@ export const SCENES = [
     id: 'sea', world: 'beach', title: 'なみの おと', line: '『み』が あった！',
     beats: [
       say('ざざーん。なみの おとが する。', 'recall', 'normal', 1),
-      say('はじめて うみを 見た日、うれしかったなあ。', 'jump', 'happy', 1, 'miku'),
+      say('はじめて うみを みたひ、うれしかったなあ。', 'jump', 'happy', 1, 'miku'),
       say('つぎの もじは、まちの ほうだ！', 'run', 'happy', 1, 'miku'),
     ],
   },
   {
     id: 'voices', world: 'town', title: 'よんでくれた こえ', line: '『く』が あった！',
     beats: [
-      say('まちの みんなが、手を ふってくれた。', 'recall', 'happy', 2),
+      say('まちの みんなが、てを ふってくれた。', 'recall', 'happy', 2),
       say('だれかが、ぼくを よんでくれたんだ。', 'look', 'normal', 2, 'miku'),
       say('みく…。その つづきは？', 'run', 'surprised', 2, 'miku'),
     ],
@@ -65,16 +65,16 @@ export const SCENES = [
   {
     id: 'fireworks', world: 'festival', title: 'みんなの はなび', line: '『ち』が あった！',
     beats: [
-      say('どーん！ よぞらに 大きな はなび。', 'recall', 'surprised', 3),
-      say('みんなで 見上げて、みんなで わらったね。', 'jump', 'happy', 3, 'miku'),
+      say('どーん！ よぞらに おおきな はなび。', 'recall', 'surprised', 3),
+      say('みんなで みあげて、みんなで わらったね。', 'jump', 'happy', 3, 'miku'),
       say('みくち…。あと すこしで おもいだせそう！', 'run', 'happy', 3, 'miku'),
     ],
   },
   {
-    id: 'warmth', world: 'snow', title: 'あたたかい 手', line: '『ゃ』が あった！',
+    id: 'warmth', world: 'snow', title: 'あたたかい て', line: '『ゃ』が あった！',
     beats: [
       say('ひとりぼっちの、さむい ゆきの よる。', 'recall', 'normal', 4),
-      say('だれかの 手が、ぎゅっと してくれた。', 'stand', 'happy', 4, 'miku'),
+      say('だれかの てが、ぎゅっと してくれた。', 'stand', 'happy', 4, 'miku'),
       say('のこりは 1つ。うみへ かえろう！', 'run', 'happy', 4, 'miku'),
     ],
   },
@@ -86,8 +86,8 @@ export const SCENES = [
       say('せーの！ みくちゃーん！', 'call', 'happy', 5),
       say('そう！ ぼくは、みくちゃん！', 'jump', 'happy', 5, 'miku'),
       say('おかえり、みくちゃん！', 'welcome', 'surprised', 5, 'owner'),
-      say('ただいま！ 貝がら、いっぱい ひろったよ。', 'hug', 'happy', 5, 'miku'),
-      say('あの日の 手は、この 手だったんだ。', 'hug', 'happy', 5, 'miku'),
+      say('ただいま！ かいがら、いっぱい ひろったよ。', 'hug', 'happy', 5, 'miku'),
+      say('あのひの ては、この てだったんだ。', 'hug', 'happy', 5, 'miku'),
       say('なまえを よばれるって、うれしいね。', 'hug', 'happy', 5),
     ],
   },
@@ -100,6 +100,14 @@ export const PLACES = { beach: 'うみ', town: 'まち', festival: 'おまつり
 export const FRIENDS = WORLDS.map((w) => w.id);
 
 export const isFinished = (found) => found >= LETTERS.length;
+
+/** おつかいが どこまで進んだか。タイトルに出す。seen: 見た場面の数 */
+export function questOf(found, seen) {
+  if (!seen) return 'こうほうちゃんが よんでるよ';
+  return isFinished(found) ? 'おつかい かんりょう！' : `おつかいの とちゅう・もじ ${found}/${LETTERS.length}`;
+}
+/** 走り終わったときに出す、のこり。もう終わっていれば空 */
+export const homeOf = (found) => (isFinished(found) ? '' : `あと ${LETTERS.length - found}つで おうちに かえれるよ`);
 
 /** 次に見つける文字と、それがある世界。全部そろっていれば null */
 export function nextLetterOf(found) {

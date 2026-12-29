@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SCENES, STORY_ACTS, nextLetterOf, startWorldOf, unseenScenes, isFinished } from '../src/story.js';
+import { SCENES, STORY_ACTS, nextLetterOf, startWorldOf, unseenScenes, isFinished, questOf, homeOf } from '../src/story.js';
 import { LETTERS, WORLDS } from '../src/config.js';
 
 test('はじまりと、5 文字ぶんの場面がある', () => {
@@ -34,4 +34,16 @@ test('どの行も短く、見せることが決まっている', () => {
     assert.ok(act in STORY_ACTS, act);
     assert.ok(tag >= 0 && tag <= LETTERS.length);
   }
+});
+
+test('お話の ことばに、漢字がない', () => {
+  for (const s of SCENES) for (const text of [s.title, s.line ?? '', ...s.beats.map((b) => b.text)]) assert.doesNotMatch(text, /\p{Script=Han}/u, text);
+});
+
+test('おつかいの進みぐあいと、のこりが分かる', () => {
+  assert.match(questOf(0, 0), /よんでる/);
+  assert.match(questOf(2, 3), /もじ 2\/5/);
+  assert.match(questOf(5, 6), /かんりょう/);
+  assert.match(homeOf(4), /あと 1つ/);
+  assert.equal(homeOf(5), '');
 });

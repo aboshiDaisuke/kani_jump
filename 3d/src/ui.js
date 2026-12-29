@@ -6,7 +6,7 @@ import { missionById } from './missions.js';
 import { icon, fillIcons } from './icons.js';
 import { makePoms } from './pom.js';
 import { createRandom } from './sim.js';
-import { PLACES, SCENES, STORY_TITLE } from './story.js';
+import { PLACES, SCENES, STORY_TITLE, homeOf, isFinished } from './story.js';
 import { STAGES, hasStar, isOpen, stageById, stagesOf, starsOf, totalStars } from './stages.js';
 
 const $ = (id) => document.getElementById(id);
@@ -88,6 +88,11 @@ export function createUi(on) {
   click('btn-reset', on.reset);
   click('btn-skip', on.skipTutorial);
   click('btn-album', on.album);
+  click('btn-again', on.storyAgain);
+  click('btn-end-again', on.storyAgain);
+  click('btn-end-result', on.endResult);
+  click('btn-end-title', on.quit);
+  click('btn-end-run', on.endRun);
   $('screen-story').addEventListener('click', on.storyNext);
   click('btn-stage', on.startStage);
   click('btn-clear-main', on.clearMain);
@@ -424,6 +429,10 @@ export function createUi(on) {
     /** 見つけた文字の数 */
     found(count) {
       for (const node of all('[data-nametag]')) fillNametag(node, count);
+      document.querySelector('.tile[data-go=album]').dataset.count = isFinished(count) ? '' : `${count}/${LETTERS.length}`;
+      $('over-quest').hidden = isFinished(count);
+      $('over-quest').querySelector('b').textContent = homeOf(count);
+      $('btn-again').hidden = !isFinished(count);
     },
     /** 場面の一覧。まだの場面は、どの世界で見つかるかだけを出す */
     album(count) {
@@ -434,6 +443,10 @@ export function createUi(on) {
         b.addEventListener('click', () => on.chapter(i));
         return el('li', {}, b);
       }));
+    },
+    /** おしまい。result: この回の けっかがある */
+    end(result) {
+      $('btn-end-result').hidden = !result;
     },
     /** 場面の 1 行。tag = なふだの文字の数、fresh = いま ぬいつけた文字 */
     line({ text, speaker, tag }, fresh = -1) {

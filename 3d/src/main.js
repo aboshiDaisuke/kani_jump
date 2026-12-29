@@ -4,7 +4,8 @@
 //   loading → title ⇄ shop / missions / records / settings
 //             title → run ⇄ pause、run → offer → run | over、over → run | title | shop
 //             title ⇄ stages → run → clear → run | stages | title (ステージは offer と over のかわりに clear)
-//             お話の場面 (story) は、はじめての run の前と、文字を見つけた run のあと。records ⇄ album → story → album
+//             お話の場面 (story) は、はじめての run の前と、文字を見つけた run のあと。title・records ⇄ album → story → album
+//             最後の場面のあとは end (おしまい) → run | over | title
 
 import { CONTINUE_PRICES, DIFFICULTIES, HATS, HINTS, ITEMS, LETTERS, OBSTACLES, PHYSICS, UPGRADE_PRICES, WORLDS, WORLD_LENGTH, STORAGE } from './config.js';
 import { createRun, paceOf, isDusk, worldAt, worldIndexAt } from './sim.js';
@@ -18,7 +19,7 @@ import { createReactions, dustColor } from './reactions.js';
 import { createLobby, createWipe } from './lobby.js';
 import { createTheater } from './theater.js';
 import { BEAT } from './movie.js';
-import { PLACES, SCENES, nextLetterOf, unseenScenes } from './story.js';
+import { PLACES, SCENES, nextLetterOf, questOf, unseenScenes } from './story.js';
 import { HELP_AFTER, STAGES, currentStage, earned, isOpen, nextStage, stageById, stagesOf } from './stages.js';
 import { paintLogo } from './logo.js';
 import { prepareAudio, unlockAudio, isAudioRunning, setSfxOn, setBgmOn, sfx, bgm } from './audio.js';
@@ -26,6 +27,7 @@ import { prepareAudio, unlockAudio, isAudioRunning, setSfxOn, setBgmOn, sfx, bgm
 const OFFER_TIME = 7;
 const RESUME_STEP = 0.5;
 const STORY_SLOW = 0.6; // お話の文字を見つけたとき、何秒ゆっくりになるか
+const HOME_AFTER = 2.6; // 最後の文字の ことばを読み終わるくらい (秒)
 
 function browserStorage() {
   try {
@@ -50,6 +52,7 @@ let toy = null;
 let hitStop = 0;
 let resumeLeft = 0; // ひとやすみ明けの 3・2・1
 let storyLeft = 0; // お話の文字を見つけたあと、時間がゆっくりになる残り
+let homeLeft = 0; // 最後の文字を見つけてから、おかえりの場面へ行くまでの残り
 let offerLeft = 0;
 let banked = 0; // この回の貝がらのうち、もう財布に入れたぶん
 let lastRunAt = 0;
@@ -83,7 +86,17 @@ const ui = createUi({
   mode: chooseMode,
   album: () => {
     sfx.uiTap();
+    albumFrom = 'records';
     showAlbum();
+  },
+  storyAgain,
+  endRun: () => {
+    sfx.uiTap();
+    (afterEnd?.run ?? pressStart)();
+  },
+  endResult: () => {
+    sfx.uiTap();
+    afterEnd.result();
   },
   chapter: (index) => {
     sfx.uiTap();
@@ -154,7 +167,7 @@ const input = createInput({
 /** options: { focus: 選んでおくボタン, slide: 前の画面の部品をすべらせて消す } */
 function showScreen(name, options) {
   // ぶつかる直前の連打で、つづきの貝がらを はらったり、けっかを飛ばしたりしないように
-  if (screen === 'run' && name !== 'pause') deafUntil = performance.now() + 700;
+  if ((screen === 'run' && name !== 'pause') || name === 'end') deafUntil = performance.now() + 700;
   screen = name;
   ui.show(name, options);
   if (usingPad && !options?.focus && !['run', 'story'].includes(name)) ui.focusMain();
@@ -237,13 +250,17 @@ function openPanel(name) {
   if (name === 'missions') missionsSeen = save.data.missions.done.length;
   if (name === 'missions') ui.missions(save.data.missions.slots.map((m) => ({ ...m, done: false })), save.data.missions.done.length);
   if (name === 'records') ui.records(save.mode, save.record, lastRunAt);
+  if (name === 'album') {
+    albumFrom = 'title';
+    ui.album(save.data.story.found);
+  }
   showScreen(name);
   refresh();
 }
 
 function closePanel() {
   sfx.uiBack();
-  if (screen === 'album') {
+  if (screen === 'album' && albumFrom === 'records') {
     showScreen('records');
     return;
   }
@@ -276,7 +293,7 @@ async function pressStart(options) {
     if (!id) return;
     save.update((d) => { d.mode = id; });
   }
-  playStory(unseen(), () => startRun(options));
+  tell({ run: () => startRun(options) });
 }
 
 function chooseMode(id) {
@@ -313,6 +330,39 @@ function playStory(list, after) {
   });
 }
 
+let albumFrom = 'title'; // お話の一覧を、どこから開いたか
+let afterEnd = null; // おしまいの画面から行ける所 { run, result }
+
+/** まだ見ていない場面を流してから、次へ進む。お話が終わったら、おしまいの画面を出す */
+function tell(next) {
+  const list = unseen();
+  const ended = list.includes(SCENES.length - 1);
+  playStory(list, () => {
+    if (ended) showEnd(next);
+    else (next.run ?? next.result)();
+  });
+}
+
+function showEnd(next) {
+  afterEnd = next;
+  view.resetThings();
+  view.enter('result', { cut: true });
+  view.miku.setMood('happy');
+  ui.end(Boolean(next.result));
+  showScreen('end', { focus: usingKeys ? 'btn-end-run' : undefined });
+  refresh();
+  view.cheer(3);
+  view.fx.confetti(0, 2, 0.6, 200);
+}
+
+/** お話だけを はじめに戻す。貝がら・きせかえ・きろくは そのまま */
+function storyAgain() {
+  sfx.uiTap();
+  save.update((d) => { d.story = { found: 0, seen: 0 }; });
+  refresh();
+  pressStart();
+}
+
 function onStoryLine(beat, { index, line }) {
   const fresh = index > 0 && line === 0 ? beat.tag - 1 : -1;
   ui.line(beat, fresh);
@@ -343,7 +393,7 @@ function chooseStage(id) {
 function startStage(stage) {
   if (!stage || !isOpen(save.data.stages, stage)) return;
   picking = stage;
-  playStory(unseen(), () => startRun({ stage, seed: stage.seed }));
+  tell({ run: () => startRun({ stage, seed: stage.seed }) });
 }
 
 /** ゴールしたか、ぶつかって終わった */
@@ -388,7 +438,7 @@ function startRun({ tutorial = !save.data.tutorialDone, startDist = 0, seed = Da
   const { color, upgrades, missions, known } = save.data;
   run = createRun({ seed, color, mode: save.mode, upgrades, missions: missions.slots, bestDist: stage ? 0 : save.record.bestDist, known, tutorial, startDist, found: stage ? null : save.data.story.found, stage, help: Boolean(stage) && misses[stage.id] >= HELP_AFTER });
   banked = 0;
-  hitStop = resumeLeft = storyLeft = 0;
+  hitStop = resumeLeft = storyLeft = homeLeft = 0;
   announced = 0;
   const { world } = run.state;
   const dusk = Boolean(stage?.dusk);
@@ -466,6 +516,10 @@ function bankShells() {
 }
 
 function offerOrFinish() {
+  if (homeLeft > 0) { // 最後の文字は もう見つけた。つづきは聞かずに、おかえりへ
+    finishRun();
+    return;
+  }
   if (run.state.stage) {
     finishStage(false);
     return;
@@ -507,8 +561,8 @@ function finishRun() {
   const mode = s.difficulty.id;
   const { newBest, newBestDist, rank } = save.recordRun({ score, dist, color: save.data.color, mode, missions: list, at: lastRunAt });
   const badge = newBest ? 'さいこう きろく！' : newBestDist ? 'いちばん とおくまで はしった！' : null;
-  const scenes = unseen();
-  playStory(scenes, () => showResult({ list, badge, rank, mode, score, dist, told: scenes.length > 0 }));
+  const told = unseen().length > 0;
+  tell({ result: () => showResult({ list, badge, rank, mode, score, dist, told }) });
 }
 
 function showResult({ list, badge, rank, mode, score, dist, told }) {
@@ -638,6 +692,7 @@ const onRunEvent = {
       save.update((d) => { d.story.found = Math.max(d.story.found, index + 1); });
       ui.foundLetter(index, SCENES[index + 1].line);
       storyLeft = STORY_SLOW;
+      if (index === LETTERS.length - 1) homeLeft = HOME_AFTER;
       return;
     }
     ui.pop(`「${letter}」`, at({}, me().y + 2.3), 'gold big');
@@ -736,7 +791,8 @@ const hints = {
   list() {
     const { found, seen } = save.data.story;
     const next = seen ? nextLetterOf(found) : null; // お話を聞く前は、まだ何のことか分からない
-    const goal = next ? [`${found === LETTERS.length - 1 ? 'さいごの' : 'つぎの'} もじは ${PLACES[next.world]}に あるよ`] : [];
+    const quest = questOf(found, seen);
+    const goal = next ? [quest, `${found === LETTERS.length - 1 ? 'さいごの' : 'つぎの'} もじは ${PLACES[next.world]}に あるよ`] : [quest];
     if (usingPad) return ['スティックで えらんで、ボタンで けってい', ...goal];
     if (lobby.mode === 'movie') return [...goal, usingKeys ? '← → ↑ ↓ で うごかして あそべるよ' : 'さわって あそべるよ'];
     const ability = { pink: usingKeys ? 'スペースを おしっぱなしで ふわふわ' : 'おしっぱなしで ふわふわ とべるよ', yellow: '貝がらが でたら キャッチ！', red: 'ジャンプちゅうに もう1回 ジャンプ！' }[save.data.color];
@@ -1128,6 +1184,10 @@ function stepRun(dt) {
   ui.hud(run.state);
   bgm.setIntensity(paceOf(run.state.speed));
   if (run.state.phase === 'down') view.fx.dizzyStars(me().x, me().y + 1.75, KNOCK_BACK, run.state.time);
+  if (homeLeft > 0 && screen === 'run' && (homeLeft -= dt) <= 0) {
+    finishRun();
+    return 0;
+  }
   if (me().mode === 'slide' && Math.random() < dt * 40) view.fx.dust(me().x, 1, 0, dustColor(view.worldId));
   if (screen === 'offer') {
     view.fx.dizzyStars(me().x, 1.75, KNOCK_BACK, run.state.time);
@@ -1202,7 +1262,7 @@ function stepBack() {
   else if (screen === 'run') pause();
   else if (screen === 'pause') resume();
   else if (['shop', 'missions', 'records', 'album', 'settings', 'stages'].includes(screen)) closePanel();
-  else if (screen === 'clear') goTitle();
+  else if (screen === 'clear' || screen === 'end') goTitle();
   else return false;
   return true;
 }
