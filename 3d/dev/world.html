@@ -7,7 +7,7 @@
 <title>世界の試写室</title>
 <!--
   例: ?world=town&stats
-  world    : gotanda / town / festival / snow / beach
+  world    : gotanda / town / kyoto / festival / snow / paris / newyork / cyber / snow / beach
   dist     : 走り始める道のり (m)      speed : 速さ (m/s)。0 で止まる
   quality  : high / low               crab  : pink / yellow / red / none
   showcase : obstacles (6 種類を並べる) / flock (鳥のむれだけ) / items (拾える物) / none / play (ゲームの並びに近い)
@@ -57,9 +57,11 @@ addEventListener('resize', resize);
 resize();
 
 const started = performance.now();
+const others = get('to', '').split(',').filter(Boolean);
 await Promise.all([loadWorld(), crabColor === 'none' ? null : loadMikuchan()]);
 const loadedAt = performance.now();
 const world = createWorld({ scene, renderer, camera, quality });
+await Promise.all([id, ...others].map((w) => world.need(w)));
 world.setWorld(id, { instant: true });
 const readyAt = performance.now();
 

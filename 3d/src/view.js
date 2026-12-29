@@ -12,7 +12,7 @@ import { FILM } from './world/looks.js';
 import { createFx, DUST as dust } from './fx.js';
 import { placeCamera, whip } from './movie.js';
 import { mark, restart } from './world/trail.js';
-import { WORLDS, OBSTACLES, ITEMS, LETTERS, HATS, PHYSICS } from './config.js';
+import { WORLDS, CORE_WORLDS, OBSTACLES, ITEMS, LETTERS, HATS, PHYSICS } from './config.js';
 import { paceOf, movePlayerLane, moverPosition } from './sim.js';
 import { LEVELS, LOW, ratioOf, firstLevel, createAuto, watchPeriod } from './quality.js';
 import { createPacer, calmEvery } from './pace.js';
@@ -342,6 +342,8 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
     const lite = quality !== 'high' || current !== 'movie'; // 仲間を大きく映すお話の場面だけ、細かい形にする
     return acquire(`${id}:${kind}${lite ? '' : ':fine'}`, () => createObstacle(kind, id, { lite }));
   };
+  /** まだ読めていない世界の障害物は、いま見えている世界の姿で出す */
+  const skinOf = (id) => (world.ready(id) ? id : world.shown);
   const itemView = (kind, letter) => acquire(`${kind}:${letter ?? ''}`, () => createItem(kind, { letter }));
 
   const live = new Map(); // sim の id → 絵
@@ -359,7 +361,8 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
    */
   async function warmUp(onStep = () => {}) {
     const all = [];
-    for (const { id } of WORLDS) for (const kind of Object.keys(OBSTACLES)) all.push(obstacleView(kind, id));
+    for (const { id } of CORE_WORLDS) for (const kind of Object.keys(OBSTACLES)) all.push(obstacleView(kind, id));
+    for (const { id } of WORLDS.filter((w) => w.guest)) for (const kind of ['critter', 'flock']) all.push(obstacleView(kind, id)); // 仲間は、お話の終わりに みんな来る
     for (const kind of Object.keys(ITEMS)) if (kind !== 'letter') all.push(itemView(kind));
     for (const letter of LETTERS) all.push(itemView('letter', letter));
     all.forEach((v, i) => v.root.position.set(((i % 9) - 4) * 1.6, 0, -8 - Math.floor(i / 9) * 5));
@@ -475,7 +478,7 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
     world.setQuality(quality);
     // 画質が変わると材質が作り直される。世界が変わる所で ひっかからないよう、全部の世界を先に 1 度ずつ描いておく
     const { dusk } = world;
-    for (const { id } of [...WORLDS, { id: worldId }]) {
+    for (const { id } of [...WORLDS.filter((w) => world.ready(w.id)), { id: worldId }]) {
       world.setWorld(id, { instant: true, dusk });
       world.update(0, road, clock);
       renderer.render(scene, camera);
@@ -746,7 +749,7 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
       if (o.d - travel > VIEW_AHEAD) continue;
       if (fallen && travel - o.d > -0.4) continue; // 倒れたみくちゃんの手前に立つ物は片づける
       let v = live.get(o.id);
-      if (!v) live.set(o.id, (v = obstacleView(o.kind, o.world)));
+      if (!v) live.set(o.id, (v = obstacleView(o.kind, skinOf(o.world))));
       const d = o.state === 'on' && !o.prop && !fallen ? moverPosition(o, travel, s.speed) : o.d; // 迫ってくる物も、半端な時間のぶん先へ
       const z = dir * (travel - d);
       const spec = OBSTACLES[o.kind];
@@ -883,6 +886,9 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
       worldId = id;
       if (instant) world.setWorld(id, { instant, dusk });
     },
+    /** その世界を用意する (近づいたときだけ読む世界)。ready なら、いますぐ出せる */
+    need: (id) => world.need(id),
+    ready: (id) => world.ready(id),
     /** つぎの世界の門を、ahead m 先に立てる */
     nextWorld(id, ahead, dusk) {
       world.setWorld(id, { at: road + drift + ahead, dusk });

@@ -7,7 +7,7 @@ import { icon, fillIcons } from './icons.js';
 import { makePoms } from './pom.js';
 import { createRandom } from './sim.js';
 import { PLACES, SCENES, STORY_TITLE, homeOf, isFinished } from './story.js';
-import { STAGES, STAGE_WORLDS, hasStar, isOpen, stageById, stagesOf, starsOf, totalStars } from './stages.js';
+import { STAGES, CHAPTERS, hasStar, isOpen, stageById, stagesOf, starsOf, totalStars } from './stages.js';
 
 const $ = (id) => document.getElementById(id);
 const all = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -99,10 +99,10 @@ export function createUi(on) {
   click('btn-clear-again', on.startStage);
   click('btn-clear-stages', () => on.go('stages'));
   click('btn-clear-title', on.quit);
-  for (const w of STAGE_WORLDS) {
-    const b = el('button', { type: 'button', className: 'tab', id: `tab-stage-${w}`, textContent: PLACES[w].split('の ')[0] });
+  for (const w of CHAPTERS) {
+    const b = el('button', { type: 'button', className: 'tab', id: `tab-stage-${w}`, textContent: w === 'home' ? 'ゴールの うみ' : PLACES[w].split('の ')[0] });
     b.setAttribute('role', 'tab');
-    b.addEventListener('click', () => on.stageWorld(w));
+    b.addEventListener('click', () => on.chapter(w));
     $('stage-tabs').append(b);
   }
   click('btn-story-skip', (e) => {
@@ -389,12 +389,12 @@ export function createUi(on) {
     stages(records, id) {
       const stage = stageById(id);
       const open = isOpen(records, stage);
-      for (const w of STAGE_WORLDS) $(`tab-stage-${w}`).setAttribute('aria-selected', String(w === stage.world));
+      for (const w of CHAPTERS) $(`tab-stage-${w}`).setAttribute('aria-selected', String(w === stage.chapter));
       const bar = $('stage-tabs');
-      const tab = $(`tab-stage-${stage.world}`);
+      const tab = $(`tab-stage-${stage.chapter}`);
       bar.scrollLeft = tab.offsetLeft - bar.offsetLeft - (bar.clientWidth - tab.offsetWidth) / 2; // 選んだ場所を、見える所へ
       $('star-total').textContent = `${totalStars(records)}/${STAGES.length * 3}`;
-      $('stage-row').replaceChildren(...stagesOf(stage.world).map((s) => {
+      $('stage-row').replaceChildren(...stagesOf(stage.chapter).map((s) => {
         const can = isOpen(records, s);
         const b = el('button', { type: 'button', className: 'stage' }, can ? el('b', { textContent: s.label }) : iconEl('lock'), el('span', { className: 'stars' }, ...stars((n) => hasStar(records, s, n))));
         b.setAttribute('role', 'radio');

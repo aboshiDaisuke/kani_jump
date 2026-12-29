@@ -393,25 +393,27 @@ export const TUTORIAL = [
 export const newStats = () => ({
   dist: 0, score: 0, shells: 0, gathered: 0, jumps: 0, slides: 0, moves: 0, stomps: 0, bestChain: 0, nearMiss: 0, smashes: 0, lines: 0,
   letters: 0, words: 0, powers: 0, magnet: 0, bubble: 0, double: 0, fever: 0, bestMultiplier: 1, worlds: 0, revives: 0,
-  gotanda: 0, beach: 0, town: 0, festival: 0, snow: 0, // その世界に行ったか
+  gotanda: 0, kyoto: 0, paris: 0, newyork: 0, cyber: 0, beach: 0, town: 0, festival: 0, snow: 0, // その世界に行ったか
 });
 
 /**
  * mode: 難しさ (config.js の DIFFICULTIES の id)
+ * at: お話で、着いたことのある世界の番号
  * found: お話で見つけた文字の数。5 つそろうまでは、お話の文字だけが出る。渡さなければ お話なし
  * course: 並べる物をぜんぶ決めておくとき (タイトルのムービー)。合図を待たず、もう走っている所から始まる
+ * world: ずっと この世界にいる (ムービーとお話の場面)
  * still: その場に立ったまま (お話の場面)
  * stage: ステージの 1 面 (stages.js)。世界は 1 つだけで、length m 先にゴールの門がある。文字は出ない。help: あわバリアを もって始まる
  */
-export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades = {}, missions = [], bestDist = 0, known = [], tutorial = false, startDist = 0, found = null, course = null, still = false, stage = null, help = false } = {}) {
+export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades = {}, missions = [], bestDist = 0, known = [], tutorial = false, startDist = 0, found = null, at = 0, course = null, world = null, still = false, stage = null, help = false } = {}) {
   const random = createRandom(seed);
   const ability = COLORS.find((c) => c.id === color).ability;
   const difficulty = stage?.difficulty ?? difficultyOf(mode);
   const goal = stage?.length ?? Infinity;
   const player = createPlayer();
   const telling = !stage && found !== null && !isFinished(found);
-  const first = telling ? startWorldOf(found) : 0;
-  const worldOf = (dist) => stage?.world ?? worldAt(dist, first);
+  const first = telling ? startWorldOf(found, at) : 0;
+  const worldOf = (dist) => stage?.world ?? world ?? worldAt(dist, first);
   const s = {
     phase: tutorial ? 'tutorial' : course ? 'run' : 'ready',
     phaseTime: 0,

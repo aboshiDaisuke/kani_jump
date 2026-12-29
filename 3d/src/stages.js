@@ -1,4 +1,4 @@
-// ステージ。1 つの世界に 5 面ずつ。ことばと数字の表だけを置く (画面や three.js にはさわらない)。
+// ステージ。1 つの章 (だいたい 1 つの世界) に 5 面ずつ。海だけは、はじめのほうと、旅の終わりの 2 回来る。ことばと数字の表だけを置く (画面や three.js にはさわらない)。
 //
 // どの面も種が決まっていて、コースはいつも同じ。難しさの 3 つ (かんたん〜むずかしい) とは別で、面が進むほど むずかしくなる。
 // 星は 3 つ。1 つ目は ゴールすること、のこりの 2 つは targets。どれも 1 回取れば なくならず、別々の回で取ってもよい。
@@ -58,24 +58,70 @@ const BEACH_TO_SNOW = [
   { name: 'さいごの ぼうけん', length: 780, deck: 'tier', tier: 4, focus: '', dusk: true, seed: 2, targets: [['stomps', 7], ['bestMultiplier', 3]] },
 ];
 
+const KYOTO = [
+  { name: 'もみじの さんぽみち', length: 540, deck: 'tier', tier: 1, focus: '', seed: 22, targets: [['gathered', 60], ['lines', 3]] },
+  { name: 'とりいを くぐって', length: 540, deck: 'tier', tier: 2, focus: 'Bb', seed: 48, targets: [['nearMiss', 3], ['gathered', 55]] },
+  { name: 'じんりきしゃが とおります', length: 540, deck: 'tier', tier: 1, focus: 'Mm', seed: 6, targets: [['nearMiss', 3], ['lines', 3]] },
+  { name: 'こぎつねと かくれんぼ', length: 540, deck: 'tier', tier: 2, focus: 'Cc', seed: 11, targets: [['stomps', 6], ['bestChain', 2]] },
+  { name: 'ゆうやけ ごじゅうのとう', length: 540, deck: 'tier', tier: 2, focus: '', dusk: true, seed: 14, targets: [['gathered', 60], ['bestMultiplier', 2]] },
+];
+const PARIS = [
+  { name: 'ボンジュール！ パリ', length: 780, deck: 'tier', tier: 3, focus: '', seed: 16, targets: [['gathered', 80], ['lines', 5]] },
+  { name: 'パンやさんの かど', length: 780, deck: 'tier', tier: 3, focus: 'Ll', seed: 32, targets: [['nearMiss', 4], ['gathered', 75]] },
+  { name: 'カフェの ひるさがり', length: 780, deck: 'tier', tier: 3, focus: 'W', seed: 16, targets: [['lines', 5], ['bestMultiplier', 3]] },
+  { name: 'おしゃれな なかまたち', length: 780, deck: 'tier', tier: 4, focus: 'Cc', seed: 18, targets: [['stomps', 7], ['bestChain', 3]] },
+  { name: 'エッフェルとうの ゆうぐれ', length: 780, deck: 'tier', tier: 4, focus: '', dusk: true, seed: 2, targets: [['gathered', 85], ['nearMiss', 4]] },
+];
+const NEWYORK = [
+  { name: 'ネオンの おおどおり', length: 810, deck: 'tier', tier: 3, focus: '', seed: 16, targets: [['gathered', 85], ['lines', 5]] },
+  { name: 'きいろい タクシー', length: 810, deck: 'tier', tier: 4, focus: 'Mm', seed: 18, targets: [['nearMiss', 5], ['gathered', 80]] },
+  { name: 'まてんろうの たにま', length: 810, deck: 'tier', tier: 4, focus: 'W', seed: 42, targets: [['lines', 5], ['bestMultiplier', 3]] },
+  { name: 'おおきな はしを わたれ', length: 810, deck: 'tier', tier: 4, focus: 'Bb', seed: 15, targets: [['nearMiss', 5], ['gathered', 80]] },
+  { name: 'ねむらない まち', length: 810, deck: 'tier', tier: 4, focus: 'Ff', dusk: true, seed: 33, targets: [['stomps', 6], ['gathered', 85]] },
+];
+const CYBER = [
+  { name: 'でんのうせかいへ ようこそ', length: 840, deck: 'tier', tier: 4, focus: '', seed: 2, targets: [['gathered', 90], ['lines', 5]] },
+  { name: 'レーザーを くぐれ', length: 840, deck: 'tier', tier: 4, focus: 'Bb', seed: 15, targets: [['nearMiss', 5], ['gathered', 85]] },
+  { name: 'バグを ふみふみ', length: 840, deck: 'tier', tier: 4, focus: 'Cc', seed: 48, targets: [['stomps', 8], ['bestChain', 3]] },
+  { name: 'データの はやせ', length: 840, deck: 'tier', tier: 4, focus: 'Mm', seed: 11, targets: [['lines', 6], ['bestMultiplier', 3]] },
+  { name: 'ファイアウォール とっぱ', length: 840, deck: 'tier', tier: 4, focus: 'W', dusk: true, seed: 42, targets: [['nearMiss', 6], ['gathered', 90]] },
+];
+/** 旅の終わりの海 */
+const HOME = [
+  { name: 'なつかしい なみの おと', length: 870, deck: 'tier', tier: 4, focus: '', seed: 2, targets: [['gathered', 90], ['lines', 6]] },
+  { name: 'かいがらの たからもの', length: 870, deck: 'tier', tier: 4, focus: 'Ll', seed: 34, targets: [['gathered', 100], ['lines', 6]] },
+  { name: 'なかまと かけっこ', length: 870, deck: 'tier', tier: 4, focus: 'Cc', seed: 48, targets: [['stomps', 8], ['bestChain', 3]] },
+  { name: 'カモメと きょうそう', length: 900, deck: 'tier', tier: 4, focus: 'Ff', seed: 89, targets: [['nearMiss', 6], ['bestMultiplier', 3]] },
+  { name: 'おかえり、みくちゃん', length: 900, deck: 'tier', tier: 4, focus: '', dusk: true, seed: 2, targets: [['gathered', 100], ['bestMultiplier', 3]] },
+];
+
 /**
- * 遊ぶ順。key: 記録に使う面の名前の頭 (いちど決めたら変えない。並びが変わっても、取った星がなくならない)
+ * 遊ぶ順。from: その key の何面目から始まるか。key: 記録に使う面の名前の頭 (いちど決めたら変えない。並びが変わっても、取った星がなくならない)
+ * chapters: ステージえらびの見出し。ふつうは世界と同じで、home だけは 海の 2 回目
  * t: 速さと すき間の決まる むずかしさ。0 = はじめの いっぽ、1 = さいごの ぼうけん
  */
 const COURSES = [
-  { key: 'g', worlds: ['gotanda'], rows: GOTANDA, t: (i) => -0.16 + 0.03 * i },
-  { key: '', worlds: ['beach', 'town', 'festival', 'snow'], rows: BEACH_TO_SNOW, t: (i) => i / (BEACH_TO_SNOW.length - 1) },
+  { key: 'g', chapters: ['gotanda'], rows: GOTANDA, t: (i) => -0.16 + 0.03 * i },
+  { key: '', chapters: ['beach', 'town'], rows: BEACH_TO_SNOW.slice(0, 10), t: (i) => i / (BEACH_TO_SNOW.length - 1) },
+  { key: 'k', chapters: ['kyoto'], rows: KYOTO, t: (i) => 0.482 + 0.008 * i },
+  { key: '', from: 10, chapters: ['festival', 'snow'], rows: BEACH_TO_SNOW.slice(10), t: (i) => i / (BEACH_TO_SNOW.length - 1) },
+  { key: 'p', chapters: ['paris'], rows: PARIS, t: (i) => 1.006 + 0.006 * i },
+  { key: 'n', chapters: ['newyork'], rows: NEWYORK, t: (i) => 1.036 + 0.006 * i },
+  { key: 'c', chapters: ['cyber'], rows: CYBER, t: (i) => 1.066 + 0.006 * i },
+  { key: 'h', chapters: ['home'], rows: HOME, t: (i) => 1.096 + 0.006 * i },
 ];
-const ALL = COURSES.flatMap(({ key, worlds, rows, t }) => rows.map((r, i) => ({
-  ...r, t: t(i), id: `${key}${Math.floor(i / STAGES_PER_WORLD) + 1}-${(i % STAGES_PER_WORLD) + 1}`, world: worlds[Math.floor(i / STAGES_PER_WORLD)],
-})));
-/** ステージえらびに並べる世界の順 */
-export const STAGE_WORLDS = COURSES.flatMap((c) => c.worlds);
+const ALL = COURSES.flatMap(({ key, from = 0, chapters, rows, t }) => rows.map((r, k) => {
+  const i = k + from;
+  const chapter = chapters[Math.floor(k / STAGES_PER_WORLD)];
+  return { ...r, key, chapter, t: t(i), id: `${key}${Math.floor(i / STAGES_PER_WORLD) + 1}-${(i % STAGES_PER_WORLD) + 1}`, world: chapter === 'home' ? 'beach' : chapter };
+}));
+/** ステージえらびの見出しの順 */
+export const CHAPTERS = COURSES.flatMap((c) => c.chapters);
 
-export const STAGES = ALL.map(({ id, world, t, name, length, deck, tier, focus, dusk = false, seed, targets }, index) => {
+export const STAGES = ALL.map(({ id, key, chapter, world, t, name, length, deck, tier, focus, dusk = false, seed, targets }, index) => {
   const startSpeed = mix(9.5, 17, t);
   return {
-    index, id, world,
+    index, id, key, chapter, world,
     label: `${Math.floor(index / STAGES_PER_WORLD) + 1}-${(index % STAGES_PER_WORLD) + 1}`, // 画面に出す番号
     name, length, dusk, seed,
     stars: [{ text: 'ゴールする', stat: null, goal: 1, icon: 'home' }, ...targets.map(target)],
@@ -93,7 +139,7 @@ export const STAGES = ALL.map(({ id, world, t, name, length, deck, tier, focus, 
 
 export const stageById = (id) => STAGES.find((s) => s.id === id);
 export const nextStage = (stage) => STAGES[stage.index + 1] ?? null;
-export const stagesOf = (world) => STAGES.filter((s) => s.world === world);
+export const stagesOf = (chapter) => STAGES.filter((s) => s.chapter === chapter);
 
 // ---- 記録。{ 面の id: 取った星 (1 つ目 = 1、2 つ目 = 2、3 つ目 = 4 の足し算) } ----
 
@@ -101,8 +147,10 @@ export const hasStar = (records, stage, n) => Boolean((records[stage.id] ?? 0) &
 export const starsOf = (records, stage) => stage.stars.filter((_, n) => hasStar(records, stage, n)).length;
 export const totalStars = (records) => STAGES.reduce((sum, s) => sum + starsOf(records, s), 0);
 export const isCleared = (records, stage) => hasStar(records, stage, 0);
+/** 同じ key の、1 つ前の面。あとから間に入った世界を まだ遊んでいなくても、前に開いていた面は開いたまま */
+const elder = (stage) => STAGES.slice(0, stage.index).findLast((s) => s.key === stage.key);
 /** 1 つ前の面を クリアすると開く */
-export const isOpen = (records, stage) => stage.index === 0 || isCleared(records, stage) || isCleared(records, STAGES[stage.index - 1]);
+export const isOpen = (records, stage) => stage.index === 0 || [stage, STAGES[stage.index - 1], elder(stage)].some((s) => s && isCleared(records, s));
 /** まだ クリアしていない、いちばん手前の面。全部クリアしていれば、星が のこっている面 */
 export const currentStage = (records) => STAGES.find((s) => !isCleared(records, s)) ?? STAGES.find((s) => starsOf(records, s) < 3) ?? STAGES[0];
 

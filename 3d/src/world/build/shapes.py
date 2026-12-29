@@ -190,3 +190,26 @@ def wheel(r, w, hub="#c9ccd0"):
     t = lathe([(r * 0.62, 0), (r * 0.94, 0), (r, w * 0.2), (r, w * 0.8), (r * 0.94, w), (r * 0.62, w)], 16, False).ry(90).at(-w / 2, 0, r)
     h = cyl(r * 0.62, w * 0.8, 12).ry(90).at(-w * 0.4, 0, r)
     return [t.mat("plain", "#1c1c1e", 0.85), h.mat("plain", hub, 0.35, 0.7)]
+
+
+FONT = None
+
+
+def text(s, h, depth=0.05, color="#ffffff", emit=0.0, rough=0.5):
+    """立体の文字。下の中央が原点、正面が -Y、h = 高さ"""
+    global FONT
+    if FONT is None:
+        FONT = bpy.data.fonts.load("/System/Library/Fonts/ヒラギノ角ゴシック W7.ttc")
+    c = bpy.data.curves.new("t", "FONT")
+    c.body, c.font, c.align_x, c.size, c.extrude, c.resolution_u = s, FONT, "CENTER", h, depth / 2, 2
+    o = bpy.data.objects.new("t", c)
+    bpy.context.scene.collection.objects.link(o)
+    me = o.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
+    q = Part([(v.co.x, -v.co.z, v.co.y + h * 0.12) for v in me.vertices], [tuple(f.vertices) for f in me.polygons], None, 30)
+    bpy.data.objects.remove(o)
+    q.keep = True
+    return q.mat("plain", color, rough, 0, emit)
+
+
+def quad(name, w, h, emit=0.0, tint=(1, 1, 1), rough=0.5):
+    return plate(name, w, h).mat("plain", tint, rough, 0, emit)

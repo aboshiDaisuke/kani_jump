@@ -1,12 +1,11 @@
 // 世界ごとの光・空気・色の表。数値だけを書く。
 import * as THREE from 'three';
 
-/** 方角 az (度。0 = 正面の奥、90 = 右) と高さ el から、太陽への向きを作る */
-const toward = (az, el) => {
-  const a = (az * Math.PI) / 180, e = (el * Math.PI) / 180;
-  return new THREE.Vector3(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e));
-};
-const c = (hex) => new THREE.Color(hex);
+import { toward, c } from './look/tone.js';
+import * as kyoto from './look/kyoto.js';
+import * as paris from './look/paris.js';
+import * as newyork from './look/newyork.js';
+import * as cyber from './look/cyber.js';
 
 /**
  * sun: 影を落とす光 / shadow: 影の濃さ (影の中でもみくちゃんが沈まない濃さ) / env: 空からの光の強さ / sky・floor・fill: 上下からの補助光
@@ -16,6 +15,7 @@ const c = (hex) => new THREE.Color(hex);
  * rim・back・key: みくちゃんだけに当てる光 (mikuchan.js の stageLight)。太陽の側のふち、反対側のふち、顔
  */
 export const LOOKS = {
+  kyoto: kyoto.day, paris: paris.day, newyork: newyork.day, cyber: cyber.day, // 追加の世界は look/ に 1 つずつ
   beach: {
     sun: toward(152, 47), sunColor: c('#fff1d6'), sunPower: 3.5,
     shadow: 0.92, env: 0.85, sky: c('#bfe0ff'), floor: c('#e6cfa4'), fill: 0.55, bounce: c('#c9ad7e'),
@@ -58,6 +58,7 @@ export const LOOKS = {
  * skyLow・skyTop: 空の絵への掛け率。hazeTint は skyLow とそろえる (空と もやの境目が出ないように)
  */
 const DUSK = {
+  kyoto: kyoto.dusk, paris: paris.dusk, newyork: newyork.dusk, cyber: cyber.dusk,
   beach: {
     sun: toward(118, 19), sunColor: c('#ffb066'), sunPower: 4.8, env: 0.72, sky: c('#ffd2b8'), floor: c('#e8b07c'), fill: 0.75,
     skyLow: new THREE.Color(1.75, 1.0, 0.56), skyTop: new THREE.Color(1.15, 0.72, 0.74), hazeTint: new THREE.Color(1.75, 1.0, 0.56), skyGain: 1.12, hazeSun: 1.3, glow: 1.3,
@@ -87,6 +88,7 @@ export const lookOf = (id, dusk = false) => (dusk ? DUSK_LOOKS : LOOKS)[id];
  * sun: [方角, 高さ] / key: 顔の光の強さ / rim: ふちの光の強さ。カットの台本 (movie.js) の light で、1 つずつ上書きできる
  */
 export const FILM = {
+  kyoto: kyoto.film, paris: paris.film, newyork: newyork.film, cyber: cyber.film,
   beach: { sun: [70, 38], key: 0.7, rim: 2.4 },
   gotanda: { sun: [92, 46], key: 0.6, rim: 2.4 },
   town: { sun: [98, 50], key: 0.55, rim: 2.6 },

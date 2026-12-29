@@ -12,20 +12,25 @@ export function createWipe(draw) {
   let t = null; // -WIPE_IN → 0 (全部かくれる) → WIPE_OUT
   let covered = null;
   let side = 1;
+  let ready = () => true;
   return {
     get busy() { return t !== null; },
+    /** 布でかくれたまま、用意を待っているか */
+    get waiting() { return t === 0 && Boolean(covered) && !ready(); },
     /** 布の進む向き (1 = 右へ) */
     get side() { return side; },
-    /** covered: true なら、かくれた所から始める */
-    start(world, onCover, { covered: from = false } = {}) {
+    /** covered: true なら、かくれた所から始める。until(): 用意ができたか。できるまで、かくれたまま待つ */
+    start(world, onCover, { covered: from = false, until = () => true } = {}) {
       covered?.(); // 前の切りかえが途中なら、先に済ませる
       covered = onCover;
+      ready = until;
       side = -side;
       t = from ? 0 : -WIPE_IN;
       draw(from ? 0 : -1, side, world);
     },
     step(dt) {
       if (t === null) return;
+      if (covered && t >= 0 && !ready()) return;
       if (covered && t >= 0) {
         const act = covered;
         covered = null;

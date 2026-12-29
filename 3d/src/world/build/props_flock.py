@@ -2,37 +2,13 @@
 
 胴は頭がこちら (-Y)、体を起こして羽ばたいている姿。羽は根もとが原点で、面が水平、前のふちが -Y。
 """
+import pals
+from pals import eyes
 from shapes import *
 
 
-def wing(name, outline, thick, paint, bones=None, camber=0.05):
-    """outline = [(前のふち y, 後ろのふち y, x)] を根もと → 先の順に"""
-    n = len(outline) - 1
-    for side, s in (("L", -1), ("R", 1)):
-        p = Prop(f"{name}_wing{side}", ao=0.2, ground=False, ao_power=0.3)
-
-        def fn(u, v, s=s):
-            k = min(n - 1, int(u * n))
-            t = u * n - k
-            (a0, b0, x0), (a1, b1, x1) = outline[k], outline[k + 1]
-            a, b, x = a0 + (a1 - a0) * t, b0 + (b1 - b0) * t, x0 + (x1 - x0) * t
-            return Vector((s * x, a + (b - a) * v, camber * math.sin(PI * min(1, u * 1.1)) + 0.02 * math.sin(PI * v)))
-
-        q = fit_normals(sheet(fn, n, 3, thick=thick, w=0.5, h=0.3), (0, 0, 1))
-        q.sharp = 60
-        q.keep = True
-        p.add(q.mat("plain", (1, 1, 1), 0.6, 0, EMIT).grade(lambda v: srgb(paint(abs(v.x), v.y))))
-        for pts, r, c in bones or ():
-            p.add(tube([(s * x, y, z) for x, y, z in pts], r, 5).mat("plain", c, 0.5, 0, EMIT))
-
-
-def eyes(p, x, y, z, r, white=None, shine=True):
-    for s in (-1, 1):
-        if white:
-            p.add(ball(r * 1.6, 9, 6).scale(1, 0.7, 1).at(s * x, y + r * 0.25, z).mat("plain", white, 0.2, 0, 0.5))
-        p.add(ball(r, 8, 6).at(s * x, y, z).mat("plain", "#15110f", 0.12))
-        if shine:
-            p.add(ball(r * 0.36, 5, 4).at(s * x - r * 0.35, y - r * 0.85, z + r * 0.4).mat("plain", "#ffffff", 0.2, 0, 0.9))
+def wing(*a, **k):
+    pals.wing(*a, emit=EMIT, **k)
 
 
 # --- なみうちビーチ: カモメ --------------------------------------------------

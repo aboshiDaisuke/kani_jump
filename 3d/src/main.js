@@ -80,7 +80,7 @@ const ui = createUi({
   restart: () => (run?.state.stage ? startStage(run.state.stage) : pressStart()),
   startStage: () => startStage(picking),
   stage: chooseStage,
-  stageWorld: (world) => chooseStage((stagesOf(world).find((s) => s === currentStage(save.data.stages)) ?? stagesOf(world)[0]).id),
+  chapter: (id) => chooseStage((stagesOf(id).find((s) => s === currentStage(save.data.stages)) ?? stagesOf(id)[0]).id),
   clearMain: () => (afterClear ? startStage(afterClear) : openPanel('stages')),
   tutorial: () => pressStart({ tutorial: true }),
   mode: chooseMode,
@@ -358,7 +358,7 @@ function showEnd(next) {
 /** お話だけを はじめに戻す。貝がら・きせかえ・きろくは そのまま */
 function storyAgain() {
   sfx.uiTap();
-  save.update((d) => { d.story = { found: 0, seen: 0 }; });
+  save.update((d) => { d.story = { found: 0, seen: 0, at: 0 }; });
   refresh();
   pressStart();
 }
@@ -387,6 +387,7 @@ function showAlbum() {
 function chooseStage(id) {
   sfx.uiTap();
   picking = stageById(id);
+  prepare(picking.world);
   ui.stages(save.data.stages, id);
 }
 
@@ -430,26 +431,37 @@ function finishStage(cleared) {
 }
 let afterClear = null; // けっかの大きなボタンで走る面。null なら ステージえらびへ
 
+/** 世界を先に用意しておく。返り値は「用意が終わったか」をたずねる関数 (読めなかったときも、終わりにする) */
+function prepare(world) {
+  let done = view.ready(world);
+  if (!done) view.need(world).catch((err) => console.warn('世界を読めませんでした', world, err)).finally(() => { done = true; });
+  return () => done;
+}
+/** 読めなかった世界は、いつでも出せる五反田の景色で走る */
+const showWorld = (world, dusk) => view.setWorld(view.ready(world) ? world : WORLDS[0].id, true, dusk);
+
 function startRun({ tutorial = !save.data.tutorialDone, startDist = 0, seed = Date.now(), stage = null } = {}) {
   sfx.start();
   bankShells();
   const fromTitle = ['title', 'settings', 'missions', 'records', 'album', 'stages'].includes(screen);
   lobby.close();
   const { color, upgrades, missions, known } = save.data;
-  run = createRun({ seed, color, mode: save.mode, upgrades, missions: missions.slots, bestDist: stage ? 0 : save.record.bestDist, known, tutorial, startDist, found: stage ? null : save.data.story.found, stage, help: Boolean(stage) && misses[stage.id] >= HELP_AFTER });
+  run = createRun({ seed, color, mode: save.mode, upgrades, missions: missions.slots, bestDist: stage ? 0 : save.record.bestDist, known, tutorial, startDist, found: stage ? null : save.data.story.found, at: save.data.story.at, stage, help: Boolean(stage) && misses[stage.id] >= HELP_AFTER });
   banked = 0;
   hitStop = resumeLeft = storyLeft = homeLeft = 0;
-  announced = 0;
+  announced = called = 0;
   const { world } = run.state;
   const dusk = Boolean(stage?.dusk);
   if (fromTitle) {
     // カメラが後ろへ回りこむ間に走りだす。ちがう世界にいたときは、布の裏で替える
     view.enter('run', { startDist });
-    if (view.worldId !== world || view.dusk !== dusk) wipe.start(world, () => view.setWorld(world, true, dusk));
+    if (view.worldId !== world || view.dusk !== dusk) wipe.start(world, () => showWorld(world, dusk), { until: prepare(world) });
   } else {
-    wipe.start(world, null, { covered: true });
     view.enter('run', { cut: true, startDist });
-    view.setWorld(world, true, dusk);
+    if (view.ready(world)) {
+      wipe.start(world, null, { covered: true });
+      showWorld(world, dusk);
+    } else wipe.start(world, () => showWorld(world, dusk), { covered: true, until: prepare(world) });
   }
   view.miku.setMood('normal');
   showScreen('run', { slide: fromTitle });
@@ -718,6 +730,7 @@ const onRunEvent = {
     if (kind === 'fever') bgm.fever = false;
   },
   worldChanged({ world }) {
+    if (run.state.telling) save.update((d) => { d.story.at = WORLDS.findIndex((w) => w.id === world); }); // つぎも、ここから始まる
     view.setWorld(world);
     bgm.change(world);
     sfx.worldChange(world);
@@ -755,6 +768,7 @@ const onRunEvent = {
 
 /** つぎの世界の門を、見えないうちに境目へ立てておく */
 let announced = 0;
+let called = 0; // どの世界まで、用意をたのんだか
 function announceWorld() {
   const { dist, phase, firstWorld, stage } = run.state;
   if (stage) {
@@ -764,11 +778,19 @@ function announceWorld() {
     view.goalGate(left);
     return;
   }
-  const next = worldIndexAt(dist) + 1;
-  const ahead = next * WORLD_LENGTH - dist;
-  if (phase === 'tutorial' || next === announced || ahead > 200) return;
+  if (phase === 'tutorial') return;
+  const here = worldIndexAt(dist);
+  const next = here > announced ? here : here + 1; // 用意が間に合わず、もう着いてしまった世界は、少し先に門を立てる
+  if (next === announced) return;
+  const world = worldAt(next * WORLD_LENGTH, firstWorld);
+  if (called !== next) { // 1 つ手前の世界に入ったら、もう読みはじめる
+    called = next;
+    prepare(world);
+  }
+  const ahead = Math.max(90, next * WORLD_LENGTH - dist);
+  if (ahead > 200 || !view.ready(world)) return;
   announced = next;
-  view.nextWorld(worldAt(next * WORLD_LENGTH, firstWorld), ahead, isDusk(next * WORLD_LENGTH));
+  view.nextWorld(world, ahead, isDusk(next * WORLD_LENGTH));
 }
 
 // ---------------------------------------------------------------------------
@@ -1224,7 +1246,7 @@ function frame(now) {
 
 function advance(dt) {
   let moving = 1;
-  if (screen === 'run' || screen === 'offer') moving = stepRun(dt);
+  if (screen === 'run' || screen === 'offer') moving = wipe.waiting ? 0 : stepRun(dt);
   else if (screen === 'pause') moving = 0;
   else if (screen === 'title') stepToy(dt);
   else if (screen === 'story') theater.step(dt);

@@ -856,6 +856,10 @@ h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-heigh
 .wipe::before, .wipe::after { content: ''; position: absolute; top: 0; bottom: 0; border-left: 5px dashed rgba(255, 250, 238, 0.85); }
 .wipe::before { left: 18px; }
 .wipe::after { right: 18px; }
+[data-world='kyoto'] { --world: #d9532c; --world-deep: #8a2a10; }
+[data-world='paris'] { --world: #e88fa6; --world-deep: #8c3a56; }
+[data-world='newyork'] { --world: #f2b91d; --world-deep: #6a4a00; }
+[data-world='cyber'] { --world: #3a56e0; --world-deep: #2a2f9a; }
 [data-world='gotanda'] { --world: #6fb84a; --world-deep: #2f6a1c; }
 [data-world='beach'] { --world: #35a9c9; --world-deep: #0c6480; }
 [data-world='town'] { --world: #f0964a; --world-deep: #a34a0c; }

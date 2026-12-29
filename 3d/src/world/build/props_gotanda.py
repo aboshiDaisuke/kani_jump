@@ -6,27 +6,6 @@ from shapes import *
 
 rng = random.Random(53)
 STEEL, GREEN = "#7f9a94", "#7cc242"
-FONT = None
-
-
-def text(s, h, depth=0.05, color="#ffffff", emit=0.0, rough=0.5):
-    """立体の文字。下の中央が原点、正面が -Y、h = 高さ"""
-    global FONT
-    if FONT is None:
-        FONT = bpy.data.fonts.load("/System/Library/Fonts/ヒラギノ角ゴシック W7.ttc")
-    c = bpy.data.curves.new("t", "FONT")
-    c.body, c.font, c.align_x, c.size, c.extrude, c.resolution_u = s, FONT, "CENTER", h, depth / 2, 2
-    o = bpy.data.objects.new("t", c)
-    bpy.context.scene.collection.objects.link(o)
-    me = o.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
-    q = Part([(v.co.x, -v.co.z, v.co.y + h * 0.12) for v in me.vertices], [tuple(f.vertices) for f in me.polygons], None, 30)
-    bpy.data.objects.remove(o)
-    q.keep = True
-    return q.mat("plain", color, rough, 0, emit)
-
-
-def quad(name, w, h, emit=0.0, tint=(1, 1, 1), rough=0.5):
-    return plate(name, w, h).mat("plain", tint, rough, 0, emit)
 
 
 # --- ビル -------------------------------------------------------------------

@@ -8,7 +8,7 @@
 //   glow    … 明かりのにじみ
 //   sky / water
 import * as THREE from 'three';
-import { textures, layers, foliageCells } from './assets.js';
+import { textures, layers, foliageCells, paintedAs } from './assets.js';
 import { trailTexture, TRAIL_LENGTH } from './trail.js';
 import { liteLight } from './lite.js';
 import { skipUnlit, SKIP_CLEAR } from './thrift.js';
@@ -300,6 +300,7 @@ export function materials() {
   made = { solid, sign, solidDepth, leaf, leafDepth, decal, glow, many, ground: {}, sky: skyMaterial(), water: waterMaterial(tex) };
   for (const w of ['beach', 'town', 'festival', 'snow']) made.ground[w] = groundMaterial(tex, w);
   made.ground.gotanda = made.ground.town; // 道と歩道の絵は同じ
+  for (const w of ['kyoto', 'paris', 'newyork', 'cyber']) made.ground[w] = groundMaterial(tex, w);
   return made;
 }
 
@@ -379,13 +380,27 @@ vec3 lanternRow(vec3 at, float p, vec3 r, float side) {
   return tint * exp(-a * a - b * b) * (0.24 / blur) / (1.0 + t * 0.06);
 }`;
 
+/** 光る格子の床。vMix.x = 床の明るさ、vMix.y = 格子の色 (0 水色 〜 1 ピンク)。線の上を、光の粒が奥へ走る */
+const CYBER_FLOOR = /* glsl */ `{
+  float gone = length(vWorld - cameraPosition);
+  vec2 cell = vP / 1.2;
+  vec2 wide = fwidth(cell);
+  vec2 line = 1.0 - smoothstep(vec2(0.0), wide * 1.4 + 0.022, abs(fract(cell - 0.5) - 0.5));
+  float grid = max(line.x, line.y) * mix(1.0, 0.25, smoothstep(10.0, 60.0, gone));
+  vec3 tone = mix(vec3(0.04, 0.72, 1.0), vec3(1.0, 0.12, 0.72), vMix.y);
+  float lane = floor(cell.x + 0.5);
+  float beam = fract(vP.y / 22.0 - uTime * 0.55 + fract(sin(lane * 12.9898) * 43758.5453));
+  float pulse = line.x * pow(1.0 - beam, 14.0) * step(0.45, fract(sin(lane * 78.233) * 43758.5453));
+  totalEmissiveRadiance += tone * (grid * 0.42 + pulse * 2.2) * uGlow * 0.6;
+}`;
+
 function groundMaterial(tex, id) {
   const soft = id === 'beach' || id === 'snow'; // 足あとがつく地面
   const snow = id === 'snow';
   const wetStone = id === 'festival';
-  const m = layers.ground[id].map((k) => 30 / Math.round(30 / k)); // チャンク (30m) の継ぎ目で模様がつながるように丸める
+  const m = layers.ground[paintedAs(id)].map((k) => 30 / Math.round(30 / k)); // チャンク (30m) の継ぎ目で模様がつながるように丸める
   const beach = id === 'beach';
-  const gain = { beach: 1.06, town: 1.7, festival: 1.25, snow: 1 }[id]; // 写真の明るさをゲームの見た目に合わせる
+  const gain = { beach: 1.06, town: 1.7, festival: 1.25, snow: 1, kyoto: 1.6, paris: 1.7, newyork: 1.5, cyber: 1 }[id]; // 写真の明るさをゲームの見た目に合わせる
   return patch(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }), `ground-${id}`, (sh) => {
     sh.uniforms.uMapC = { value: tex.groundC[id] };
     sh.uniforms.uMapN = { value: tex.groundN[id] };
@@ -409,7 +424,8 @@ function groundMaterial(tex, id) {
         uniform vec3 uSunColor;
         ${beach ? SHORE : ''}
         ${soft ? PRINTS : ''}
-        ${wetStone ? LANTERNS : ''}`)
+        ${wetStone ? LANTERNS : ''}
+        ${id === 'cyber' ? 'uniform float uGlow;' : ''}`)
       .replace('#include <normal_pars_fragment>', `#include <normal_pars_fragment>\n${NORMAL_PARS}`)
       .replace('#include <map_fragment>', /* glsl */ `
         colr = vec3(0.0); nrmr = vec3(0.0);
@@ -421,7 +437,7 @@ function groundMaterial(tex, id) {
         float w0 = max(0.0, 1.0 - w.x - w.y);
         float sum = w0 + w.x + w.y;
         lay(0.0, ${m[0].toFixed(4)}, w0 / sum, dx, dy);
-        ${id === 'town' ? /* glsl */ `{ // ひび割れが 4m ごとに同じ並びで見えないよう、所々ぼかして消す
+        ${paintedAs(id) === 'town' ? /* glsl */ `{ // ひび割れが 4m ごとに同じ並びで見えないよう、所々ぼかして消す
           vec3 plain_ = textureGrad(uMapC, vec3(vP / 4.0, 0.0), dx * 0.25 + vec2(0.05, 0.0), dy * 0.25 + vec2(0.0, 0.05)).rgb;
           float keep = smoothstep(0.42, 0.62, n1 * 0.6 + texture(uMapC, vec3(vP / 37.0 + 0.2, 1.0)).g * 0.4);
           colr = mix(plain_ * w0 / sum, colr, 0.25 + 0.6 * keep);
@@ -449,6 +465,7 @@ function groundMaterial(tex, id) {
         ${wetStone ? `// 打ち水のあと。所々だけ濃く濡れている
         float splash = smoothstep(0.30, 0.52, n0 * 0.55 + n1 * 0.45) * (1.0 - smoothstep(4.0, 5.2, abs(vP.x)));
         wet = max(wet, 0.10 + splash * 0.55);` : ''}
+        ${id === 'cyber' ? 'colr = mix(vec3(0.022, 0.028, 0.075), vec3(0.11, 0.13, 0.30), vMix.x) * (0.8 + 0.4 * n0); wet = 0.75;' : ''}
         diffuseColor.rgb = colr * mix(vec3(1.0), ${beach ? 'vec3(0.62, 0.55, 0.47)' : wetStone ? 'vec3(0.74, 0.72, 0.74)' : 'vec3(0.5)'}, wet) * vMix.w;`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = mix(clamp(nrmr.z * 1.05, 0.25, 1.0), ${beach ? '0.22' : '0.16'}, wet * 0.85);`)
       .replace('#include <normal_fragment_maps>', `
@@ -457,6 +474,7 @@ function groundMaterial(tex, id) {
         #endif
         ${soft ? 'normal = normalize(normal + (viewMatrix * vec4(track.x * 1.1, 0.0, -track.y * 1.1, 0.0)).xyz);' : ''}`)
       .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += diffuseColor.rgb * vLocal * uLocal;
+        ${id === 'cyber' ? CYBER_FLOOR : ''}
         ${snow ? /* glsl */ `
         #ifndef LOWQ
         if (far_ < 15.0) { // 雪の結晶のきらめき。見る向きが変わると、別の粒が光る

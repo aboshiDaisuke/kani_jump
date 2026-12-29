@@ -27,7 +27,7 @@ function blowAway(t, props) {
 }
 
 /** 仲間の立つ所 [x, カメラ側へ何 m] と、かけつけてくる元の所 */
-const SPOT = { beach: [-2.55, 0], town: [-1.3, 1.6], festival: [1.3, 1.6], snow: [2.55, 0], gotanda: [1.9, -2.3] };
+const SPOT = { beach: [-2.55, 0], town: [-1.3, 1.6], festival: [1.3, 1.6], snow: [2.55, 0], gotanda: [1.9, -2.3], kyoto: [-1.9, -2.3], paris: [-3.4, -1.7], newyork: [3.4, -1.7], cyber: [0.75, -3.4] };
 const SPOTS = FRIENDS.map((world) => SPOT[world]);
 const friends = FRIENDS.map((world, i) => ({ prop: true, obstacle: 'critter', world, x: SPOTS[i][0], gap: SPOTS[i][1] }));
 const hop = (t, height) => Math.max(0, Math.sin(t)) * height;
@@ -45,7 +45,7 @@ function callOut(t, props) {
 }
 
 /** 広報ちゃんがいるあいだ、仲間は 2 人のうしろで見守る */
-const BEHIND = { beach: [-2.85, -1.2], town: [-1.8, -0.8], festival: [2.55, -1.3], snow: [3.6, -1.3], gotanda: [-1.05, -2.2] };
+const BEHIND = { beach: [-2.85, -1.2], town: [-1.8, -0.8], festival: [2.55, -1.3], snow: [3.6, -1.3], gotanda: [-1.05, -2.2], kyoto: [-2.2, -2.7], paris: [-3.6, -2.4], newyork: [0.4, -3.0], cyber: [3.2, -3.0] };
 const watching = FRIENDS.map((world) => ({ prop: true, obstacle: 'critter', world, x: BEHIND[world][0], gap: BEHIND[world][1] }));
 
 /**

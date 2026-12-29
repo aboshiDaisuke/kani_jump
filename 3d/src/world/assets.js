@@ -15,14 +15,26 @@ const MODELS = {
   town: new URL('../models/town.glb', import.meta.url).href,
   festival: new URL('../models/festival.glb', import.meta.url).href,
   snow: new URL('../models/snow.glb', import.meta.url).href,
+  pals_kyoto: new URL('../models/pals_kyoto.glb', import.meta.url).href,
+  pals_paris: new URL('../models/pals_paris.glb', import.meta.url).href,
+  pals_newyork: new URL('../models/pals_newyork.glb', import.meta.url).href,
+  pals_cyber: new URL('../models/pals_cyber.glb', import.meta.url).href,
   flock: new URL('../models/flock.glb', import.meta.url).href,
   critters: new URL('../models/critters.glb', import.meta.url).href,
   items: new URL('../models/items.glb', import.meta.url).href,
 };
+/** 近づいたときだけ読む世界 */
+const GUEST_MODELS = {
+  kyoto: new URL('../models/kyoto.glb', import.meta.url).href,
+  paris: new URL('../models/paris.glb', import.meta.url).href,
+  newyork: new URL('../models/newyork.glb', import.meta.url).href,
+  cyber: new URL('../models/cyber.glb', import.meta.url).href,
+};
 const WORLD_IDS = ['beach', 'town', 'festival', 'snow']; // 空と地面の絵を持っている世界
-/** 空と地面の絵を、ほかの世界から借りる世界 */
-const BORROW = { gotanda: 'town' };
+/** 地面の絵を、ほかの世界から借りる世界 */
+const BORROW = { gotanda: 'town', kyoto: 'festival', paris: 'town', newyork: 'town', cyber: 'town' };
 export const paintedAs = (world) => BORROW[world] ?? world;
+const skyOf = (world) => (world === 'gotanda' ? 'town' : world);
 
 const images = {};
 /** 小物の名前 → { solid, leaf, lights, glows } */
@@ -40,6 +52,20 @@ async function loadModels(href) {
   const res = await fetch(href);
   if (!res.ok) throw new Error(`モデルを読めません: ${href} (${res.status})`);
   parseGlb(await res.arrayBuffer());
+}
+
+export const loadModelsOf = (world) => loadModels(GUEST_MODELS[world]);
+
+/** 追加の世界の、空の絵と、障害物の形 */
+export async function loadGuest(world) {
+  await Promise.all([loadImage(`sky_${world}`), loadModelsOf(world)]);
+  textures().sky[world] = imageTexture(`sky_${world}`, { mip: false });
+}
+/** 使わなくなった、空の絵と、景色の小物を手放す (障害物の形は小さいので残す) */
+export function dropGuest(world) {
+  textures().sky[world]?.dispose();
+  delete textures().sky[world];
+  delete images[`sky_${world}`];
 }
 
 let loading = null;
@@ -180,7 +206,8 @@ export function textures() {
     shared.groundC[w] = arrayTexture(`ground_${w}_c`, { cell: 1024, cols: 1, count: 3, size: 1024, srgb: true, anisotropy: 8 });
     shared.groundN[w] = arrayTexture(`ground_${w}_n`, { cell: 512, cols: 1, count: 3, size: 512, srgb: false, anisotropy: 4 });
   }
-  for (const [w, from] of Object.entries(BORROW)) for (const k of ['sky', 'groundC', 'groundN']) shared[k][w] = shared[k][from];
+  for (const [w, from] of Object.entries(BORROW)) for (const k of ['groundC', 'groundN']) shared[k][w] = shared[k][from];
+  shared.sky.gotanda = shared.sky.town;
   return shared;
 }
 
@@ -195,7 +222,7 @@ export function skyAmbient(world, bounce) {
   c.width = W;
   c.height = H;
   const ctx = c.getContext('2d', { willReadFrequently: true });
-  ctx.drawImage(images[`sky_${paintedAs(world)}`], 0, 0, W, H);
+  ctx.drawImage(images[`sky_${skyOf(world)}`], 0, 0, W, H);
   const px = ctx.getImageData(0, 0, W, H).data;
   const out = { up: new THREE.Color(0, 0, 0), side: new THREE.Color(0, 0, 0), down: new THREE.Color(0, 0, 0) };
   const warp = (x, k) => (x * (1 + k)) / (1 + k * x);
@@ -223,7 +250,7 @@ export function skyAmbient(world, bounce) {
 
 /** 地平線のすぐ上の空の色 (線形)。霧の色に使うと、遠くの物が空にとける */
 export function horizonColor(world) {
-  const im = images[`sky_${paintedAs(world)}`];
+  const im = images[`sky_${skyOf(world)}`];
   const c = document.createElement('canvas');
   c.width = 8;
   c.height = 1;

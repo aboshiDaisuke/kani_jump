@@ -94,7 +94,7 @@ export const SCENES = [
 ];
 
 /** 世界の、短い呼び名 (つぎの文字のありかを伝えるとき) */
-export const PLACES = { gotanda: 'ごたんだ', beach: 'うみ', town: 'まち', festival: 'おまつり', snow: 'ゆきの くに' };
+export const PLACES = { gotanda: 'ごたんだ', beach: 'うみ', town: 'まち', kyoto: 'きょうと', paris: 'パリ', newyork: 'ニューヨーク', cyber: 'サイバー', festival: 'おまつり', snow: 'ゆきの くに' };
 
 /** おわりに集まる仲間 (それぞれの世界の critter) */
 export const FRIENDS = WORLDS.map((w) => w.id);
@@ -115,10 +115,16 @@ export function nextLetterOf(found) {
   return { index: found, letter: LETTERS[found], world: SCENES[found + 1].world };
 }
 
-/** 走り始める世界の番号 (WORLDS の何番目か)。次の文字がある世界から始めるので、遠くまで走れなくても お話は進む */
-export function startWorldOf(found) {
+const indexOf = (world) => WORLDS.findIndex((w) => w.id === world);
+/**
+ * 走り始める世界の番号 (WORLDS の何番目か)。at: いちど着いた世界。
+ * 前の文字を見つけた つぎの世界から、次の文字がある世界まで、着いた所から続きを走る。だから、遠くまで走れなくても、全部の世界を順にまわれる
+ */
+export function startWorldOf(found, at = 0) {
   const next = nextLetterOf(found);
-  return next ? WORLDS.findIndex((w) => w.id === next.world) : 0;
+  if (!next) return 0;
+  const first = found ? indexOf(SCENES[found].world) + 1 : 0;
+  return Math.min(Math.max(at, first), indexOf(next.world));
 }
 
 /** 走り終わったあとに見せる場面。seen: 最後まで見た (または飛ばした) 場面の数 */

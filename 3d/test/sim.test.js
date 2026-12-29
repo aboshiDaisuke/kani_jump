@@ -586,7 +586,7 @@ test('お話: つぎの文字のある世界から始まり、入って 110 m �
   for (const { id: mode } of DIFFICULTIES) {
     for (let found = 0; found < LETTERS.length; found++) {
       for (let seed = 1; seed <= 12; seed++) {
-        const run = createRun({ seed, found, mode });
+        const run = createRun({ seed, found, mode, at: WORLDS.length - 1 });
         const want = nextLetterOf(found);
         assert.equal(run.state.world, want.world);
         assert.equal(run.state.letters, found);
@@ -614,7 +614,7 @@ test('お話: 1 回のプレイで、いくつでも見つけられる。5 つ�
   run.state.safe = 1e9;
   const got = [];
   const words = [];
-  while (run.state.dist < WORLD_LENGTH * 6) {
+  while (run.state.dist < WORLD_LENGTH * (WORLDS.length + 1)) {
     for (const i of run.state.items) if (i.kind === 'letter' && i.d - run.state.travel < 3) Object.assign(i, { x: run.state.player.x, y: 0.6 });
     for (const e of run.step(FRAME)) {
       if (e.type === 'letter') got.push([e.index, e.letter, e.story, run.state.world]);
@@ -627,7 +627,7 @@ test('お話: 1 回のプレイで、いくつでも見つけられる。5 つ�
   assert.equal(got[5][0], 0);
 });
 
-test('お話: 世界の順番は 始まった所からつづき、「〜につく」は その世界にいること、「1 しゅう」は 世界の数だけ わたること', () => {
+test('お話: 世界の順番は 始まった所からつづき、「〜につく」は その世界にいること、「とおりぬける」は わたった数であること', () => {
   const missions = [{ id: 'town', progress: 0 }, { id: 'snow', progress: 0 }, { id: 'lap', progress: 0 }];
   const run = createRun({ seed: 2, found: 1, missions });
   run.state.safe = 1e9;
@@ -639,8 +639,8 @@ test('お話: 世界の順番は 始まった所からつづき、「〜につ�
       if (e.type === 'worldChanged') worlds.push(e.world);
     }
   }
-  assert.deepEqual(worlds, ['town', 'festival', 'snow', 'beach', 'gotanda', 'town']);
-  assert.deepEqual(done, [['town', 0], ['snow', 2], ['lap', 5]]);
+  assert.deepEqual(worlds, ['town', 'kyoto', 'festival', 'snow', 'paris', 'newyork']);
+  assert.deepEqual(done, [['town', 0], ['snow', 3], ['lap', 5]]);
   assert.equal(startWorldOf(5), 0);
   assert.equal(createRun({ seed: 2, found: 5 }).state.telling, false);
   assert.equal(createRun({ seed: 2 }).state.telling, false);
@@ -652,7 +652,7 @@ for (const { id: color, name } of COLORS) {
     for (const { id: mode } of DIFFICULTIES) {
       for (let found = 0; found < LETTERS.length; found++) {
         for (let seed = 1; seed <= 20; seed++) {
-          const run = createRun({ seed, color, mode, found });
+          const run = createRun({ seed, color, mode, found, at: WORLDS.length - 1 });
           const r = playRun(run, { color, greedy: true, reaction: HUMAN[mode], goal: WORLD_LENGTH - 10 });
           if (!r.ok || run.state.stats.letters < 1) failed.push(`${mode} ${found} 種 ${seed}: ${r.dist}m ${r.hitBy} ${run.state.stats.letters}`);
         }

@@ -59,9 +59,9 @@ function snowfall(low) {
   });
 }
 
-function fireflies(low) {
+function fireflies(low, color = '#d8ff6a') {
   return drift({
-    count: low ? 40 : 110, box: [36, 3.6, 60], size: 0.30, color: '#d8ff6a', fall: -0.05, wobble: 0.9, seed: 5, blending: THREE.AdditiveBlending,
+    count: low ? 40 : 110, box: [36, 3.6, 60], size: 0.30, color, fall: -0.05, wobble: 0.9, seed: 5, blending: THREE.AdditiveBlending,
     vertex: 'if (abs(p.x) < 4.2) p.y += 2.6;',
     fragment: 'float r = length(q); float blink = 0.25 + 0.75 * pow(0.5 + 0.5 * sin(uTime * (1.2 + vRnd.y * 1.8) + vRnd.z * 6.28), 2.0); float a = max(exp(-r * r * 5.0) - 0.007, 0.0) * 0.6 + exp(-r * r * 60.0) * 1.5; gl_FragColor = vec4(uColor * a * blink * vFade * 0.9, 1.0); if (r > 1.0) discard;',
   });
@@ -200,7 +200,7 @@ export class Ambient {
   }
 
   build(low) {
-    this.sets = { gotanda: [petals(low, { count: [34, 90], color: '#ffc3d6', gold: 1.01 })], beach: [gulls()], town: [petals(low)], festival: [fireworks(low), fireflies(low)], snow: [snowfall(low)] };
+    this.sets = { kyoto: [petals(low, { count: [30, 76], color: '#e8482c', gold: 0.62 })], paris: [petals(low, { count: [14, 36], color: '#ffe2b0', gold: 0.5 })], newyork: [petals(low, { count: [14, 34], color: '#ffd76a', gold: 0.7 })], cyber: [fireflies(low, '#58e8ff')], gotanda: [petals(low, { count: [34, 90], color: '#ffc3d6', gold: 1.01 })], beach: [gulls()], town: [petals(low)], festival: [fireworks(low), fireflies(low)], snow: [snowfall(low)] };
     for (const o of Object.values(this.sets).flat()) {
       o.renderOrder = 5;
       o.visible = false;

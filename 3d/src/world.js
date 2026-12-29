@@ -1,13 +1,14 @@
 // 世界: 地面・景色・空・光・影、障害物と拾える物の見た目。
 // 使い方の約束は、ゲーム側からは loadWorld / createWorld / createObstacle / createItem だけを呼ぶこと。
 import * as THREE from 'three';
-import { OBSTACLES, LETTERS, WORLDS } from './config.js';
-import { loadAssets, textures, horizonColor, skyAmbient, props } from './world/assets.js';
+import { OBSTACLES, LETTERS, WORLDS, CORE_WORLDS } from './config.js';
+import { loadAssets, loadGuest, dropGuest, textures, horizonColor, skyAmbient, props } from './world/assets.js';
 import { materials, uniforms, setMaterialQuality, skyMaterial } from './world/materials.js';
 import { ambient as liteAmbient } from './world/lite.js';
 import { Builder, Slot, LENGTH, singleGeometry, hasSign } from './world/chunks.js';
 import { LOOKS, lookOf, blendLook, emptyLook, toward } from './world/looks.js';
 import { Stamp, setRenderer, dropBatches } from './world/batch.js';
+import { unpackPlan, geometriesOf } from './world/pack.js';
 import { Ambient } from './world/ambient.js';
 import { LAYOUTS } from './world/layout/index.js';
 
@@ -21,18 +22,33 @@ const QUALITY = {
 
 // --- 読みこみ ----------------------------------------------------------------
 
-/** 世界 id → { gate, list }。30m ぶんの景色の設計図。最初に全部組み立てて、後は使い回す */
+/** 世界 id → { gate, list }。30m ぶんの景色の設計図。はじめに読む世界は最初に全部組み立てて、後は使い回す */
 const plans = {};
+/** 飾りの散らばり方の種。世界の順が変わっても、景色が変わらないように、番号を決めておく */
+const SEEDS = { gotanda: 0, town: 100, festival: 200, snow: 300, beach: 400, kyoto: 500, paris: 600, newyork: 700, cyber: 800 };
+const seedOf = (id) => SEEDS[id];
+const isGuest = (id) => WORLDS.find((w) => w.id === id)?.guest === true;
+const GUESTS_KEPT = 2; // 追加の世界を、いちどに いくつまで持つか
+
+/** 追加の世界の景色を、別の処理係に組み立ててもらう */
+function buildGuest(id) {
+  const worker = new Worker(new URL('./world/guest.worker.js', import.meta.url), { type: 'module' });
+  return new Promise((ok, no) => {
+    worker.onmessage = ({ data }) => (data.error ? no(new Error(data.error)) : ok(unpackPlan(data.packed)));
+    worker.onerror = (e) => no(new Error(e.message));
+    worker.postMessage({ id, seed: seedOf(id) });
+  }).finally(() => worker.terminate());
+}
 
 export async function loadWorld(onProgress = () => {}) {
   await loadAssets((r) => onProgress(r * 0.85));
-  const jobs = WORLDS.flatMap(({ id }) => Array.from({ length: LAYOUTS[id].variants + 1 }, (_, i) => [id, i]));
+  const jobs = CORE_WORLDS.flatMap(({ id }) => Array.from({ length: LAYOUTS[id].variants + 1 }, (_, i) => [id, i]));
   let done = 0;
   for (const [id, i] of jobs) {
     plans[id] ??= { gate: null, list: [] };
     const gate = i === LAYOUTS[id].variants;
     if (gate ? !plans[id].gate : !plans[id].list[i]) {
-      const b = new Builder(id, WORLDS.findIndex((w) => w.id === id) * 100 + i + 1);
+      const b = new Builder(id, seedOf(id) + i + 1);
       b.skirt = gate;
       LAYOUTS[id].build(b, i, gate);
       if (gate) plans[id].gate = b.build();
@@ -84,8 +100,8 @@ export function createWorld({ scene, renderer, camera, quality = 'high' }) {
 
   // 写り込みと環境光: 世界ごとに空から作っておき、切り替え中は 2 枚を混ぜる
   const env = environments(renderer, tex);
-  const horizon = Object.fromEntries(WORLDS.map(({ id }) => [id, horizonColor(id)]));
-  const softLight = Object.fromEntries(WORLDS.map(({ id }) => [id, skyAmbient(id, LOOKS[id].bounce)])); // lite の段で使う、空からの光
+  const horizon = Object.fromEntries(CORE_WORLDS.map(({ id }) => [id, horizonColor(id)]));
+  const softLight = Object.fromEntries(CORE_WORLDS.map(({ id }) => [id, skyAmbient(id, LOOKS[id].bounce)])); // lite の段で使う、空からの光
   const look = emptyLook();
   const from = emptyLook();
   const fog = new THREE.Color();
@@ -192,7 +208,47 @@ export function createWorld({ scene, renderer, camera, quality = 'high' }) {
   applyQuality();
   blendLook(look, LOOKS[current], LOOKS[current], 0);
 
+  /** 追加の世界。id → { job, ready, used } */
+  const guests = new Map();
+  let visits = 0;
+  async function prepare(id) {
+    const [list] = await Promise.all([buildGuest(id), loadGuest(id)]);
+    renderer.initTexture(tex.sky[id]);
+    horizon[id] = horizonColor(id);
+    softLight[id] = skyAmbient(id, LOOKS[id].bounce);
+    env.add(id);
+    plans[id] = { gate: list.at(-1), list: list.slice(0, -1) };
+  }
+  /** 遠ざかった世界を手放す。いま見えている物と、これから行く所は残す */
+  function tidy() {
+    const busy = new Set([current, previous, pending?.id, ...segments.map((s) => s.id)]);
+    const old = [...guests].filter(([id, g]) => g.ready && !busy.has(id)).sort((a, b) => a[1].used - b[1].used);
+    for (const [id] of old.slice(0, Math.max(0, guests.size - GUESTS_KEPT))) {
+      guests.delete(id);
+      slots.forEach((s) => { if (s.plan?.world === id) s.index = null; });
+      geometriesOf(plans[id]).forEach((g) => g.dispose());
+      delete plans[id];
+      env.drop(id);
+      dropGuest(id);
+    }
+  }
+
   const world = {
+    /** 光がいま向かっている世界 */
+    get shown() { return current; },
+    /** その世界を、いますぐ出せるか */
+    ready: (id) => !isGuest(id) || guests.get(id)?.ready === true,
+    /** その世界を用意する。もう用意できていれば、すぐ終わる */
+    need(id) {
+      if (!isGuest(id)) return Promise.resolve();
+      if (!guests.has(id)) {
+        const guest = { ready: false, used: 0, job: null };
+        guests.set(id, guest);
+        guest.job = prepare(id).then(() => { guest.ready = true; tidy(); }, (err) => { guests.delete(id); throw err; });
+      }
+      guests.get(id).used = visits += 1;
+      return guests.get(id).job;
+    },
     /** いまの光と空気の値 (looks.js の表と同じ形) */
     get look() { return look; },
     get dusk() { return dusk; },
@@ -209,6 +265,7 @@ export function createWorld({ scene, renderer, camera, quality = 'high' }) {
      */
     setWorld(id, { instant = false, at, dusk: late = false } = {}) {
       if (!LOOKS[id]) throw new Error(`知らない世界: ${id}`);
+      if (!world.ready(id)) throw new Error(`まだ用意していない世界: ${id}`);
       if (instant) {
         segments = [{ from: -Infinity, id }];
         slots.forEach((s) => { s.index = null; });
@@ -280,10 +337,8 @@ export function createWorld({ scene, renderer, camera, quality = 'high' }) {
 
     /** 全部の世界の地面・景色・空気の粒を、いちどに置く (view.js が、シェーダーをまとめて用意するため) */
     showAll() {
-      WORLDS.forEach(({ id }, i) => {
-        slots[i].show(i, plans[id].gate);
-        ambient.weight(id, 1);
-      });
+      CORE_WORLDS.forEach(({ id }, i) => slots[i % slots.length].show(i, plans[id].gate));
+      for (const { id } of WORLDS) ambient.weight(id, 1);
     },
 
     /**
@@ -295,7 +350,7 @@ export function createWorld({ scene, renderer, camera, quality = 'high' }) {
       eye.position.set(0, 5, 8);
       eye.updateMatrixWorld();
       slots.forEach((s) => s.root.traverse((o) => { o.frustumCulled = false; }));
-      for (const [i, { id }] of WORLDS.entries()) {
+      for (const [i, { id }] of CORE_WORLDS.entries()) {
         ambient.weight(id, 1);
         for (const plan of [plans[id].gate, ...plans[id].list]) {
           slots[0].show(0, plan);
@@ -303,7 +358,7 @@ export function createWorld({ scene, renderer, camera, quality = 'high' }) {
           renderer.render(scene, eye);
         }
         env.blend(WORLDS[0].id, id, 0.5); // 世界の変わり目で空の光を混ぜるシェーダーも、ここで作る
-        onStep((i + 1) / WORLDS.length);
+        onStep((i + 1) / CORE_WORLDS.length);
         await new Promise((r) => setTimeout(r)); // 読みこみ画面を止めない
       }
       slots.forEach((s) => {
@@ -358,14 +413,14 @@ function environments(renderer, tex) {
   const ball = new THREE.Mesh(new THREE.IcosahedronGeometry(10, 5), mat);
   scene.add(ball);
   const targets = {};
-  for (const { id } of WORLDS) {
+  const add = (id) => {
     mat.uniforms.uSkyA.value = mat.uniforms.uSkyB.value = tex.sky[id];
     mat.uniforms.uGround.value.copy(LOOKS[id].bounce);
+    const before = renderer.getRenderTarget();
     targets[id] = pmrem.fromScene(scene, 0.02, 0.1, 100);
-  }
-  pmrem.dispose();
-  ball.geometry.dispose();
-  mat.dispose();
+    renderer.setRenderTarget(before);
+  };
+  for (const { id } of CORE_WORLDS) add(id);
 
   const { width, height } = targets.beach;
   const mixed = new THREE.WebGLRenderTarget(width, height, {
@@ -382,6 +437,11 @@ function environments(renderer, tex) {
   quad.frustumCulled = false;
   const flat = new THREE.Camera();
   return {
+    add,
+    drop(id) {
+      targets[id]?.dispose();
+      delete targets[id];
+    },
     blend(from, to, k) {
       if (k >= 1 || from === to) return targets[to].texture;
       quad.material.uniforms.a.value = targets[from].texture;
@@ -396,6 +456,9 @@ function environments(renderer, tex) {
     dispose() {
       Object.values(targets).forEach((x) => x.dispose());
       mixed.dispose();
+      pmrem.dispose();
+      ball.geometry.dispose();
+      mat.dispose();
       quad.geometry.dispose();
       quad.material.dispose();
     },
@@ -452,7 +515,7 @@ const FLOCK = [
   [-0.62, 3.34, -0.22, 0.94], [0.62, 3.46, 0.10, 1],
   [-0.02, 3.86, -0.16, 0.92],
 ];
-const FLAP = { gotanda: [8, 0.7], beach: [7, 0.62], town: [12, 0.78], festival: [9, 0.80], snow: [15, 0.85] }; // 羽ばたきの速さと深さ
+const FLAP = { gotanda: [8, 0.7], kyoto: [10, 0.7], paris: [11, 0.75], newyork: [12, 0.78], cyber: [9, 0.6], beach: [7, 0.62], town: [12, 0.78], festival: [9, 0.80], snow: [15, 0.85] }; // 羽ばたきの速さと深さ
 
 function createFlock(worldId) {
   const name = `${worldId}_flock`;
@@ -498,6 +561,9 @@ function createFlock(worldId) {
   };
 }
 
+/** 迫ってくる物が、ころがらずに走ってくる世界 */
+const DRIVES = new Set(['town', 'gotanda', 'kyoto', 'paris', 'newyork', 'cyber']);
+
 export function createObstacle(kind, worldId, { lite = false } = {}) {
   if (kind === 'flock') return createFlock(worldId);
   const fine = `${worldId}_${kind}`;
@@ -511,7 +577,7 @@ export function createObstacle(kind, worldId, { lite = false } = {}) {
   if (light) body.add(light);
   root.add(body, footing(box.halfX * 2, box.halfZ * 2));
   const phase = (born++ * 1.7) % 6.28;
-  const rolls = kind === 'mover' && worldId !== 'town' && worldId !== 'gotanda';
+  const rolls = kind === 'mover' && !DRIVES.has(worldId);
   const radius = 0.7;
   if (rolls) body.position.y = radius;
   return {
@@ -530,6 +596,10 @@ export function createObstacle(kind, worldId, { lite = false } = {}) {
 const MOVES = {
   gotanda(b, s) { b.position.y = Math.abs(Math.sin(s * 0.9)) * 0.05; b.rotation.z = Math.sin(s * 0.9) * 0.08; b.rotation.y = Math.sin(s * 0.3) * 0.25; }, // せかせか足ぶみ
   beach(b, s) { b.position.x = Math.sin(s * 0.8) * 0.07; b.rotation.z = Math.sin(s * 1.6) * 0.06; b.position.y = Math.abs(Math.sin(s * 1.6)) * 0.03; },
+  kyoto(b, s) { b.position.y = Math.abs(Math.sin(s * 0.8)) * 0.06; b.rotation.y = Math.sin(s * 0.4) * 0.35; },
+  paris(b, s) { b.rotation.z = Math.sin(s * 0.7) * 0.09; b.position.y = Math.abs(Math.sin(s * 0.7)) * 0.04; },
+  newyork(b, s) { b.position.y = Math.abs(Math.sin(s)) * 0.05; b.rotation.y = Math.sin(s * 0.5) * 0.3; },
+  cyber(b, s) { b.position.y = 0.07 + Math.sin(s * 0.6) * 0.05; b.rotation.y = Math.sin(s * 0.35) * 0.4; },
   town(b, s) { b.rotation.y = Math.sin(s * 0.5) * 0.45; b.position.x = Math.sin(s * 0.5) * 0.08; },
   festival(b, s) { b.position.y = 0.06 + Math.sin(s * 0.7) * 0.06; b.rotation.z = Math.sin(s * 0.45) * 0.12; },
   snow(b, s) { const k = Math.max(0, Math.sin(s)); b.position.y = k * 0.13; b.scale.set(1.03 - k * 0.05, 0.95 + k * 0.08, 1.03 - k * 0.05); },

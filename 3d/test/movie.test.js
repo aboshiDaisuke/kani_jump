@@ -4,7 +4,7 @@ import { SHOTS, BEAT, beatOf, cameraAt, createMovie, createTake, placeCamera } f
 import { createLobby, createWipe } from '../src/lobby.js';
 import { createRun } from '../src/sim.js';
 import { openSave } from '../src/save.js';
-import { COLORS, LANES, OBSTACLES, WORLDS } from '../src/config.js';
+import { COLORS, LANES, OBSTACLES, CORE_WORLDS } from '../src/config.js';
 
 const FRAME = 1 / 60;
 const VIEWS = {
@@ -12,10 +12,10 @@ const VIEWS = {
   横: { width: 1280, height: 800, free: { left: 0, right: 0, top: 200, bottom: 170 } },
 };
 
-test('ムービー: 10〜12 カット、1 カット 1.5〜3 秒、全部の世界が出て、小節の頭で 1 周が終わる', () => {
+test('ムービー: 10〜12 カット、1 カット 1.5〜3 秒、はじめに読む世界が全部出て、小節の頭で 1 周が終わる', () => {
   assert.ok(SHOTS.length >= 10 && SHOTS.length <= 12);
   for (const s of SHOTS) assert.ok(s.beats * BEAT >= 1.5 && s.beats * BEAT <= 3, `${s.id} ${s.beats * BEAT}`);
-  assert.deepEqual(new Set(SHOTS.map((s) => s.world)), new Set(WORLDS.map((w) => w.id)));
+  assert.deepEqual(new Set(SHOTS.map((s) => s.world)), new Set(CORE_WORLDS.map((w) => w.id)));
   assert.equal(beatOf(SHOTS.length) % 4, 0);
   SHOTS.forEach((s, i) => assert.notEqual(s.world, SHOTS[(i + 1) % SHOTS.length].world, `${s.id} の次も同じ世界`));
 });

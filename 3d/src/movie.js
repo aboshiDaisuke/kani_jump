@@ -196,7 +196,7 @@ export function createTake(shot, color) {
     const base = { lane: t.lane, x: LANES[t.lane], d: distAfter(shot.from, (lead + t.t) * boost, PACE) };
     return t.shell ? { ...base, item: 'shell', y: t.y, group: { total: 99, taken: 0 } } : { ...base, obstacle: t.kind };
   }).filter((t) => t.prop || t.d > shot.from + 1);
-  const run = createRun({ color, startDist: shot.from, known: Object.keys(OBSTACLES), course: things, still: Boolean(shot.still) });
+  const run = createRun({ color, startDist: shot.from, known: Object.keys(OBSTACLES), course: things, still: Boolean(shot.still), world: shot.world });
   const props = [...run.state.items, ...run.state.obstacles].filter((o) => o.prop);
   for (const o of props) o.home = o.d;
   if (shot.power) run.debug.power(shot.power);

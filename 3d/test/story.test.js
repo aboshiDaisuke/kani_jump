@@ -15,9 +15,20 @@ test('文字は み・く・ち・ゃ・ん の順に、五反田 → タウン 
   assert.equal(nextLetterOf(LETTERS.length), null);
 });
 
-test('走り始める世界に、いつも次の文字がある', () => {
-  for (let found = 0; found < LETTERS.length; found += 1) assert.equal(WORLDS[startWorldOf(found)].id, nextLetterOf(found).world);
-  assert.equal(startWorldOf(LETTERS.length), 0);
+test('前の文字の つぎの世界から始まり、着いた所から続きを走って、全部の世界を順にまわる', () => {
+  const from = (found, at) => WORLDS[startWorldOf(found, at)].id;
+  assert.deepEqual([0, 1, 2, 3, 4].map((found) => from(found)), ['gotanda', 'town', 'kyoto', 'snow', 'paris']);
+  const visited = new Set();
+  let at = 0;
+  for (let found = 0; found < LETTERS.length;) { // 1 回で 1 つの世界しか走れなくても
+    const start = startWorldOf(found, at);
+    visited.add(WORLDS[start].id);
+    if (WORLDS[start].id === nextLetterOf(found).world) found += 1;
+    else at = start + 1;
+  }
+  assert.deepEqual([...visited], WORLDS.map((w) => w.id));
+  for (let found = 0; found < LETTERS.length; found += 1) assert.equal(from(found, WORLDS.length - 1), nextLetterOf(found).world, '行きすぎない');
+  assert.equal(startWorldOf(LETTERS.length, 4), 0);
 });
 
 test('見ていない場面だけを、順番に返す', () => {

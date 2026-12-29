@@ -1,7 +1,7 @@
 // 端末に残す記録。1 つのオブジェクトにまとめて localStorage へ入れる。
 // 中身がない・こわれている・古い・保存が禁止されている、のどれでも必ず遊べる形で返す。
 
-import { COLORS, DIFFICULTIES, HATS, ITEMS, OBSTACLES, UPGRADE_PRICES, STORAGE } from './config.js';
+import { COLORS, DIFFICULTIES, HATS, ITEMS, OBSTACLES, UPGRADE_PRICES, STORAGE, WORLDS } from './config.js';
 import { refillMissions } from './missions.js';
 import { SCENES } from './story.js';
 import { STAR_REWARD, parseStages, stageById, starsOf } from './stages.js';
@@ -59,7 +59,7 @@ export function parseSave(raw, oldBest = 0) {
     missions: refillMissions(slots, Array.isArray(missions.done) ? missions.done.filter((id) => typeof id === 'string') : []),
     mode,
     records: parseRecords(v, oldBest),
-    story: { found, seen: whole(story.seen, found + 1) }, // 見つけた文字の数と、見終わった場面の数
+    story: { found, seen: whole(story.seen, found + 1), at: whole(story.at, WORLDS.length - 1) }, // 見つけた文字の数、見終わった場面の数、着いたことのある世界 (WORLDS の何番目か)
     stages: parseStages(v.stages), // ステージで取った星 (stages.js)
     bestJuggle: whole(v.bestJuggle),
     runs,

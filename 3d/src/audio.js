@@ -20,7 +20,7 @@ const TRACKS = {
   snow: { bpm: 122, bars: 48 },
 };
 /** 曲を持たない世界は、つぎの世界と同じ曲で走る */
-const SAME_SONG = { gotanda: 'town' };
+const SAME_SONG = { gotanda: 'town', kyoto: 'festival', paris: 'title', newyork: 'town', cyber: 'snow' };
 const songOf = (name) => SAME_SONG[name] ?? name;
 const PAD = 0.5; // 曲のファイルの前後に付けた、つながりの余分
 

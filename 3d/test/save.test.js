@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openSave, parseSave, TOP_SIZE } from '../src/save.js';
-import { DIFFICULTIES, HATS, STORAGE, UPGRADE_PRICES } from '../src/config.js';
+import { DIFFICULTIES, HATS, STORAGE, UPGRADE_PRICES, WORLDS } from '../src/config.js';
 import { MISSIONS, ACTIVE_MISSIONS, refillMissions } from '../src/missions.js';
 import { newStats } from '../src/sim.js';
 
@@ -33,7 +33,7 @@ test('こわれた記録・古い記録・変な値でも必ず正しい形に�
     assert.equal(data.missions.slots.length, ACTIVE_MISSIONS, text);
     assert.ok(data.upgrades.magnet <= UPGRADE_PRICES.length, text);
     for (const { id } of DIFFICULTIES) assert.deepEqual(data.records[id], { best: 0, bestDist: 0, top: [] }, text);
-    assert.deepEqual(data.story, { found: 0, seen: 0 }, text);
+    assert.deepEqual(data.story, { found: 0, seen: 0, at: 0 }, text);
   }
   assert.deepEqual(parseSave(parseSave({ shells: 7, hats: ['santa'], hat: 'santa' })), parseSave({ shells: 7, hats: ['santa'], hat: 'santa' }));
 });
@@ -106,15 +106,15 @@ test('記録は難しさごと。トップページの最高点は、ぜんぶ�
 
 test('お話の進みは、数がおかしくても 0〜5 文字・見つけた所までの場面に収まる', () => {
   const read = (story) => parseSave({ story }).story;
-  assert.deepEqual(read(undefined), { found: 0, seen: 0 });
-  assert.deepEqual(read({ found: 3, seen: 2 }), { found: 3, seen: 2 });
-  assert.deepEqual(read({ found: 99, seen: 99 }), { found: 5, seen: 6 });
-  assert.deepEqual(read({ found: 1, seen: 6 }), { found: 1, seen: 2 });
-  assert.deepEqual(read({ found: 'み', seen: -1 }), { found: 0, seen: 0 });
+  assert.deepEqual(read(undefined), { found: 0, seen: 0, at: 0 });
+  assert.deepEqual(read({ found: 3, seen: 2, at: 6 }), { found: 3, seen: 2, at: 6 });
+  assert.deepEqual(read({ found: 99, seen: 99 }), { found: 5, seen: 6, at: 0 });
+  assert.deepEqual(read({ found: 1, seen: 6 }), { found: 1, seen: 2, at: 0 });
+  assert.deepEqual(read({ found: 'み', seen: -1, at: 99 }), { found: 0, seen: 0, at: WORLDS.length - 1 });
   const save = openSave(memory());
   save.update((d) => { d.story.found = 5; d.mode = 'easy'; });
   save.reset();
-  assert.deepEqual(save.data.story, { found: 0, seen: 0 });
+  assert.deepEqual(save.data.story, { found: 0, seen: 0, at: 0 });
   assert.equal(save.data.mode, null);
 });
 

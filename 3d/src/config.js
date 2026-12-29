@@ -75,13 +75,19 @@ export const HATS = [
 
 /** 世界。WORLD_LENGTH m ごとに順番に切り替わり、最後まで行ったら最初に戻る */
 export const WORLD_LENGTH = 450;
+/** guest: 近づいたときだけ読む世界 (world.js の need)。ほかは、はじめに読んでおく */
 export const WORLDS = [
   { id: 'gotanda', name: 'とうきょう ごたんだ' },
   { id: 'town', name: 'にぎやかタウン' },
+  { id: 'kyoto', name: 'もみじの きょうと', guest: true },
   { id: 'festival', name: 'よるの おまつり' },
   { id: 'snow', name: 'ゆきの くに' },
+  { id: 'paris', name: 'ゆうぐれの パリ', guest: true },
+  { id: 'newyork', name: 'よるの ニューヨーク', guest: true },
+  { id: 'cyber', name: 'サイバー くうかん', guest: true },
   { id: 'beach', name: 'なみうちビーチ' },
 ];
+export const CORE_WORLDS = WORLDS.filter((w) => !w.guest);
 
 /**
  * 障害物の種類。見た目 (skin) は世界ごとに違うが、大きさと避け方は同じ。

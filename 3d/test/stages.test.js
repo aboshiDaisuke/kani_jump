@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { STAGES, STAGES_PER_WORLD, STAR_REWARD, currentStage, earned, isOpen, nextStage, parseStages, starsOf, totalStars } from '../src/stages.js';
+import { STAGES, CHAPTERS, STAGES_PER_WORLD, STAR_REWARD, stageById, currentStage, earned, isOpen, nextStage, parseStages, starsOf, totalStars } from '../src/stages.js';
 import { WORLDS } from '../src/config.js';
 import { createRun, newStats } from '../src/sim.js';
 import { openSave } from '../src/save.js';
@@ -24,9 +24,10 @@ function play(stage, color, options = {}) {
 }
 
 test('ステージ: 全部の世界に 5 面ずつ、だんだん長く速くなり、門は景色の区切りに立つ', () => {
-  assert.equal(STAGES.length, WORLDS.length * STAGES_PER_WORLD);
+  assert.equal(STAGES.length, CHAPTERS.length * STAGES_PER_WORLD);
   assert.equal(new Set(STAGES.map((s) => s.id)).size, STAGES.length);
   assert.deepEqual(new Set(STAGES.map((s) => s.world)), new Set(WORLDS.map((w) => w.id)));
+  assert.equal(STAGES.at(-1).world, 'beach', '旅の終わりは海');
   STAGES.forEach((s, i) => {
     assert.equal(s.length % 30, 0, s.id);
     assert.equal(s.stars.length, 3);
@@ -88,6 +89,12 @@ test('ステージ: 前の面をクリアすると次が開き、星は別々の
   assert.equal(nextStage(STAGES.at(-1)), null);
   save.update((d) => { d.color = 'red'; });
   assert.equal(totalStars(save.data.stages), 3);
+});
+
+test('ステージ: あとから間に入った世界を まだ遊んでいなくても、前に開いていた面は開いたまま', () => {
+  const old = { '2-5': 1 };
+  assert.ok(isOpen(old, stageById('k1-1')) && isOpen(old, stageById('3-1')));
+  assert.ok(!isOpen(old, stageById('k1-2')) && !isOpen(old, stageById('3-2')));
 });
 
 test('ステージ: こわれた記録は捨て、エンドレスの記録には まざらない', () => {
