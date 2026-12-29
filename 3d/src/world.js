@@ -515,7 +515,7 @@ const FLOCK = [
   [-0.62, 3.34, -0.22, 0.94], [0.62, 3.46, 0.10, 1],
   [-0.02, 3.86, -0.16, 0.92],
 ];
-const FLAP = { gotanda: [8, 0.7], kyoto: [10, 0.7], paris: [11, 0.75], newyork: [12, 0.78], cyber: [9, 0.6], beach: [7, 0.62], town: [12, 0.78], festival: [9, 0.80], snow: [15, 0.85] }; // 羽ばたきの速さと深さ
+const FLAP = { gotanda: [8, 0.7], kyoto: [21, 0.34], paris: [11, 0.75], newyork: [8, 0.72], cyber: [9, 0.6], beach: [7, 0.62], town: [12, 0.78], festival: [9, 0.80], snow: [15, 0.85] }; // 羽ばたきの速さと深さ
 
 function createFlock(worldId) {
   const name = `${worldId}_flock`;

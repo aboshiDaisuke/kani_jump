@@ -121,6 +121,10 @@ export const SKINS = {
   beach: { low: '砂のおしろ', bar: '流木のゲートと貝の旗', wall: 'ひっくり返った大きなボート', mover: 'ころがるビーチボール', critter: 'ヤドカリ', flock: 'カモメの群れ' },
   town: { low: '工事のバリケード', bar: '踏切のしましまバー', wall: 'とまっているトラック', mover: '走ってくる車', critter: 'おそうじロボット', flock: '鳩の群れ' },
   festival: { low: '横だおしの太鼓', bar: 'ちょうちんの列', wall: '屋台', mover: 'ころがるだるま', critter: 'ちびおばけ', flock: 'コウモリの群れ' },
+  kyoto: { low: '青竹の柵', bar: '小さな鳥居と のれん', wall: 'おまつりの山車', mover: '走ってくる人力車', critter: 'はっぴの子ぎつね', flock: '赤とんぼの群れ' },
+  paris: { low: 'パンかごの台', bar: 'カフェの看板', wall: '花屋の売店', mover: 'バゲットを積んだ丸い車', critter: 'ベレー帽の子犬', flock: 'つばめの群れ' },
+  newyork: { low: '工事の柵', bar: '光る矢印の看板', wall: 'スクールバス', mover: 'チェッカー柄のタクシー', critter: 'ニット帽のアライグマ', flock: 'フクロウの群れ' },
+  cyber: { low: '矢印のキー', bar: 'レーザーの門', wall: '鍵つきのサーバー', mover: '走ってくる機械のマウス', critter: 'てんとう虫ロボット', flock: '羽のはえたメールの群れ' },
   snow: { low: '雪のつもった丸太', bar: 'つららのアーチ', wall: '大きな雪だるま', mover: 'ころがる雪玉', critter: 'ミニ雪だるま', flock: 'シマエナガの群れ' },
 };
 

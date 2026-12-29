@@ -97,7 +97,7 @@ def lite(world):
     """「かるい」画質の、遊んでいるとき用。同じ形を、部品ごとに間引く"""
     fine = REGISTRY[f"{world}_critter"]
     p = Prop(f"{world}_critter_lite", ao=fine.ao)
-    p.parts = [thin(q, 0.24) for q in fine.parts]
+    p.parts = [q.copy() if q.whole else thin(q, 0.24) for q in fine.parts]
     p.glows = fine.glows
 
 

@@ -51,6 +51,7 @@ class Part:
         self.shade = None
         self.tint = None  # 頂点ごとの色の並び
         self.keep = False
+        self.whole = False  # lite でも間引かない (しま模様など、面を減らすとくずれる物)
         self.sway = None  # 頂点ごとの、風でゆれる幅 (m)。+ = つり下がった物、- = 布
 
     # --- 置き方 ---

@@ -27,7 +27,10 @@ function blowAway(t, props) {
 }
 
 /** 仲間の立つ所 [x, カメラ側へ何 m] と、かけつけてくる元の所 */
-const SPOT = { beach: [-2.55, 0], town: [-1.3, 1.6], festival: [1.3, 1.6], snow: [2.55, 0], gotanda: [1.9, -2.3], kyoto: [-1.9, -2.3], paris: [-3.4, -1.7], newyork: [3.4, -1.7], cyber: [0.75, -3.4] };
+const SPOT = { beach: [-2.35, 0], town: [-1.3, 1.6], festival: [1.3, 1.6], snow: [2.35, 0], gotanda: [1.75, -2.3], kyoto: [-1.75, -2.3], paris: [-3.2, -4.4], newyork: [3.2, -4.4], cyber: [1.75, -2.6] };
+/** てんとう虫ロボットは羽があるので、みんなの頭の上を飛ぶ (m) */
+const LIFT = FRIENDS.map((world) => (world === 'cyber' ? 1.15 : 0));
+const float = (t, i) => LIFT[i] && LIFT[i] + Math.sin(t * 2.4) * 0.07;
 const SPOTS = FRIENDS.map((world) => SPOT[world]);
 const friends = FRIENDS.map((world, i) => ({ prop: true, obstacle: 'critter', world, x: SPOTS[i][0], gap: SPOTS[i][1] }));
 const hop = (t, height) => Math.max(0, Math.sin(t)) * height;
@@ -35,17 +38,17 @@ function comeRunning(t, props) {
   props.forEach((o, i) => {
     const k = smooth(clamp01((t - 0.1 - i * 0.28) / 1.1));
     o.x = SPOTS[i][0] + Math.sign(SPOTS[i][0]) * (1 - k) * 4.6;
-    o.y = k < 1 && k > 0 ? hop(t * 13, 0.24) : hop((t - 2.6) * 3.2 + i, 0.05);
+    o.y = LIFT[i] ? float(t, i) : k < 1 && k > 0 ? hop(t * 13, 0.24) : hop((t - 2.6) * 3.2 + i, 0.05);
   });
 }
 /** 「みくちゃーん！」 全員がいっしょに、2 回跳ねる */
-const wait = (t, props) => props.forEach((o, i) => { o.y = hop(t * 3.2 + i, 0.05); });
+const wait = (t, props) => props.forEach((o, i) => { o.y = float(t, i) || hop(t * 3.2 + i, 0.05); });
 function callOut(t, props) {
-  for (const o of props) o.y = t < 2.5 ? hop((t - 0.25) * 5.2, 0.62) : 0;
+  props.forEach((o, i) => { o.y = float(t, i) + (t < 2.5 ? hop((t - 0.25) * 5.2, 0.62) : 0); });
 }
 
 /** 広報ちゃんがいるあいだ、仲間は 2 人のうしろで見守る */
-const BEHIND = { beach: [-2.85, -1.2], town: [-1.8, -0.8], festival: [2.55, -1.3], snow: [3.6, -1.3], gotanda: [-1.05, -2.2], kyoto: [-2.2, -2.7], paris: [-3.6, -2.4], newyork: [0.4, -3.0], cyber: [3.2, -3.0] };
+const BEHIND = { beach: [-2.75, -1.0], town: [-1.75, -0.8], festival: [2.55, -1.3], snow: [3.5, -1.3], gotanda: [-1.0, -2.2], kyoto: [-2.9, -2.8], paris: [-4.3, -2.4], newyork: [5.0, -2.6], cyber: [3.5, -2.2] };
 const watching = FRIENDS.map((world) => ({ prop: true, obstacle: 'critter', world, x: BEHIND[world][0], gap: BEHIND[world][1] }));
 
 /**

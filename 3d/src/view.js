@@ -342,8 +342,8 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
     const lite = quality !== 'high' || current !== 'movie'; // 仲間を大きく映すお話の場面だけ、細かい形にする
     return acquire(`${id}:${kind}${lite ? '' : ':fine'}`, () => createObstacle(kind, id, { lite }));
   };
-  /** まだ読めていない世界の障害物は、いま見えている世界の姿で出す */
-  const skinOf = (id) => (world.ready(id) ? id : world.shown);
+  /** まだ読めていない世界の障害物は、いま見えている世界の姿で出す。仲間と鳥は、はじめに読んであるので いつでも出せる */
+  const skinOf = (kind, id) => (kind === 'critter' || kind === 'flock' || world.ready(id) ? id : world.shown);
   const itemView = (kind, letter) => acquire(`${kind}:${letter ?? ''}`, () => createItem(kind, { letter }));
 
   const live = new Map(); // sim の id → 絵
@@ -749,7 +749,7 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
       if (o.d - travel > VIEW_AHEAD) continue;
       if (fallen && travel - o.d > -0.4) continue; // 倒れたみくちゃんの手前に立つ物は片づける
       let v = live.get(o.id);
-      if (!v) live.set(o.id, (v = obstacleView(o.kind, skinOf(o.world))));
+      if (!v) live.set(o.id, (v = obstacleView(o.kind, skinOf(o.kind, o.world))));
       const d = o.state === 'on' && !o.prop && !fallen ? moverPosition(o, travel, s.speed) : o.d; // 迫ってくる物も、半端な時間のぶん先へ
       const z = dir * (travel - d);
       const spec = OBSTACLES[o.kind];

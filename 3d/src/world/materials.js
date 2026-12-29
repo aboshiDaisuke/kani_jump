@@ -380,18 +380,72 @@ vec3 lanternRow(vec3 at, float p, vec3 r, float side) {
   return tint * exp(-a * a - b * b) * (0.24 / blur) / (1.0 + t * 0.06);
 }`;
 
-/** 光る格子の床。vMix.x = 床の明るさ、vMix.y = 格子の色 (0 水色 〜 1 ピンク)。線の上を、光の粒が奥へ走る */
+/**
+ * 光る格子の床。vMix = (床の明るさ, 線の色 0 水色 〜 1 桃色, 基板の模様, 1 = 床 / 0 = データの川)。
+ * 道には車線の線、線の上には奥へ走る光の粒。模様はどれも 30m でつながる
+ */
 const CYBER_FLOOR = /* glsl */ `{
   float gone = length(vWorld - cameraPosition);
-  vec2 cell = vP / 1.2;
-  vec2 wide = fwidth(cell);
-  vec2 line = 1.0 - smoothstep(vec2(0.0), wide * 1.4 + 0.022, abs(fract(cell - 0.5) - 0.5));
-  float grid = max(line.x, line.y) * mix(1.0, 0.25, smoothstep(10.0, 60.0, gone));
-  vec3 tone = mix(vec3(0.04, 0.72, 1.0), vec3(1.0, 0.12, 0.72), vMix.y);
-  float lane = floor(cell.x + 0.5);
-  float beam = fract(vP.y / 22.0 - uTime * 0.55 + fract(sin(lane * 12.9898) * 43758.5453));
-  float pulse = line.x * pow(1.0 - beam, 14.0) * step(0.45, fract(sin(lane * 78.233) * 43758.5453));
-  totalEmissiveRadiance += tone * (grid * 0.42 + pulse * 2.2) * uGlow * 0.6;
+  float ax = abs(vP.x);
+  float road = 1.0 - step(3.99, ax);
+  float calm = 1.0 - smoothstep(14.0, 70.0, gone);
+  vec3 tone = mix(vec3(0.05, 0.66, 1.0), vec3(1.0, 0.16, 0.74), vMix.y);
+  vec2 px_ = fwidth(vP);
+  vec3 shine = vec3(0.0);
+  if (vMix.w > 0.5) {
+    vec2 cell = vP / mix(0.6, 1.2, road);
+    vec2 wide = fwidth(cell);
+    vec2 line = 1.0 - smoothstep(vec2(0.0), wide * 1.3 + 0.012, abs(fract(cell - 0.5) - 0.5));
+    line *= 1.0 - smoothstep(0.12, 0.5, wide); // 遠くで細かくなりすぎた線は消す
+    float grid = max(line.x, line.y) * (0.25 + 0.75 * calm) * (1.0 - vMix.z);
+    float lane = floor(vP.x / 1.2 + 0.5);
+    float dice = fract(sin(lane * 78.233) * 43758.5453);
+    float beam = fract(vP.y / 30.0 - uTime * 0.42 + fract(sin(lane * 12.9898) * 43758.5453));
+    float pulse = line.x * pow(1.0 - beam, 16.0) * step(0.35, dice) * road;
+    shine += tone * (grid * mix(0.10, 0.20, road) + pulse * 1.3);
+    // 車線の区切りと、道のふち
+    float dash = (1.0 - smoothstep(0.045, 0.045 + px_.x * 1.2, abs(ax - 1.2))) * (1.0 - smoothstep(1.2, 1.2 + px_.y, abs(mod(vP.y, 5.0) - 2.5)));
+    float rim = 1.0 - smoothstep(0.075, 0.075 + px_.x * 1.2, abs(ax - 3.68));
+    shine += vec3(0.75, 0.88, 1.0) * dash * 0.62 + vec3(0.10, 0.80, 1.0) * rim * 1.1;
+    // 基板の金色の線。所々でななめに折れて、丸い点がつく
+    if (vMix.z > 0.5) {
+      float bend = clamp(abs(mod(vP.y, 15.0) - 7.5) - 3.4, 0.0, 0.8);
+      float q = (ax + bend) / 0.4;
+      float id = floor(q);
+      float keep = step(0.42, fract(sin(id * 41.3) * 9181.7));
+      float w_ = fwidth(q);
+      float trace = (1.0 - smoothstep(0.13, 0.13 + w_ * 1.4, abs(fract(q) - 0.5))) * keep;
+      float along = mod(vP.y + id * 1.7, 5.0) - 2.5;
+      float r_ = length(vec2((fract(q) - 0.5) * 0.4, along));
+      float via = (1.0 - smoothstep(0.13, 0.13 + px_.y, r_)) * smoothstep(0.05, 0.06, r_);
+      float run = pow(1.0 - fract(vP.y / 15.0 - uTime * 0.5 + id * 0.37), 14.0);
+      shine += (vec3(1.0, 0.50, 0.07) * (trace * 0.50 + via * 0.9 * keep) + vec3(0.6, 1.0, 0.7) * trace * run) * (0.3 + 0.7 * calm);
+    }
+  } else { // データの川: 光の帯と 0・1 の粒が、横へ流れる
+    float row = floor(vP.y / 0.5);
+    vec3 h = fract(sin(vec3(row, row + 7.3, row + 3.1) * vec3(12.9898, 78.233, 39.425)) * 43758.5453);
+    float s = vP.x / (3.0 + 5.0 * h.x) - uTime * (0.28 + 0.5 * h.y) + h.z * 9.0;
+    float bar = smoothstep(0.25, 0.9, fract(s)) * (1.0 - smoothstep(0.94, 0.98, fract(s)));
+    float thin = 1.0 - smoothstep(0.24, 0.40, abs(fract(vP.y / 0.5) - 0.5));
+    float swell = 0.5 + 0.5 * sin(vP.y * 1.3 + vP.x * 0.35 - uTime * 1.6);
+    vec3 hue = mix(vec3(0.04, 0.62, 1.0), h.y > 0.7 ? vec3(1.0, 0.24, 0.80) : vec3(0.42, 0.30, 1.0), step(0.5, h.x));
+    shine += vec3(0.015, 0.10, 0.34) * (0.8 + 0.7 * swell) + hue * bar * thin * 0.85;
+  }
+  totalEmissiveRadiance += shine * uGlow * 0.62;
+}`;
+
+/** ニューヨークの、雨あがりの道。両わきのネオンが、ぬれた所に縦の光のすじで映る */
+const NEON = /* glsl */ `
+vec3 neonRow(vec3 at, float p, vec3 r, float side) {
+  float t = (side * 7.0 - at.x) / r.x;
+  if (t <= 0.0) return vec3(0.0);
+  float y = at.y + r.y * t;
+  float q = (p - r.z * t) / 3.0;
+  float n = mod(floor(q) + side, 5.0);
+  float along = (fract(q) - 0.5) * 3.0;
+  float a = (y - 4.0) / (3.2 + t * 0.12);
+  vec3 tint = n < 1.0 ? vec3(1.0, 0.16, 0.50) : n < 2.0 ? vec3(1.0, 0.66, 0.22) : n < 3.0 ? vec3(0.12, 0.62, 1.0) : n < 4.0 ? vec3(1.0, 0.42, 0.24) : vec3(0.20, 0.90, 0.82);
+  return tint * exp(-a * a - along * along / (0.5 + t * 0.02)) / (1.0 + t * 0.03);
 }`;
 
 function groundMaterial(tex, id) {
@@ -400,7 +454,7 @@ function groundMaterial(tex, id) {
   const wetStone = id === 'festival';
   const m = layers.ground[paintedAs(id)].map((k) => 30 / Math.round(30 / k)); // チャンク (30m) の継ぎ目で模様がつながるように丸める
   const beach = id === 'beach';
-  const gain = { beach: 1.06, town: 1.7, festival: 1.25, snow: 1, kyoto: 1.6, paris: 1.7, newyork: 1.5, cyber: 1 }[id]; // 写真の明るさをゲームの見た目に合わせる
+  const gain = { beach: 1.06, town: 1.7, festival: 1.25, snow: 1, kyoto: 1.42, paris: 1.7, newyork: 1.5, cyber: 1 }[id]; // 写真の明るさをゲームの見た目に合わせる
   return patch(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }), `ground-${id}`, (sh) => {
     sh.uniforms.uMapC = { value: tex.groundC[id] };
     sh.uniforms.uMapN = { value: tex.groundN[id] };
@@ -425,6 +479,7 @@ function groundMaterial(tex, id) {
         ${beach ? SHORE : ''}
         ${soft ? PRINTS : ''}
         ${wetStone ? LANTERNS : ''}
+        ${id === 'newyork' ? NEON : ''}
         ${id === 'cyber' ? 'uniform float uGlow;' : ''}`)
       .replace('#include <normal_pars_fragment>', `#include <normal_pars_fragment>\n${NORMAL_PARS}`)
       .replace('#include <map_fragment>', /* glsl */ `
@@ -458,6 +513,7 @@ function groundMaterial(tex, id) {
         wet = max(wet, max(damp * 0.82, film));` : ''}
         ${beach ? 'colr = mix(colr, vec3(dot(colr, vec3(0.3, 0.5, 0.2))) * vec3(1.10, 1.06, 1.0), 0.35);' : ''}
         float far_ = length(vWorld - cameraPosition);
+        ${id === 'newyork' ? 'float pool = smoothstep(0.34, 0.56, n0 * 0.5 + n1 * 0.5); wet *= 0.35 + 1.1 * pool;' : ''}
         ${snow ? `// 写真の細かい影を弱めて、砂利ではなく ふわっと積もった雪に見せる
         colr = mix(colr, vec3(0.80, 0.85, 0.94) * (0.86 + 0.20 * n0), (0.55 * (w0 + w.x) + 0.42 * w.y) / sum);` : ''}
         ${soft ? `vec3 track = tracks(vWorld, uDist - vWorld.z, far_);
@@ -465,7 +521,18 @@ function groundMaterial(tex, id) {
         ${wetStone ? `// 打ち水のあと。所々だけ濃く濡れている
         float splash = smoothstep(0.30, 0.52, n0 * 0.55 + n1 * 0.45) * (1.0 - smoothstep(4.0, 5.2, abs(vP.x)));
         wet = max(wet, 0.10 + splash * 0.55);` : ''}
-        ${id === 'cyber' ? 'colr = mix(vec3(0.022, 0.028, 0.075), vec3(0.11, 0.13, 0.30), vMix.x) * (0.8 + 0.4 * n0); wet = 0.75;' : ''}
+        ${id === 'cyber' ? 'colr = mix(mix(vec3(0.050, 0.060, 0.190), vec3(0.10, 0.12, 0.30), vMix.x), vec3(0.02, 0.17, 0.17), vMix.z) * (0.9 + 0.2 * n0); wet = 0.5;' : ''}
+        ${id === 'paris' ? /* glsl */ `{ // 道は四角い石だたみ、歩道は大きな敷石、公園はしばふ
+          float near_ = 1.0 - smoothstep(16.0, 52.0, far_), ax_ = abs(vP.x), grain = dot(textureGrad(uMapC, vec3(vP / 1.5, 0.0), dx / 1.5, dy / 1.5).rgb, vec3(1.0));
+          vec2 size_ = ax_ < 4.0 ? vec2(0.32, 0.1875) : vec2(1.1, 0.75);
+          vec2 q_ = vP / size_; q_.x += 0.5 * mod(floor(q_.y), 2.0);
+          vec2 e_ = (0.5 - abs(fract(q_) - 0.5)) * size_;
+          float seam_ = (1.0 - smoothstep(0.006, ax_ < 4.0 ? 0.034 : 0.02, min(e_.x, e_.y))) * near_;
+          float tone_ = fract(sin(dot(mod(floor(q_), 160.0), vec2(12.98, 78.23))) * 43758.5);
+          vec3 stone_ = ax_ < 4.0 ? mix(vec3(0.225, 0.215, 0.235), vec3(0.33, 0.30, 0.30), tone_) : vec3(0.56, 0.50, 0.43) * (0.92 + 0.16 * tone_);
+          stone_ *= (0.72 + 0.62 * grain) * (0.85 + 0.3 * n0) * (1.0 - seam_ * (ax_ < 4.0 ? 0.55 : 0.4));
+          vec3 lawn_ = mix(vec3(0.10, 0.20, 0.035), vec3(0.24, 0.34, 0.08), n1 * 0.6 + tone_ * 0.1) * (0.55 + grain);
+          colr = mix(stone_, lawn_, smoothstep(0.35, 0.6, w.x / sum)); }` : ''}
         diffuseColor.rgb = colr * mix(vec3(1.0), ${beach ? 'vec3(0.62, 0.55, 0.47)' : wetStone ? 'vec3(0.74, 0.72, 0.74)' : 'vec3(0.5)'}, wet) * vMix.w;`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = mix(clamp(nrmr.z * 1.05, 0.25, 1.0), ${beach ? '0.22' : '0.16'}, wet * 0.85);`)
       .replace('#include <normal_fragment_maps>', `
@@ -490,6 +557,14 @@ function groundMaterial(tex, id) {
           totalEmissiveRadiance += uSunColor * spark * 0.9 * (1.0 - smoothstep(8.0, 15.0, far_));
         }
         #endif` : ''}
+        ${id === 'newyork' ? /* glsl */ `if (wet > 0.01) {
+          vec3 up = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
+          up = normalize(vec3(up.x * 0.25, 1.0, up.z * 0.25));
+          vec3 ray = normalize(vWorld - cameraPosition);
+          vec3 r = reflect(ray, up);
+          float fres = 0.16 + 0.84 * pow(1.0 - max(dot(-ray, up), 0.0), 3.0);
+          totalEmissiveRadiance += (neonRow(vWorld, vP.y, r, -1.0) + neonRow(vWorld, vP.y, r, 1.0)) * fres * wet * uLocal * 0.55 * vMix.w;
+        }` : ''}
         ${wetStone ? /* glsl */ `
         {
           vec3 up = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
