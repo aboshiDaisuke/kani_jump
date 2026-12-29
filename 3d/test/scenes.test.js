@@ -11,10 +11,10 @@ const LAST = SCENES.length - 1;
 const shots = (index, look) => shotsOf(SCENES[index], index, LAST, look);
 const secondsOf = (index) => shots(index).reduce((sum, shot) => sum + createTake(shot, 'pink').seconds, 0);
 
-test('長さ: はじまり 約 15 秒、思い出 約 10 秒、おわり 約 25 秒。1 行は 3 秒から 5 秒', () => {
-  assert.ok(Math.abs(secondsOf(0) - 15) < 1.5, `${secondsOf(0)}`);
+test('長さ: はじまり 約 24 秒、思い出 約 10 秒、おわり 約 38 秒。1 行は 3 秒から 5 秒', () => {
+  assert.ok(Math.abs(secondsOf(0) - 23.5) < 1.5, `${secondsOf(0)}`);
   for (let i = 1; i < LAST; i++) assert.ok(Math.abs(secondsOf(i) - 10.5) < 1, `${secondsOf(i)}`);
-  assert.ok(Math.abs(secondsOf(LAST) - 24) < 2, `${secondsOf(LAST)}`);
+  assert.ok(Math.abs(secondsOf(LAST) - 37.6) < 2, `${secondsOf(LAST)}`);
   for (let i = 0; i <= LAST; i++) for (const shot of shots(i)) assert.ok(createTake(shot, 'pink').seconds >= 2.9 && createTake(shot, 'pink').seconds < 5);
 });
 
@@ -84,7 +84,7 @@ test('さわると次の行。出てすぐの連打では進まない', () => {
   s.theater.next();
   s.theater.next();
   assert.equal(s.lines.length, 2);
-  for (let i = 0; i < 8; i++) { s.run(0.4); s.theater.next(); }
+  for (let i = 0; i < SCENES[0].beats.length + 3; i++) { s.run(0.4); s.theater.next(); }
   s.run(0.5);
   assert.deepEqual(s.calls, ['open', 'done']);
   assert.deepEqual(s.seen, [0]);
@@ -100,4 +100,22 @@ test('とばすと、残りの場面も見たことになり、1 回だけ終わ
     assert.deepEqual(s.seen, [3, 4], `${at} 秒`);
     assert.deepEqual(s.calls, ['open', 'done'], `${at} 秒`);
   }
+});
+
+test('広報ちゃんは、おつかいを たのむ所と、おかえりの所にだけ出る。みくちゃんにも仲間にも重ならない', () => {
+  SCENES.forEach((scene, index) => {
+    for (const calm of [false, true]) {
+      shots(index, { calm }).forEach((shot, n) => {
+        const take = createTake(shot, 'pink');
+        assert.equal(Boolean(take.owner), ['ask', 'sendoff', 'welcome', 'hug'].includes(scene.beats[n].act), shot.id);
+        if (!take.owner) return;
+        while (take.time < take.seconds - 1 / 30) {
+          take.step(1 / 60);
+          const { x, z } = take.owner;
+          assert.ok(Math.hypot(x, z) > 1.1, `${shot.id}: みくちゃんに めりこむ`);
+          for (const o of take.run.state.obstacles) assert.ok(Math.hypot(x - o.x, z - (o.d - take.run.state.travel)) > 1.2, `${shot.id}: 仲間に ぶつかる`);
+        }
+      });
+    }
+  });
 });

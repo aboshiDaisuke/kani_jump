@@ -34,7 +34,7 @@ const arc = (top, lane, n = 7) => shells(top - 0.3, top + 0.3, n, lane, (t) => 0
  * move: (t, 物の一覧) => void。カットの頭から t 秒の時に、prop の物を動かす
  * yaw: (t) => 体の向き (0 = こちら)、wind: 砂や雪を流す速さ
  * steady: カットの頭と終わりに、カメラを振らない
- * cam: [拍, { az 横の角度, el 上下の角度, w 画面に入れる幅 (m), tall 画面に入れる高さ (m。なければ幅の 8 割), fov, y 見る高さ, up 高さについていく割合, roll, follow 横についていく割合 }]
+ * cam: [拍, { az 横の角度, el 上下の角度, w 画面に入れる幅 (m), tall 画面に入れる高さ (m。なければ幅の 8 割), fov, y 見る高さ, up 高さについていく割合, roll, follow 横についていく割合, off 真ん中を右へずらす量 (m) }]
  */
 export const SHOTS = [
   {
@@ -126,7 +126,7 @@ export const SHOTS = [
 
 const smooth = (k) => k * k * (3 - 2 * k);
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
-const CAM = { az: 0, el: 0, w: 3.4, tall: 0, fov: 70, y: 0.9, up: 0.5, roll: 0, follow: 1 };
+const CAM = { off: 0, az: 0, el: 0, w: 3.4, tall: 0, fov: 70, y: 0.9, up: 0.5, roll: 0, follow: 1 };
 
 /** 本当の時刻 r (見せ場から) での、時間の進む速さ */
 function rateAt(shot, r) {
@@ -169,14 +169,14 @@ export function whip(take) {
  * cameraAt の値を、画面の形に合わせた置き場所にする。
  * p = みくちゃんの位置、free = ロゴやボタンでかくれている幅 (px)。返す ox・oy は、みくちゃんを空いた所の真ん中へ寄せる量
  */
-export function placeCamera({ az, el, w, tall, fov, y, up, roll, follow }, p, { width, height, free }) {
+export function placeCamera({ off = 0, az, el, w, tall, fov, y, up, roll, follow }, p, { width, height, free }) {
   const fw = Math.max(80, width - free.left - free.right);
   const fh = Math.max(80, height - free.top - free.bottom);
   const metre = Math.min(fw / w, fh / Math.max(tall, w * 0.8)); // 1 m を何 px にするか
   const distance = (height / metre) / (2 * Math.tan((fov * Math.PI) / 360));
   const a = (az * Math.PI) / 180;
   const e = (el * Math.PI) / 180;
-  const x = p.x * follow;
+  const x = p.x * follow + off;
   const ty = y + p.y * up;
   return {
     x: Math.min(4.4, Math.max(-4.4, x + Math.sin(a) * Math.cos(e) * distance)), // 道ばたの物にもぐらない
@@ -246,6 +246,8 @@ export function createTake(shot, color) {
       }
       return LANES[lane];
     },
+    /** 広報ちゃんの居場所とポーズ。出てこないカットでは null */
+    get owner() { return shot.owner?.(real) ?? null; },
     /** 体の向き (0 = 走る向きのまま) */
     get yaw() { return shot.yaw?.(real) ?? 0; },
     get done() { return real >= seconds - 1e-6; },

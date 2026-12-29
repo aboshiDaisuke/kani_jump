@@ -723,7 +723,10 @@ h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-heigh
 .caption .speaker { display: none; }
 /* みくちゃんの せりふ: 黄色いフェルトに、名前の札 */
 .caption.mine { --felt: var(--yellow); --felt-hi: var(--yellow-hi); --felt-side: var(--yellow-side); --seam: var(--yellow-seam); color: #4a2b26; font-family: var(--font-pop); font-weight: 400; }
-.caption.mine .speaker { display: block; position: absolute; left: 22px; top: -17px; padding: 3px 14px 4px; border-radius: 12px; background: var(--claw); color: #fff6e6; box-shadow: 0 3px 0 var(--claw-side); font-weight: 400; font-size: 16px; line-height: 1.3; }
+.caption:is(.mine, .owner) .speaker { display: block; position: absolute; left: 22px; top: -17px; padding: 3px 14px 4px; border-radius: 12px; background: var(--claw); color: #fff6e6; box-shadow: 0 3px 0 var(--claw-side); font-weight: 400; font-size: 16px; line-height: 1.3; }
+/* 広報ちゃん (飼い主) の せりふ: 名前の札は、スーツの色 */
+.caption.owner { font-family: var(--font-pop); font-weight: 400; }
+.caption.owner .speaker { background: #3a3d49; box-shadow: 0 3px 0 #20222b; }
 .next-line { position: absolute; right: 13px; bottom: 14px; width: 22px !important; height: 22px !important; color: var(--claw); animation: next-line 1.1s ease-in-out infinite; }
 .caption:not(.mine) .next-line { color: var(--pick); }
 @keyframes next-line { 50% { transform: translateX(4px); } }

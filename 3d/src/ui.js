@@ -439,6 +439,8 @@ export function createUi(on) {
     line({ text, speaker, tag }, fresh = -1) {
       $('caption-text').textContent = text;
       $('caption').classList.toggle('mine', speaker === 'miku');
+      $('caption').classList.toggle('owner', speaker === 'owner');
+      $('speaker').textContent = speaker === 'owner' ? 'こうほうちゃん' : 'みくちゃん';
       if (fresh >= 0 || $('story-tag').querySelectorAll('.on').length !== tag) {
         $('story-tag').classList.toggle('torn', tag === 0);
         fillNametag($('story-tag'), tag, fresh);

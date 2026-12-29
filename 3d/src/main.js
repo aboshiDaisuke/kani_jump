@@ -1302,7 +1302,11 @@ async function boot() {
   // 通信なしで遊ぶための先読み (音もふくめ約 20 MB)。最初の読みこみと取り合わないよう、遊べるようになってから始める
   if (import.meta.env.PROD) navigator.serviceWorker?.register('./sw.js').catch(() => {});
 }
-boot();
+boot().then(() => {
+  // 開発サーバーだけ: ?story=0,5 で、その番号の場面をすぐ見る
+  const list = import.meta.env.DEV && new URLSearchParams(location.search).get('story');
+  if (list) window.__kani.story(list.split(',').map(Number));
+});
 
 if (import.meta.env.DEV) {
   window.__kani = {

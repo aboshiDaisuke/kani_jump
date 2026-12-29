@@ -58,6 +58,7 @@ npm run preview   # ビルド結果の確認（Service Worker も動く）
 | `src/pace.js`・`power.js` | コマの間隔をモニターにそろえる・始める前にグラフィックの力を見立てる |
 | `src/world/lite.js` | いちばん軽い画質の光（空からの光を 3 色で近似、つやと影なし） |
 | `src/mikuchan.js` | みくちゃんの毛並みと動き |
+| `src/kouhou.js` | 飼い主の広報ちゃんの表情・ポーズ（お話の場面にだけ出る） |
 | `src/world.js`・`src/world/` | 4 つの世界 |
 | `src/ui.js`・`input.js`・`save.js`・`style.css` | 画面・操作・記録・見た目 |
 | `src/audio.js`・`src/sounds/` | 音 |
@@ -72,6 +73,8 @@ npm run art           # アイコン・共有画像・入口ページの絵（Pi
 npm run fonts         # 画面で使う文字だけのフォント。画面のことばを変えたら必ず作り直す
 ```
 
+- 広報ちゃんは Tripo のモデルが元。`blender -b --factory-startup -P blender/rig_kouhou.py -- <TripoのGLB> src/models/kouhou.glb` で骨を入れ、`python3 art/kouhou_face.py <TripoのGLB>` で表情の絵を作る（元の GLB は `_原本/広報ちゃん_2026-12-29/`。git には入れない）
+- お話の場面は、開発サーバーで `?story=0,5` のように番号を付けて開くと、すぐ見られる（0 = はじまり、5 = おわり）
 - みくちゃんのお手本は `art/reference_pompom_3colors.png`
 - 世界のテクスチャは `src/world/build/README.md`、権利は `src/world/CREDITS.md`
 - 音の作り方と権利は `audio/CREDITS.md`

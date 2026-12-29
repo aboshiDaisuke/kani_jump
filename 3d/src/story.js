@@ -11,7 +11,7 @@ export const STORY_TITLE = 'みくちゃんの なふだ';
  * scenes[0] は はじまり。scenes[n] は n 文字目を見つけたあとの場面で、最後の 5 が おわり。
  * line: 走っている途中、文字を取った瞬間に出す ひとこと
  * beats: { text, act, mood, tag }
- *   text … 画面に出す 1 行。speaker が 'miku' なら みくちゃんの せりふ
+ *   text … 画面に出す 1 行。speaker が 'miku' なら みくちゃん、'owner' なら 飼い主の 広報ちゃんの せりふ
  *   act  … その行のあいだに見せること (STORY_ACTS のどれか)
  *   tag  … なふだに見せる文字の数
  */
@@ -24,6 +24,10 @@ export const STORY_ACTS = {
   jump: 'うれしくて跳びはねる',
   gather: '4 つの世界で会った 仲間が、みくちゃんのまわりに集まる',
   call: '仲間がいっせいに跳ねて、名前を呼ぶ',
+  ask: '広報ちゃんが しゃがんで、みくちゃんに おつかいを たのむ',
+  sendoff: '広報ちゃんが手をふって、みくちゃんを見送る',
+  welcome: '広報ちゃんが かけよって、両手をひろげて しゃがむ',
+  hug: '広報ちゃんが、みくちゃんを だきしめる',
 };
 
 const say = (text, act, mood, tag, speaker = null) => ({ text, act, mood, tag, speaker });
@@ -34,6 +38,9 @@ export const SCENES = [
     beats: [
       say('みくちゃんは、手づくりの ぬいぐるみ。', 'stand', 'happy', 5),
       say('だいじな なふだに、5つの もじ。', 'stand', 'happy', 5),
+      say('みくちゃん、おつかい おねがいね。', 'ask', 'normal', 5, 'owner'),
+      say('きれいな 貝がらを、ひろってきて。', 'ask', 'happy', 5, 'owner'),
+      say('いってきまーす！', 'sendoff', 'happy', 5, 'miku'),
       say('ところが、つよい かぜが ぴゅーっ！', 'scatter', 'surprised', 0),
       say('わたしの なまえ、なんだっけ？', 'look', 'surprised', 0, 'miku'),
       say('さがしに いこう！', 'run', 'happy', 0, 'miku'),
@@ -78,7 +85,10 @@ export const SCENES = [
       say('たびで あった みんなが、きてくれた。', 'gather', 'happy', 5),
       say('せーの！ みくちゃーん！', 'call', 'happy', 5),
       say('そう！ わたしは、みくちゃん！', 'jump', 'happy', 5, 'miku'),
-      say('なまえを よばれるって、うれしいね。', 'stand', 'happy', 5),
+      say('おかえり、みくちゃん！', 'welcome', 'surprised', 5, 'owner'),
+      say('ただいま！ 貝がら、いっぱい ひろったよ。', 'hug', 'happy', 5, 'miku'),
+      say('あの日の 手は、この 手だったんだ。', 'hug', 'happy', 5, 'miku'),
+      say('なまえを よばれるって、うれしいね。', 'hug', 'happy', 5),
     ],
   },
 ];

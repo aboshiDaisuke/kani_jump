@@ -43,9 +43,31 @@ function callOut(t, props) {
   for (const o of props) o.y = t < 2.5 ? hop((t - 0.25) * 5.2, 0.62) : 0;
 }
 
+/** 広報ちゃんがいるあいだ、仲間は 2 人のうしろで見守る */
+const BEHIND = [[-2.5, -1.3], [-1.35, -2.3], [1.0, -2.5], [2.75, -1.6]];
+const watching = FRIENDS.map((world, i) => ({ prop: true, obstacle: 'critter', world, x: BEHIND[i][0], gap: BEHIND[i][1] }));
+
+/**
+ * 広報ちゃん (みくちゃんの飼い主)。owner(t) = そのときの居場所とポーズ (kouhou.js の update に渡す)。
+ * みくちゃんは x = 0 にいて、広報ちゃんは画面の右。turn のマイナスで、みくちゃんの方を向く
+ */
+const speaking = (line, t) => line.speaker === 'owner' && t > 0.25 && t < 0.4 + [...line.text].length * 0.11;
+const OWNER = {
+  ask: (line) => (t) => ({ x: 1.42, z: 0.1, turn: -0.75, pose: 'ask', look: -0.12, nod: 2, mood: line.mood === 'happy' ? 'tender' : 'normal', talking: speaking(line, t) }),
+  sendoff: () => () => ({ x: 1.5, z: -0.7, turn: -0.3, pose: 'wave', look: -0.2, nod: 9, mood: 'happy' }),
+  welcome: (line) => (t) => {
+    const k = smooth(clamp01(t / 1.5));
+    const there = t > 1.35;
+    return { x: 4.4 - 2.85 * k, z: 0.05, turn: lerp(-1.25, -0.85, k), pose: there ? 'open' : 'stand', walk: there ? 0 : 1, look: -0.1, mood: there ? 'happy' : 'surprised', talking: speaking(line, t) };
+  },
+  hug: () => () => ({ x: 1.12, z: -0.3, turn: -0.62, pose: 'hug', look: 0.1, nod: 0, mood: 'tender' }),
+};
+
 const cam = (from, to, beats) => [[0, from], [beats, to]];
 /** 立ち姿。ゆっくり寄っていく */
 const CLOSE = { el: 2, w: 2.9, fov: 38, y: 0.82, up: 0.3 };
+/** 広報ちゃんと 2 人の絵。off = 真ん中を右へ何 m ずらすか */
+const TWO = { el: 3, w: 4, fov: 40, y: 1.15, up: 0.1, off: 0.65 };
 const still = { still: true, steady: true, dir: -1, keyBeat: 0, acts: [], things: [] };
 
 /** act → 台本。hold = 動きをへらす設定のとき、何秒目の絵で止めておくか。n = その場面の何行目か (同じ動きがつづいても、カメラが変わるように) */
@@ -83,6 +105,24 @@ const ACTS = {
     ...still, things: friends, move: callOut, cheer: true,
     cam: cam({ az: -6, el: 12, w: 5.4, fov: 42, y: 0.7 }, { az: 5, el: 10, w: 5.1, fov: 42, y: 0.7 }, beats),
   }),
+  ask: (beats, n) => ({
+    ...still, yaw: () => 0.5, hold: 1,
+    cam: cam({ ...TWO, az: n % 2 ? 14 : -8, w: 4.3 }, { ...TWO, az: n % 2 ? 6 : 2, w: 3.7 }, beats),
+  }),
+  sendoff: (beats) => ({
+    ...still, acts: [[0.45, 'jump'], [1.35, 'jump']], cheer: true, hold: 1,
+    cam: cam({ ...TWO, az: -10, w: 5, tall: 5.3, y: 1.75, up: 0.28 }, { ...TWO, az: 4, w: 4.8, tall: 5.1, y: 1.7, up: 0.28 }, beats),
+  }),
+  welcome: (beats) => ({
+    ...still, things: watching, move: wait, hold: 3,
+    yaw: (t) => 0.75 * smooth(clamp01((t - 0.35) / 0.5)),
+    cam: cam({ ...TWO, az: -10, el: 5, w: 5.4, tall: 3.8, y: 1.35 }, { ...TWO, az: 0, w: 4.2, tall: 3.2 }, beats),
+  }),
+  hug: (beats, n) => ({
+    ...still, things: watching, move: wait, hold: 1,
+    yaw: () => 0.3,
+    cam: cam({ ...TWO, off: 0.5, az: n % 2 ? 12 : -10, w: 3.9 }, { ...TWO, off: 0.5, az: n % 2 ? 2 : 3, w: 3.4 }, beats),
+  }),
 };
 
 /** その世界の、見ばえのする所 (m) */
@@ -96,12 +136,12 @@ export function shotsOf(scene, index, last, { calm = false } = {}) {
   const beats = lengthOf(index, last);
   let friendly = false; // 仲間が来たあとは、おわりまで いっしょにいる
   return scene.beats.map((line, n) => {
-    const shot = { id: `${scene.id}-${n}`, world: scene.world, from: PLACE[scene.world], beats, mood: [[0, line.mood]], ...ACTS[line.act](beats, n) };
+    const shot = { id: `${scene.id}-${n}`, world: scene.world, from: PLACE[scene.world], beats, mood: [[0, line.mood]], ...ACTS[line.act](beats, n), owner: OWNER[line.act]?.(line) };
     if (line.act === 'gather') friendly = true;
     else if (friendly && !shot.things.length) Object.assign(shot, { things: friends, move: wait, cam: shot.cam.map(([b, c]) => [b, { ...c, ...(line.act === 'jump' ? { w: 5.6, tall: 5.6, el: 8, y: 1.35, up: 0.15 } : { w: 5.2, el: 11, y: 0.75, up: 0 }), fov: 42 }]) });
     if (calm) {
-      const { move, hold = 0, cam: keys } = shot;
-      Object.assign(shot, { still: true, acts: [], yaw: undefined, wind: 0, cheer: false, cam: keys.map(([b]) => [b, keys.at(-1)[1]]), move: move && ((t, props) => move(hold, props)) });
+      const { move, owner, hold = 0, cam: keys } = shot;
+      Object.assign(shot, { still: true, acts: [], yaw: undefined, wind: 0, cheer: false, cam: keys.map(([b]) => [b, keys.at(-1)[1]]), move: move && ((t, props) => move(hold, props)), owner: owner && (() => ({ ...owner(hold), talking: false })) });
     }
     return shot;
   });

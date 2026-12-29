@@ -6,6 +6,7 @@
 
 import * as THREE from 'three';
 import { loadMikuchan, createMikuchan, stageLight } from './mikuchan.js';
+import { loadKouhou, createKouhou } from './kouhou.js';
 import { loadWorld, createWorld, createObstacle, createItem } from './world.js';
 import { FILM } from './world/looks.js';
 import { createFx, DUST as dust } from './fx.js';
@@ -284,7 +285,7 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
     onProgress(progress[0] * 0.3 + progress[1] * 0.4);
   };
   const stopWatch = watchPeriod();
-  await Promise.all([loadMikuchan(report(0)), loadWorld(report(1))]);
+  await Promise.all([loadMikuchan(report(0)), loadWorld(report(1)), loadKouhou()]);
   // スマホは、熱で遅くならないよう、速い画面でも約 60 コマにおさえる
   const period = stopWatch();
   const pacer = createPacer({ period, every: window.matchMedia('(pointer: coarse)').matches ? calmEvery(period) : 1 });
@@ -300,6 +301,13 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
   const holder = new THREE.Group(); // 位置・傾き・大きさ。向き (yaw) は miku.root が持つ
   holder.add(miku.root);
   scene.add(holder);
+  const kouhou = createKouhou({ quality }); // お話の場面にだけ出てくる
+  let kouhouIn = false; // 前のコマにも出ていたか
+  const kouhouBlob = makeBlob();
+  kouhouBlob.position.y = 0.02;
+  kouhouBlob.scale.set(1.5, 1.1, 1);
+  kouhou.root.add(kouhouBlob);
+  scene.add(kouhou.root);
   const blob = makeBlob();
   scene.add(blob);
   const bubble = makeBubble();
@@ -352,7 +360,7 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
     for (const kind of Object.keys(ITEMS)) if (kind !== 'letter') all.push(itemView(kind));
     for (const letter of LETTERS) all.push(itemView('letter', letter));
     all.forEach((v, i) => v.root.position.set(((i % 9) - 4) * 1.6, 0, -8 - Math.floor(i / 9) * 5));
-    const extras = [bubble, magnet.group, flag.group];
+    const extras = [bubble, magnet.group, flag.group, kouhou.root];
     for (const o of extras) o.visible = true;
     camera.position.set(0, 8, 12);
     camera.lookAt(0, 0, -12);
@@ -460,6 +468,7 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
     if (LEVELS[level].quality === quality) return;
     quality = LEVELS[level].quality;
     miku.setQuality(quality);
+    kouhou.setQuality(quality);
     world.setQuality(quality);
     // 画質が変わると材質が作り直される。世界が変わる所で ひっかからないよう、全部の世界を先に 1 度ずつ描いておく
     const { dusk } = world;
@@ -961,6 +970,7 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
     /** ムービーの新しいカットへ。前のカットの物は残さない */
     cut(take) {
       clearThings();
+      kouhouIn = false;
       fx.clear();
       dir = take.shot.dir;
       spins = Boolean(take.shot.spin);
@@ -1076,6 +1086,9 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
         poseMiku(dt, { x: damp(body.x, 0, 8, dt), y: damp(body.y, 0, 12, dt), mode: 'run', yaw: shop ? spinDrag : Math.sin(clock * 0.8) * 0.25, running: false, cheer });
         moveCamera(frameSubject({ w: 2.6, h: height > 600 && camera.aspect > 1 ? 3.3 : 2.5, y: -0.1, lift: 0.35, fov: 30 }), dt, 7);
       }
+      const owner = current === 'movie' ? take.owner : null;
+      kouhou.update(dt, owner, !kouhouIn);
+      kouhouIn = Boolean(owner);
       if (current !== 'run') bubble.visible = magnet.group.visible = false;
 
       if (current !== 'run' && current !== 'movie') {
