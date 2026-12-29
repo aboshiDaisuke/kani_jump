@@ -1087,7 +1087,7 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
         moveCamera(frameSubject({ w: 2.6, h: height > 600 && camera.aspect > 1 ? 3.3 : 2.5, y: -0.1, lift: 0.35, fov: 30 }), dt, 7);
       }
       const owner = current === 'movie' ? take.owner : null;
-      kouhou.update(dt, owner, !kouhouIn);
+      kouhou.update(dt, owner, !kouhouIn, miku.body);
       kouhouIn = Boolean(owner);
       if (current !== 'run') bubble.visible = magnet.group.visible = false;
 

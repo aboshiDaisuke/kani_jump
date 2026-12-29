@@ -12,10 +12,10 @@ const HEIGHT = 1.75; // モデル (身長 1.5) を何倍で置くか。しゃが
 
 // 表情の絵の並び (art/kouhou_face.py と同じ)
 const EYES = ['normal', 'blink', 'happy', 'surprised', 'worried'];
-const MOUTHS = ['smile', 'open', 'talk', 'round', 'worried'];
+const MOUTHS = ['smile', 'open', 'talk', 'round', 'worried', 'grin'];
 const FACE = { w: 2000, h: 1800, eyes: [330, 530, 1310, 610], mouth: [800, 1285, 370, 190], eyeCell: [786, 366], mouthCell: [222, 114], sheet: [1572, 1098] };
 const MOODS = {
-  normal: ['normal', 'smile'], happy: ['happy', 'open'], gentle: ['normal', 'open'], tender: ['happy', 'smile'],
+  normal: ['normal', 'smile'], happy: ['happy', 'open'], gentle: ['normal', 'open'], tender: ['happy', 'grin'],
   surprised: ['surprised', 'round'], worried: ['worried', 'worried'],
 };
 
@@ -37,28 +37,31 @@ const POSES = {
 
 /**
  * 手の置き場所。腕の角度は、ここから逆に求める。L = 左手 (モデルの x の + 側)、R = 右手
- *   on: 'shoulder' 肩から / 'knee' 同じ側のひざから / 'world' 場面の中の決まった所 (みくちゃんの体。みくちゃんは原点にいる)
- *   at: 手のひらの真ん中、tip: 指先の向き、palm: 手のひらの向き、elbow: ひじを張る向き。world のほかは、広報ちゃんから見た向き (x 左手側・y 上・z 前)
+ *   on: 'shoulder' 肩から / 'knee' 同じ側のひざから / 'miku' みくちゃんの体の表面
+ *   at: 手のひらの真ん中、tip: 指先の向き、palm: 手のひらの向き、elbow: ひじを張る向き。どれも、広報ちゃんから見た向き (x 左手側・y 上・z 前)
+ *   miku だけは、at = 体の真ん中から見て さわる所の向き、tip = 指先の向き (どちらも場面の中の向き)。手のひらは、体の表面にそわせる
  */
 const HANDS = {
   wave: { R: { on: 'shoulder', at: [-0.42, 0.5, 0.16], tip: [-0.12, 1, 0], palm: [0.1, 0, 1], elbow: [-1, -0.9, 0], swing: 0.4 } },
   ask: {
-    R: { on: 'world', at: [0.68, 1.02, 0.5], tip: [-0.75, 0.6, -0.1], palm: [-0.7, -0.35, -0.6], elbow: [-0.4, -1, 0] },
+    R: { on: 'miku', at: [0.62, 0.5, 0.6], tip: [-1, 0.25, 0.3], elbow: [-0.4, -1, 0] },
     L: { on: 'knee', at: [0, 0.1, 0.02], tip: [-0.35, -0.25, 1], palm: [0, -1, -0.25], elbow: [1, -0.1, -0.3] },
   },
   offer: {
     R: { on: 'knee', at: [0, 0.1, 0.02], tip: [0.35, -0.25, 1], palm: [0, -1, -0.25], elbow: [-1, -0.1, -0.3] },
-    L: { on: 'shoulder', at: [0.06, -0.24, 0.56], tip: [0.1, 0.12, 1], palm: [-0.15, 1, -0.1], elbow: [0.5, -1, 0] },
+    L: { on: 'shoulder', at: [0.14, -0.26, 0.42], tip: [0.3, 0.12, 1], palm: [-0.15, 1, -0.1], elbow: [0.5, -1, 0] },
   },
   open: {
     R: { on: 'shoulder', at: [-0.4, -0.1, 0.5], tip: [-0.45, 0.15, 0.9], palm: [0.65, 0.7, 0.2], elbow: [-0.6, -1, 0] },
     L: { on: 'shoulder', at: [0.4, -0.1, 0.5], tip: [0.45, 0.15, 0.9], palm: [-0.65, 0.7, 0.2], elbow: [0.6, -1, 0] },
   },
   hug: {
-    R: { on: 'world', at: [0.42, 1.0, -0.72], tip: [-1, 0.1, -0.1], palm: [-0.3, -0.2, 1], elbow: [-0.5, 0.1, -1] },
-    L: { on: 'world', at: [0.6, 0.86, 0.62], tip: [-0.85, 0.35, 0.3], palm: [-0.6, -0.1, -0.75], elbow: [1, -0.6, 0.2] },
+    R: { on: 'miku', at: [0.45, 0.35, -0.8], tip: [-1, 0.1, -0.4], gap: 0.06, elbow: [-0.5, 0.1, -1] },
+    L: { on: 'miku', at: [0.72, 0.34, 0.68], tip: [-0.9, 0.1, 0.5], elbow: [1, -0.6, 0.2] },
   },
 };
+
+const FUR = 0.015; // さわった手のひらと、毛の下の体とのすきま (m)。毛に少しうまる
 
 const RAD = Math.PI / 180;
 const approach = (from, to, rate, dt) => from + (to - from) * (1 - Math.exp(-rate * dt));
@@ -157,19 +160,39 @@ export function createKouhou({ quality = 'high' } = {}) {
     o.quaternion.slerp(o.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(world), power);
     o.updateWorldMatrix(false, true);
   }
-  function placeHand(k, dt, spec, snap) {
+  /** みくちゃんの体 (だ円) の表面で、dir の向きにある点と、そこから外への向き */
+  function touch(body, dir) {
+    body.updateWorldMatrix(true, false);
+    body.geometry.boundingBox ?? body.geometry.computeBoundingBox();
+    const box = body.geometry.boundingBox;
+    const size = box.getSize(V()).multiplyScalar(0.5);
+    const d = V().fromArray(dir).transformDirection(body.matrixWorld.clone().invert());
+    const at = d.multiplyScalar(1 / V().copy(d).divide(size).length());
+    const out = at.clone().divide(size).divide(size).applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(body.matrixWorld)).normalize();
+    return { at: at.add(box.getCenter(V())).applyMatrix4(body.matrixWorld), out };
+  }
+  function placeHand(k, dt, spec, snap, body) {
     const arm = arms[k];
     if (spec) arm.spec = spec;
     arm.power = snap ? Number(Boolean(spec)) : approach(arm.power, spec ? 1 : 0, 7, dt);
     if (!arm.spec || arm.power < 0.001) return;
     const { on, at, swing = 0 } = arm.spec;
     const [upper, fore, hand] = ['arm', 'forearm', 'hand'].map((n) => bones[n + k].o);
-    const facing = (v, free) => { const d = V().fromArray(v); return on === 'world' && !free ? d : d.applyQuaternion(root.quaternion); };
-    const tip = facing(arm.spec.tip).normalize();
-    const palm = facing(arm.spec.palm).normalize();
+    const facing = (v) => V().fromArray(v).applyQuaternion(root.quaternion);
+    let tip, palm, goalAt;
+    if (on === 'miku') {
+      const { at: skin, out } = touch(body, at);
+      tip = V().fromArray(arm.spec.tip);
+      tip.addScaledVector(out, -tip.dot(out)).normalize();
+      palm = out.clone().negate();
+      goalAt = skin.addScaledVector(out, arm.spec.gap ?? FUR);
+    } else {
+      tip = facing(arm.spec.tip).normalize();
+      palm = facing(arm.spec.palm).normalize();
+      goalAt = facing(at);
+    }
     if (swing) tip.applyAxisAngle(palm, Math.sin(time * 9) * swing);
     const shoulder = upper.getWorldPosition(V());
-    const goalAt = facing(at);
     if (on === 'shoulder') goalAt.add(shoulder);
     if (on === 'knee') goalAt.add(bones[`shin${k}`].o.getWorldPosition(V()));
     goalAt.addScaledVector(tip, -0.09).addScaledVector(palm, -0.03); // 手のひら → 手首
@@ -177,7 +200,7 @@ export function createKouhou({ quality = 'high' } = {}) {
     const far = Math.min(reach.length(), (arm.upper + arm.fore) * 0.995);
     const to = reach.normalize();
     const bend = Math.acos(THREE.MathUtils.clamp((arm.upper ** 2 + far ** 2 - arm.fore ** 2) / (2 * arm.upper * far), -1, 1));
-    const out = facing(arm.spec.elbow, true);
+    const out = facing(arm.spec.elbow);
     out.addScaledVector(to, -out.dot(to)).normalize();
     const elbow = to.clone().multiplyScalar(Math.cos(bend)).addScaledVector(out, Math.sin(bend)); // 上腕の向き
     const wrist = shoulder.clone().addScaledVector(to, far);
@@ -222,9 +245,10 @@ export function createKouhou({ quality = 'high' } = {}) {
     },
     /**
      * to: { x, z, turn 体の向き (0 = カメラの方), pose, mood, talking, walk 0..1, look 顔だけ横へ向ける (ラジアン), nod 顔を下へ (度) }
+     * body: みくちゃんの体。手でさわるときに使う
      * snap: カットの頭。前のポーズからつなげず、すぐその形にする
      */
-    update(dt, to, snap = false) {
+    update(dt, to, snap = false, body = null) {
       root.visible = Boolean(to);
       if (!to) return;
       if (snap) { time = 0.4; face = null; changed = -1; }
@@ -259,7 +283,7 @@ export function createKouhou({ quality = 'high' } = {}) {
       root.updateMatrixWorld(true);
       model.position.y = sole - footHeight();
       root.updateMatrixWorld(true);
-      for (const k of ['L', 'R']) placeHand(k, dt, HANDS[pose]?.[k], snap);
+      for (const k of ['L', 'R']) placeHand(k, dt, HANDS[pose]?.[k], snap, body);
     },
   };
 }

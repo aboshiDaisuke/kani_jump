@@ -58,7 +58,7 @@ const OWNER = {
   welcome: (line) => (t) => {
     const k = smooth(clamp01(t / 1.5));
     const there = t > 1.35;
-    return { x: 4.4 - 2.85 * k, z: 0.05, turn: lerp(-1.25, -0.85, k), pose: there ? 'open' : 'stand', walk: there ? 0 : 1, look: -0.1, mood: t < 0.7 ? 'surprised' : t < 2.6 ? 'gentle' : 'happy', talking: speaking(line, t) };
+    return { x: 4.4 - 2.65 * k, z: 0.05, turn: lerp(-1.25, -0.85, k), pose: there ? 'open' : 'stand', walk: there ? 0 : 1, look: -0.1, mood: t < 0.7 ? 'surprised' : t < 2.6 ? 'gentle' : 'happy', talking: speaking(line, t) };
   },
   hug: (line, n) => () => ({ x: 1.12, z: -0.3, turn: -0.62, pose: 'hug', look: n % 2 ? 0.1 : -0.15, nod: n % 2 ? 0 : 5, mood: n % 2 ? 'tender' : 'normal' }),
 };

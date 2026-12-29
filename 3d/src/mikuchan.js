@@ -601,6 +601,7 @@ export function createMikuchan({ color = 'pink', hat = 'none', quality = 'high' 
 
   const api = {
     root,
+    body, // 毛の下の体。広報ちゃんが手でさわるときに使う
     setColor(id) {
       const c = YARN[id];
       if (!c) return;

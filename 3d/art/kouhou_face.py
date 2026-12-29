@@ -157,12 +157,13 @@ def eyes(plate):
     bare = wipe(clean, shape(size, lambda d: [d.polygon(p, fill=255) for p in both(lids)]), 500)
 
     def happy(d):
-        for p in both([(396, 1012), (446, 770), (748, 755), (806, 985)]): stroke(d, p, 58, INK, (0.4, 0.3))
-        for p in both([(405, 975), (378, 968), (348, 938)]) + both([(432, 905), (400, 885), (376, 846)]): stroke(d, p, 24, INK, (1, 0.1))
+        for p in both([(398, 1004), (476, 866), (735, 860), (812, 1010)]): stroke(d, p, 46, INK, (0.3, 0.12))
+        for p in both([(424, 946), (396, 962), (362, 962), (394, 984), (412, 984)]): d.polygon(p, fill=INK)  # 目じりのまつげ
+        for p in both([(470, 838), (540, 784), (680, 780), (755, 832)]): stroke(d, p, 9, (150, 104, 86), (0.1, 0.1))  # ふたえ
 
     def blink(d):
-        for p in both([(392, 915), (462, 1068), (712, 1080), (802, 955)]): stroke(d, p, 52, INK, (0.4, 0.3))
-        for p in both([(408, 948), (376, 962), (344, 954)]) + both([(440, 992), (414, 1020), (382, 1026)]): stroke(d, p, 24, INK, (1, 0.1))
+        for p in both([(394, 950), (466, 1066), (712, 1072), (804, 968)]): stroke(d, p, 44, INK, (0.3, 0.12))
+        for p in both([(408, 962), (384, 968), (356, 962), (388, 996), (424, 1000)]): d.polygon(p, fill=INK)
 
     # びっくり: 白目を広く塗り直し、元の黒目を小さくして置く
     wide = clean.copy()
@@ -179,7 +180,7 @@ def eyes(plate):
         wide.paste(clean.crop(box).resize(small, Image.LANCZOS), (cx - small[0] // 2, cy - small[1] // 2), m.resize(small, Image.LANCZOS))
     wide = paint(wide, lambda d: [stroke(d, p, 7, (128, 84, 70), (0.2, 0.2)) for p in both([(500, 1078), (570, 1130), (690, 1130), (752, 1072)])])
     return {
-        "normal": brows(clean), "blink": brows(paint(bare, blink), lift=-4), "happy": brows(paint(bare, happy), lift=8),
+        "normal": brows(clean), "blink": brows(paint(bare, blink), lift=-4), "happy": brows(paint(bare, happy), lift=-30),
         "surprised": brows(wide, lift=22), "worried": brows(clean, tilt=42, lift=2),
     }
 
@@ -206,6 +207,7 @@ def mouths(plate):
     return {
         "smile": plate, "open": skin(bowl(124, 1320, 122, 24, True)), "talk": skin(bowl(100, 1330, 64, 20, True)), "round": skin(oval),
         "worried": skin(lambda d: stroke(d, [(MID - 66, 1374), (MID - 24, 1330), (MID + 24, 1330), (MID + 66, 1374)], 11, LIP, (0.5, 0.5))),
+        "grin": skin(lambda d: stroke(d, [(MID - 138, 1322), (MID - 76, 1392), (MID + 76, 1392), (MID + 138, 1322)], 13, LIP, (0.5, 0.5))),
     }
 
 
