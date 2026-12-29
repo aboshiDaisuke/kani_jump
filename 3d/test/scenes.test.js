@@ -119,3 +119,17 @@ test('広報ちゃんは、おつかいを たのむ所と、おかえりの所�
     }
   });
 });
+
+test('だきしめる時は、動きをへらす設定でも、2 人がまっすぐ向かい合う', () => {
+  SCENES.forEach((scene, index) => {
+    for (const calm of [false, true]) {
+      shots(index, { calm }).forEach((shot, n) => {
+        if (scene.beats[n].act !== 'hug') return;
+        const take = createTake(shot, 'pink');
+        const { x, z, turn } = take.owner;
+        assert.ok(Math.abs(Math.atan2(x, z) - take.yaw) < 0.01, `${shot.id}: みくちゃんが 広報ちゃんの方を向いていない`);
+        assert.ok(Math.abs(Math.atan2(-x, -z) - turn) < 0.01, `${shot.id}: 広報ちゃんが みくちゃんの方を向いていない`);
+      });
+    }
+  });
+});

@@ -37,27 +37,31 @@ const POSES = {
 
 /**
  * 手の置き場所。腕の角度は、ここから逆に求める。L = 左手 (モデルの x の + 側)、R = 右手
- *   on: 'shoulder' 肩から / 'knee' 同じ側のひざから / 'miku' みくちゃんの体の表面
+ *   on: 'shoulder' 肩から / 'lap' 同じ側の太ももの上 / 'miku' みくちゃんの体の表面
  *   at: 手のひらの真ん中、tip: 指先の向き、palm: 手のひらの向き、elbow: ひじを張る向き。どれも、広報ちゃんから見た向き (x 左手側・y 上・z 前)
- *   miku だけは、at = 体の真ん中から見て さわる所の向き、tip = 指先の向き (どちらも場面の中の向き)。手のひらは、体の表面にそわせる
+ *   curl: 指を手のひらの方へ曲げる角度 (度)
+ *   lap は、at = [外へのずれ, 太ももの芯からの高さ, 付け根 0 〜 ひざ 1]。手のひらは太ももの面、指先はひざの向き
+ *   miku は、at = 体の真ん中から見て さわる所の向き、tip = 指先の向き (どちらも場面の中の向き)。手のひらは、体の表面にそわせる
  */
-const HANDS = {
+const lap = (side) => ({ on: 'lap', at: [0, 0.1, 0.86], tip: [-0.2 * side, 0, 1], curl: 38, elbow: [side, -0.1, -0.3] });
+const LAP = { L: lap(1), R: lap(-1) };
+export const HANDS = {
   wave: { R: { on: 'shoulder', at: [-0.42, 0.5, 0.16], tip: [-0.12, 1, 0], palm: [0.1, 0, 1], elbow: [-1, -0.9, 0], swing: 0.4 } },
   ask: {
     R: { on: 'miku', at: [0.62, 0.5, 0.6], tip: [-1, 0.25, 0.3], elbow: [-0.4, -1, 0] },
-    L: { on: 'knee', at: [0, 0.1, 0.02], tip: [-0.35, -0.25, 1], palm: [0, -1, -0.25], elbow: [1, -0.1, -0.3] },
+    L: LAP.L,
   },
   offer: {
-    R: { on: 'knee', at: [0, 0.1, 0.02], tip: [0.35, -0.25, 1], palm: [0, -1, -0.25], elbow: [-1, -0.1, -0.3] },
-    L: { on: 'shoulder', at: [0.14, -0.26, 0.42], tip: [0.3, 0.12, 1], palm: [-0.15, 1, -0.1], elbow: [0.5, -1, 0] },
+    R: LAP.R,
+    L: { on: 'shoulder', at: [0.14, -0.26, 0.42], tip: [-0.1, 0.12, 1], palm: [-0.35, 1, -0.1], curl: 22, elbow: [0.5, -1, 0] },
   },
   open: {
     R: { on: 'shoulder', at: [-0.4, -0.1, 0.5], tip: [-0.45, 0.15, 0.9], palm: [0.65, 0.7, 0.2], elbow: [-0.6, -1, 0] },
     L: { on: 'shoulder', at: [0.4, -0.1, 0.5], tip: [0.45, 0.15, 0.9], palm: [-0.65, 0.7, 0.2], elbow: [0.6, -1, 0] },
   },
   hug: {
-    R: { on: 'miku', at: [0.45, 0.35, -0.8], tip: [-1, 0.1, -0.4], gap: 0.06, elbow: [-0.5, 0.1, -1] },
-    L: { on: 'miku', at: [0.72, 0.34, 0.68], tip: [-0.9, 0.1, 0.5], elbow: [1, -0.6, 0.2] },
+    R: { on: 'miku', at: [0.37, 0.64, -0.67], tip: [-1, 0.1, 0], gap: 0.045, curl: 8, elbow: [-1, -0.5, 0] },
+    L: { on: 'miku', at: [-0.03, 0.53, 0.85], tip: [-1, 0.1, 0], gap: 0.045, curl: 8, elbow: [1, -0.5, 0] },
   },
 };
 
@@ -146,6 +150,8 @@ export function createKouhou({ quality = 'high' } = {}) {
     const tip = UP.clone().applyQuaternion(bones[`hand${k}`].world); // もとの姿での、指先と手のひらの向き
     const palm = new THREE.Vector3(-0.75 * side, -0.65, 0);
     return [k, {
+      relax: bones[`hand${k}`].world.clone().invert().multiply(bones[`fingers${k}`].world),
+      straight: bones[`hand${k}`].world.clone().invert().multiply(bones[`forearm${k}`].world),
       upper: length(`arm${k}`, `forearm${k}`), fore: length(`forearm${k}`, `hand${k}`), power: 0, spec: null,
       frame: frameOf(tip, palm).invert().multiply(bones[`hand${k}`].world),
     }];
@@ -176,42 +182,66 @@ export function createKouhou({ quality = 'high' } = {}) {
     if (spec) arm.spec = spec;
     arm.power = snap ? Number(Boolean(spec)) : approach(arm.power, spec ? 1 : 0, 7, dt);
     if (!arm.spec || arm.power < 0.001) return;
-    const { on, at, swing = 0 } = arm.spec;
-    const [upper, fore, hand] = ['arm', 'forearm', 'hand'].map((n) => bones[n + k].o);
+    const { on, at, swing = 0, curl = 14 } = arm.spec;
+    const [upper, fore, hand, fingers] = ['arm', 'forearm', 'hand', 'fingers'].map((n) => bones[n + k].o);
     const facing = (v) => V().fromArray(v).applyQuaternion(root.quaternion);
-    let tip, palm, goalAt;
+    const shoulder = upper.getWorldPosition(V());
+    const tip = on === 'miku' ? V().fromArray(arm.spec.tip) : facing(arm.spec.tip);
+    let palm, spot;
     if (on === 'miku') {
       const { at: skin, out } = touch(body, at);
-      tip = V().fromArray(arm.spec.tip);
-      tip.addScaledVector(out, -tip.dot(out)).normalize();
       palm = out.clone().negate();
-      goalAt = skin.addScaledVector(out, arm.spec.gap ?? FUR);
+      spot = skin.addScaledVector(out, arm.spec.gap ?? FUR);
+    } else if (on === 'lap') {
+      const hip = bones[`thigh${k}`].o.getWorldPosition(V());
+      const along = bones[`shin${k}`].o.getWorldPosition(V()).sub(hip);
+      spot = hip.addScaledVector(along, at[2]);
+      along.normalize();
+      palm = along.clone().multiplyScalar(along.y).sub(UP).normalize();
+      spot.addScaledVector(palm, -at[1]).add(facing([at[0], 0, 0]));
     } else {
-      tip = facing(arm.spec.tip).normalize();
       palm = facing(arm.spec.palm).normalize();
-      goalAt = facing(at);
+      spot = facing(at).add(shoulder);
     }
+    const flat = () => tip.addScaledVector(palm, -tip.dot(palm)).normalize(); // 指先を、手のひらと同じ面に
+    flat();
     if (swing) tip.applyAxisAngle(palm, Math.sin(time * 9) * swing);
-    const shoulder = upper.getWorldPosition(V());
-    if (on === 'shoulder') goalAt.add(shoulder);
-    if (on === 'knee') goalAt.add(bones[`shin${k}`].o.getWorldPosition(V()));
-    goalAt.addScaledVector(tip, -0.09).addScaledVector(palm, -0.03); // 手のひら → 手首
-    const reach = goalAt.sub(shoulder);
-    const far = Math.min(reach.length(), (arm.upper + arm.fore) * 0.995);
-    const to = reach.normalize();
-    const bend = Math.acos(THREE.MathUtils.clamp((arm.upper ** 2 + far ** 2 - arm.fore ** 2) / (2 * arm.upper * far), -1, 1));
-    const out = facing(arm.spec.elbow);
-    out.addScaledVector(to, -out.dot(to)).normalize();
-    const elbow = to.clone().multiplyScalar(Math.cos(bend)).addScaledVector(out, Math.sin(bend)); // 上腕の向き
-    const wrist = shoulder.clone().addScaledVector(to, far);
+
+    /** 手首をそこへ届かせる、上腕と前腕の向き */
+    const reach = () => {
+      const to = spot.clone().addScaledVector(tip, -0.09).addScaledVector(palm, -0.03).sub(shoulder); // 手のひら → 手首
+      const far = Math.min(to.length(), (arm.upper + arm.fore) * 0.995);
+      to.normalize();
+      const bend = Math.acos(THREE.MathUtils.clamp((arm.upper ** 2 + far ** 2 - arm.fore ** 2) / (2 * arm.upper * far), -1, 1));
+      const out = facing(arm.spec.elbow);
+      out.addScaledVector(to, -out.dot(to)).normalize();
+      const up = to.clone().multiplyScalar(Math.cos(bend)).addScaledVector(out, Math.sin(bend));
+      return [up, to.multiplyScalar(far).addScaledVector(up, -arm.upper).normalize()];
+    };
+    let [upDir, foreDir] = reach();
+    if (on !== 'shoulder') { // さわる手は、前腕の向きのまま面に乗せる。手首が横に折れない
+      tip.add(foreDir);
+      flat();
+      [upDir, foreDir] = reach();
+    }
     const turnTo = (o, dir) => {
       const now = o.getWorldQuaternion(new THREE.Quaternion());
       const axis = UP.clone().applyQuaternion(now);
       aim(o, new THREE.Quaternion().setFromUnitVectors(axis, dir).multiply(now), arm.power);
     };
-    turnTo(upper, elbow);
-    turnTo(fore, wrist.sub(shoulder.addScaledVector(elbow, arm.upper)).normalize());
-    aim(hand, frameOf(tip, palm).multiply(arm.frame), arm.power);
+    turnTo(upper, upDir);
+    turnTo(fore, foreDir);
+    // 手首のひねりは、前腕も一緒に回して分ける。手だけ回すと、そで口がねじれる
+    const frame = frameOf(tip, palm);
+    const goalHand = frame.clone().multiply(arm.frame);
+    const now = fore.getWorldQuaternion(new THREE.Quaternion());
+    const off = goalHand.clone().multiply(arm.straight).multiply(now.clone().invert());
+    if (off.w < 0) off.set(-off.x, -off.y, -off.z, -off.w);
+    const twist = 2 * Math.atan2(off.x * foreDir.x + off.y * foreDir.y + off.z * foreDir.z, off.w);
+    aim(fore, new THREE.Quaternion().setFromAxisAngle(foreDir, twist * 0.7).multiply(now), arm.power);
+    aim(hand, goalHand, arm.power);
+    const side = V().set(1, 0, 0).applyQuaternion(frame);
+    aim(fingers, new THREE.Quaternion().setFromAxisAngle(side, curl * RAD).multiply(goalHand).multiply(arm.relax), arm.power);
   }
 
   const euler = new THREE.Euler();

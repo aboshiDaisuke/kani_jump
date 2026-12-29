@@ -145,6 +145,25 @@ def brightness(me):
     return np.bincount(vi, c, len(me.vertices)) / np.maximum(n, 1)
 
 
+def clean_wrists(me):
+    """手首に写りこんだ、そでの黒を消す。黒い所のある面は、手の甲のきれいな肌の 1 点を写す"""
+    P, parts = name_parts(me)
+    light = brightness(me)
+    uv = me.uv_layers.active.data
+    a, b = (np.array(BONES["hand.L"][i]) for i in (1, 2))
+    d = (b - a) / np.linalg.norm(b - a)
+    for s in "LR":
+        g = parts["hand." + s]
+        along = (P[g] * (1 if s == "L" else -1, 1, 1) - a) @ d
+        wrist = set(g[along < 0.022].tolist())
+        skin = g[(along > 0.025) & (along < 0.06)]
+        skin = int(skin[np.argsort(light[skin])[len(skin) * 3 // 4]])
+        at = next(tuple(uv[i].uv) for p in me.polygons for i in p.loop_indices if me.loops[i].vertex_index == skin)
+        for p in me.polygons:
+            if wrist.issuperset(p.vertices):
+                for i in p.loop_indices: uv[i].uv = at
+
+
 def make_rig():
     arm = bpy.data.objects.new("Rig", bpy.data.armatures.new("Rig"))
     bpy.context.collection.objects.link(arm)
@@ -255,7 +274,7 @@ def weigh(o, arm):
         q = P[g] * (1 if s == "L" else -1, 1, 1)
         along = (q - np.array(a)) @ d
         palm = ramp(along, -0.02, 0.02)
-        tip = ramp(along, 0.045, 0.085)
+        tip = ramp(along, 0.045, 0.085) * ramp(q[:, 1], -0.056, -0.042)  # 親指は、ほかの指と一緒に曲げない
         W["forearm." + s][g] = 1 - palm
         W["hand." + s][g] = palm * (1 - tip)
         W["fingers." + s][g] = palm * tip
@@ -339,6 +358,7 @@ def shoot(arm):
 
 o = load()
 mark_face(o.data)
+clean_wrists(o.data)
 rig = make_rig()
 weigh(o, rig)
 print("頂点", len(o.data.vertices), "面", sum(len(p.vertices) - 2 for p in o.data.polygons), "骨", len(rig.data.bones))

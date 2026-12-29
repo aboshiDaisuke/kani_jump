@@ -979,7 +979,7 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
       spins = Boolean(take.shot.spin);
       shake = 0;
       const p = take.run.state.player;
-      Object.assign(body, { x: p.x, y: p.y, z: 0, yaw: dir > 0 ? Math.PI : 0, lean: 0, spinning: false, tumble: 0, scale: p.scale > 1 ? FEVER_SCALE : 1 });
+      Object.assign(body, { x: p.x, y: p.y, z: 0, yaw: (dir > 0 ? Math.PI : 0) + take.yaw, lean: 0, spinning: false, tumble: 0, scale: p.scale > 1 ? FEVER_SCALE : 1 });
       Object.assign(filmed, { x: p.x, v: 0, to: p.x });
       api.setWorld(take.shot.world, true);
       restart(road, p.x, take.shot.still ? 0 : dir);

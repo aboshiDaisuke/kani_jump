@@ -44,7 +44,7 @@ function callOut(t, props) {
 }
 
 /** 広報ちゃんがいるあいだ、仲間は 2 人のうしろで見守る */
-const BEHIND = [[-2.95, -0.7], [-1.75, -1.2], [2.9, -1.3], [4.1, -1.3]];
+const BEHIND = [[-2.35, -1.3], [-1.4, -0.7], [2.55, -1.3], [3.6, -1.3]];
 const watching = FRIENDS.map((world, i) => ({ prop: true, obstacle: 'critter', world, x: BEHIND[i][0], gap: BEHIND[i][1] }));
 
 /**
@@ -52,15 +52,16 @@ const watching = FRIENDS.map((world, i) => ({ prop: true, obstacle: 'critter', w
  * みくちゃんは x = 0 にいて、広報ちゃんは画面の右。turn のマイナスで、みくちゃんの方を向く
  */
 const speaking = (line, t) => line.speaker === 'owner' && t > 0.25 && t < 0.4 + [...line.text].length * 0.11;
+const FACING = 1.3; // だきしめる時の、みくちゃんの向き。まっすぐ向かい合って 1.27 m だと、どこも刺さらずに両手が届く
 const OWNER = {
   ask: (line, n) => (t) => ({ x: n % 2 ? 1.56 : 1.42, z: 0.1, turn: -0.75, pose: n % 2 ? 'offer' : 'ask', look: -0.12, nod: 2, mood: n % 2 && t > 2.1 ? 'tender' : 'normal', talking: speaking(line, t) }),
   sendoff: () => () => ({ x: 1.5, z: -0.7, turn: -0.3, pose: 'wave', look: -0.2, nod: 9, mood: 'gentle' }),
   welcome: (line) => (t) => {
     const k = smooth(clamp01(t / 1.5));
     const there = t > 1.35;
-    return { x: 4.4 - 2.65 * k, z: 0.05, turn: lerp(-1.25, -0.85, k), pose: there ? 'open' : 'stand', walk: there ? 0 : 1, look: -0.1, mood: t < 0.7 ? 'surprised' : t < 2.6 ? 'gentle' : 'happy', talking: speaking(line, t) };
+    return { x: 4.4 - 2.78 * k, z: 0.05, turn: lerp(-1.25, -0.85, k), pose: there ? 'open' : 'stand', walk: there ? 0 : 1, look: -0.1, mood: t < 0.7 ? 'surprised' : t < 2.6 ? 'gentle' : 'happy', talking: speaking(line, t) };
   },
-  hug: (line, n) => () => ({ x: 1.38, z: 0.3, turn: -1.15, pose: 'hug', look: n % 2 ? 0.4 : 0.1, nod: n % 2 ? 0 : 5, mood: n % 2 ? 'tender' : 'normal' }),
+  hug: (line, n) => () => ({ x: 1.27 * Math.sin(FACING), z: 1.27 * Math.cos(FACING), turn: FACING - Math.PI, pose: 'hug', look: n % 2 ? 0.45 : 0.25, nod: n % 2 ? 4 : 5, mood: n % 2 ? 'tender' : 'normal' }),
 };
 
 const cam = (from, to, beats) => [[0, from], [beats, to]];
@@ -116,12 +117,12 @@ const ACTS = {
   welcome: (beats) => ({
     ...still, things: watching, move: wait, hold: 3,
     yaw: (t) => 0.75 * smooth(clamp01((t - 0.35) / 0.5)),
-    cam: cam({ ...TWO, az: -10, el: 5, w: 5.4, tall: 3.8, y: 1.35 }, { ...TWO, az: 0, w: 4.2, tall: 3.2 }, beats),
+    cam: cam({ ...TWO, az: -10, el: 5, w: 5.4, tall: 3.8, span: 7, y: 1.35 }, { ...TWO, az: 0, w: 4.2, tall: 3.2, span: 7 }, beats),
   }),
   hug: (beats, n) => ({
     ...still, things: watching, move: wait, hold: 1,
-    yaw: () => 0.6, // 広報ちゃんの方を向く。ハサミは体の両わきへ来る
-    cam: cam({ ...TWO, off: 0.6, az: n % 2 ? 10 : -10, w: 4.4 }, { ...TWO, off: 0.6, az: n % 2 ? 2 : 3, w: 4 }, beats),
+    yaw: () => FACING,
+    cam: cam({ ...TWO, off: 0.48, az: n % 2 ? -18 : -10, w: 4.4, span: 7 }, { ...TWO, off: 0.48, az: n % 2 ? -10 : -2, w: 4, span: 6.8 }, beats),
   }),
 };
 
@@ -140,8 +141,8 @@ export function shotsOf(scene, index, last, { calm = false } = {}) {
     if (line.act === 'gather') friendly = true;
     else if (friendly && !shot.things.length) Object.assign(shot, { things: friends, move: wait, cam: shot.cam.map(([b, c]) => [b, { ...c, ...(line.act === 'jump' ? { w: 5.6, tall: 5.6, el: 8, y: 1.35, up: 0.15 } : { w: 5.8, el: 11, y: 0.75, up: 0 }), fov: 42 }]) });
     if (calm) {
-      const { move, owner, hold = 0, cam: keys } = shot;
-      Object.assign(shot, { still: true, acts: [], yaw: undefined, wind: 0, cheer: false, cam: keys.map(([b]) => [b, keys.at(-1)[1]]), move: move && ((t, props) => move(hold, props)), owner: owner && (() => ({ ...owner(hold), talking: false })) });
+      const { move, owner, yaw, hold = 0, cam: keys } = shot;
+      Object.assign(shot, { still: true, acts: [], yaw: owner && yaw && (() => yaw(hold)), wind: 0, cheer: false, cam: keys.map(([b]) => [b, keys.at(-1)[1]]), move: move && ((t, props) => move(hold, props)), owner: owner && (() => ({ ...owner(hold), talking: false })) });
     }
     return shot;
   });
