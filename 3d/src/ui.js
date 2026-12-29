@@ -102,7 +102,7 @@ export function createUi(on) {
   for (const w of CHAPTERS) {
     const b = el('button', { type: 'button', className: 'tab', id: `tab-stage-${w}`, textContent: w === 'home' ? 'ゴールの うみ' : PLACES[w].split('の ')[0] });
     b.setAttribute('role', 'tab');
-    b.addEventListener('click', () => on.chapter(w));
+    b.addEventListener('click', () => on.stageChapter(w));
     $('stage-tabs').append(b);
   }
   click('btn-story-skip', (e) => {

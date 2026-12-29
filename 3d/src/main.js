@@ -80,7 +80,7 @@ const ui = createUi({
   restart: () => (run?.state.stage ? startStage(run.state.stage) : pressStart()),
   startStage: () => startStage(picking),
   stage: chooseStage,
-  chapter: (id) => chooseStage((stagesOf(id).find((s) => s === currentStage(save.data.stages)) ?? stagesOf(id)[0]).id),
+  stageChapter: (id) => chooseStage((stagesOf(id).find((s) => s === currentStage(save.data.stages)) ?? stagesOf(id)[0]).id),
   clearMain: () => (afterClear ? startStage(afterClear) : openPanel('stages')),
   tutorial: () => pressStart({ tutorial: true }),
   mode: chooseMode,

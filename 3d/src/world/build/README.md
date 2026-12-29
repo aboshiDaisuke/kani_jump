@@ -13,6 +13,8 @@ blender -b --factory-startup -P blender/build_assets.py -- src/models town      
 - `props_<世界>.py` … 小物・障害物の形。名前は `<世界>_<種類>` が障害物、`<頭文字>_…` が背景の小物、`gate_<世界>` が入口の門
 - `props_critters.py` … 踏める敵 = お話の仲間 4 人（ヤドカリ・おそうじロボット・ちびおばけ・ミニ雪だるま）
 - `props_flock.py` … 鳥のむれ（胴と左右の羽を別々に作り、羽ばたきは JS で回す）
+- `props_pals_<世界>.py` … 追加の世界 (kyoto・paris・newyork・cyber) の、踏める仲間と鳥のむれ。どの場面にも出るので、世界とは別の glb にして、はじめに読む。道具は `pals.py`
+- `sky_<世界>.py` … 追加の世界の空の絵 (Python 3 と numpy・Pillow だけで描ける。道具は `skykit.py`)
 - `props_items.py` … 拾える物
 - `shapes.py` … 箱・筒・布などの部品 ／ `kit.py` … 陰を頂点に焼いて glb に書き出す
 
@@ -36,7 +38,7 @@ python3 $B/mend_sky.py src/world/tex/sky_beach.webp $W/sky_beach.webp && cp $W/s
 ```
 
 - 看板の位置は `../sign_cells.json`、地面の絵は `../decal_cells.json`、葉は `../foliage_cells.json`。JS と Blender が同じ物を読む
-- 配置は `../layout/<世界>.js`、光と空気の色は `../looks.js`
+- 配置は `../layout/<世界>.js`、光と空気の色は `../looks.js`（追加の世界は `../look/<世界>.js`）
 - `signs.mjs` は同じフォルダの `mochiy-pop-one.woff2`（使う文字だけのサブセット。画面のフォントとは別）を読む。バッジの文字を変えたら、先に Google Fonts から取り直す
 
 ## 見た目の確認
