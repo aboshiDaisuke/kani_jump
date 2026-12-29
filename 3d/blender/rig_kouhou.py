@@ -44,6 +44,11 @@ FACE_UV = [((.706, .7), (.86, .856)), ((.742, .441), (.883, .575)), ((.278, .761
 FACE_BOX = (-0.25, 0.25, 0.95, 1.40)
 
 
+# 顔の肌の色 (ほほとあごの真ん中の値) と、手足の明るさ。顔とほぼ同じ
+SKIN = (224 / 255, 178 / 255, 152 / 255)
+SKIN_LIGHT = 0.73
+
+
 def ramp(x, a, b):
     """a で 0、b で 1 (なめらか)"""
     t = np.clip((x - a) / (b - a), 0, 1)
@@ -162,6 +167,47 @@ def clean_wrists(me):
         for p in me.polygons:
             if wrist.issuperset(p.vertices):
                 for i in p.loop_indices: uv[i].uv = at
+
+
+def even_skin(me):
+    """手と足に焼きこまれた強い光をならして、顔の肌の色にそろえる。指のあいだの影は残す"""
+    P, parts = name_parts(me)
+    img = next(i for i in bpy.data.images if i.size[0])
+    w, h = img.size
+    px = np.empty(w * h * 4, np.float32)
+    img.pixels.foreach_get(px)
+    px = px.reshape(h, w, 4)
+    uv = me.uv_layers.active.data
+    skin = np.zeros((h, w), bool)
+    for g in (parts["hand.L"], parts["hand.R"], parts["leg.L"], parts["leg.R"]):
+        own = set(g.tolist())
+        for p in me.polygons:
+            if not own.issuperset(p.vertices): continue
+            q = np.array([uv[i].uv for i in p.loop_indices]) * (w, h)
+            for k in range(1, len(q) - 1): fill_triangle(skin, q[[0, k, k + 1]])
+    c = px[skin, :3]
+    light = c.mean(1)
+    ok = light > 0.42  # くつと、そでの黒は変えない
+    mid = np.median(light[ok])
+    even = SKIN_LIGHT * np.where(light < mid, (light / mid) ** 0.6, (light / mid) ** 0.15)
+    c[ok] = np.array(SKIN) / np.mean(SKIN) * even[ok][:, None]
+    px[skin, :3] = c.clip(0, 1)
+    img.pixels.foreach_set(px.ravel())
+
+
+def fill_triangle(mask, q):
+    """三角形の内側を True にする。ふちは 2 px 広げる (縮めたとき、となりの色がにじまないように)"""
+    h, w = mask.shape
+    x0, y0 = np.maximum(np.floor(q.min(0)).astype(int) - 2, 0)
+    x1, y1 = np.minimum(np.ceil(q.max(0)).astype(int) + 3, (w, h))
+    if x1 <= x0 or y1 <= y0: return
+    gx, gy = np.meshgrid(np.arange(x0, x1) + 0.5, np.arange(y0, y1) + 0.5)
+    e = np.roll(q, -1, 0) - q
+    turn = 1 if e[0][0] * e[1][1] - e[0][1] * e[1][0] > 0 else -1
+    inside = np.ones(gx.shape, bool)
+    for (ax, ay), (ex, ey) in zip(q, e):
+        inside &= turn * (ex * (gy - ay) - ey * (gx - ax)) >= -2 * max(math.hypot(ex, ey), 1e-6)
+    mask[y0:y1, x0:x1] |= inside
 
 
 def make_rig():
@@ -359,6 +405,7 @@ def shoot(arm):
 o = load()
 mark_face(o.data)
 clean_wrists(o.data)
+even_skin(o.data)
 rig = make_rig()
 weigh(o, rig)
 print("頂点", len(o.data.vertices), "面", sum(len(p.vertices) - 2 for p in o.data.polygons), "骨", len(rig.data.bones))

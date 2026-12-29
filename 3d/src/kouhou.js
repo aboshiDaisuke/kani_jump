@@ -13,7 +13,7 @@ const HEIGHT = 1.75; // モデル (身長 1.5) を何倍で置くか。しゃが
 // 表情の絵の並び (art/kouhou_face.py と同じ)
 const EYES = ['normal', 'blink', 'happy', 'surprised', 'worried'];
 const MOUTHS = ['smile', 'open', 'talk', 'round', 'worried', 'grin'];
-const FACE = { w: 2000, h: 1800, eyes: [330, 530, 1310, 610], mouth: [800, 1285, 370, 190], eyeCell: [786, 366], mouthCell: [222, 114], sheet: [1572, 1098] };
+const FACE = { w: 2000, h: 1800, eyes: [330, 530, 1310, 610], mouth: [800, 1250, 370, 260], eyeCell: [786, 366], mouthCell: [222, 156], sheet: [1572, 1098] };
 const MOODS = {
   normal: ['normal', 'smile'], happy: ['happy', 'open'], gentle: ['normal', 'open'], tender: ['happy', 'grin'],
   surprised: ['surprised', 'round'], worried: ['worried', 'worried'],
