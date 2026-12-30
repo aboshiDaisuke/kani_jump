@@ -12,7 +12,7 @@ import { FILM } from './world/looks.js';
 import { createFx, DUST as dust } from './fx.js';
 import { placeCamera, whip } from './movie.js';
 import { mark, restart } from './world/trail.js';
-import { WORLDS, CORE_WORLDS, OBSTACLES, ITEMS, LETTERS, HATS, PHYSICS } from './config.js';
+import { WORLDS, CORE_WORLDS, OBSTACLES, ITEMS, LETTERS, HATS, PHYSICS, BOSS } from './config.js';
 import { paceOf, movePlayerLane, moverPosition } from './sim.js';
 import { LEVELS, LOW, ratioOf, firstLevel, createAuto, watchPeriod } from './quality.js';
 import { createPacer, calmEvery } from './pace.js';
@@ -335,6 +335,7 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
     scene.remove(v.root);
     v.root.rotation.set(0, 0, 0);
     v.root.scale.setScalar(1);
+    v.born = null;
     if (!pool.has(v.key)) pool.set(v.key, []);
     pool.get(v.key).push(v);
   }
@@ -353,6 +354,7 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
     for (const v of live.values()) release(v);
     live.clear();
     for (const l of leaving.splice(0)) release(l.v);
+    dropBoss();
   }
 
   /**
@@ -748,6 +750,7 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
     const fallen = s.phase === 'down' || s.phase === 'offer';
     for (const o of s.obstacles) {
       if (o.d - travel > VIEW_AHEAD) continue;
+      if (s.boss && !s.boss.leaving && current === 'run' && o.d - travel > s.boss.gap) continue; // ボスが まだ落としていない
       if (fallen && travel - o.d > -0.4) continue; // 倒れたみくちゃんの手前に立つ物は片づける
       let v = live.get(o.id);
       if (!v) live.set(o.id, (v = obstacleView(o.kind, skinOf(o.kind, o.world))));
@@ -756,6 +759,12 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
       const spec = OBSTACLES[o.kind];
       v.root.position.set(o.x, o.y + (spec.bottom > 0 && dir > 0 ? outOfSight(z, spec.bottom) : 0), z);
       v.root.rotation.y = dir < 0 && spec.approach ? Math.PI : 0; // 迫ってくる物は、進む向きに顔を向ける
+      if (s.boss && current === 'run') { // ボスの手もとから、ぽんと落ちてくる
+        v.born ??= clock;
+        const k = clamp((clock - v.born) / 0.32, 0, 1);
+        v.root.scale.setScalar(lerp(0.3, 1, k));
+        v.root.position.y += 2.2 * (1 - k * k);
+      }
       v.root.visible = !(SOLID.has(o.kind) && swallowsLens(v, 0.4));
       v.stamp = clock;
       v.update(dt, clock);
@@ -774,6 +783,7 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
       live.delete(id);
       release(v);
     }
+    syncBoss(s, travel, dt);
     const best = s.bestDist > 80 ? s.bestDist + s.origin - travel : -99;
     flag.group.visible = current === 'run' && s.phase !== 'tutorial' && best > -8 && best < VIEW_AHEAD;
     if (flag.group.visible) {
@@ -782,6 +792,49 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
     }
     if (walked.run === run) road += dir * (travel - walked.travel);
     Object.assign(walked, { run, travel });
+  }
+
+  // ---- ボス (その世界の仲間の、おおきな子) ----
+  const BOSS_SIZE = 5.8;
+  let giant = null; // { v, thrown: [とんでいる けいとだま] }
+  function dropBoss() {
+    if (!giant) return;
+    release(giant.v);
+    for (const y of giant.thrown) release(y.v);
+    giant = null;
+  }
+  function syncBoss(s, travel, dt) {
+    const b = current === 'run' ? s.boss : null;
+    if (!b) {
+      dropBoss();
+      return;
+    }
+    if (!giant) giant = { v: obstacleView('critter', s.stage.world), thrown: [], hit: 0, lift: 0 };
+    giant.hit = Math.max(0, giant.hit - dt * 2.2);
+    // 背の高い物のうしろに かくれないよう、高くとぶ
+    const hidden = !b.leaving && s.obstacles.some((o) => (o.kind === 'wall' || o.kind === 'mover') && o.d - travel > 3 && o.d - travel < b.gap && Math.abs(o.x - b.x * 0.8) < 2.4);
+    giant.lift += ((hidden ? 3.2 : 0) - giant.lift) * Math.min(1, dt * 6);
+    const { root } = giant.v;
+    const running = s.speed > 1;
+    const hop = calm ? 0 : Math.abs(Math.sin(clock * 6.5)) * (running && !b.dizzy ? 1.3 : 0.1) + (b.leaving ? 0 : 0.7) + giant.lift;
+    const size = BOSS_SIZE * (b.leaving && !b.dizzy ? clamp(1 - (b.gap - 40) / 90, 0.35, 1) : 1);
+    root.position.set(b.x * 0.8, hop, -b.gap);
+    root.rotation.set(0, b.dizzy ? Math.sin(clock * 14) * 0.5 : b.leaving ? Math.PI : Math.sin(clock * 2.1) * 0.14, b.dizzy ? Math.sin(clock * 9) * 0.16 : 0);
+    const k = Math.sin(giant.hit * Math.PI) * 0.28;
+    root.scale.set(size * (1 + k), size * (1 - k), size * (1 + k));
+    giant.v.update(dt, clock);
+    if (b.dizzy) fx.dizzyStars(root.position.x, hop + BOSS_SIZE * 0.98, -b.gap + 0.6, clock);
+    for (const y of [...giant.thrown]) {
+      y.t += dt / BOSS.fly;
+      const at = Math.min(1, y.t);
+      y.v.root.position.set(lerp(y.x, root.position.x, at), lerp(y.y, 2.8 + giant.lift, at) + Math.sin(at * Math.PI) * 2.2, lerp(-0.5, -b.gap + 2.4, at));
+      y.v.root.rotation.x -= dt * 16;
+      y.v.root.scale.setScalar(1.6);
+      if (y.t >= 1) {
+        release(y.v);
+        giant.thrown.splice(giant.thrown.indexOf(y), 1);
+      }
+    }
   }
 
   function syncPlay(pg, dt) {
@@ -911,6 +964,17 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
       if (calm || (current === 'movie' && !spins)) return;
       Object.assign(body, { spinning: true, spin: 0 });
     },
+    /** けいとだまを、ボスへ なげる */
+    throwYarn(x, y) {
+      if (giant) giant.thrown.push({ v: itemView('yarn'), x, y, t: 0 });
+    },
+    /** ボスに あたった。いる所 { x, y, z } を返す */
+    bossHit() {
+      if (!giant) return null;
+      giant.hit = 1;
+      const { x, z } = giant.v.root.position;
+      return { x, y: 3 + giant.lift, z: z + 2 };
+    },
     cheer(seconds) {
       cheerLeft = seconds;
     },
@@ -955,6 +1019,7 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
       current = name;
       glide = cut || name === 'movie' ? null : { from: { ...cam }, t: 0 };
       flag.group.visible = false;
+      if (name !== 'run') dropBoss();
       if (cut) clearThings();
       else for (const [id, v] of live) { // 残っている物は、しゅっと小さくして片づける
         live.delete(id);

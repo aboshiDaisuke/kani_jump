@@ -103,3 +103,13 @@ export const PATTERNS = [
   { id: 'restHigh', tier: 0, easy: 0, rest: true, rows: ['.o.', '.o.', '...', '.H.', '...', '.o.', '.o.'] },
   { id: 'restCritters', tier: 1, easy: 1, rest: true, rigid: true, rows: ['.o.', '...', '.c.', '...', '...', '.c.', '...', '...', '.H.', '...'] },
 ];
+
+/** ボーナスの部品 (貝がらだけ) */
+export const TREATS = [
+  { id: 'river', rows: ['o..', 'o..', '.o.', '.o.', '..o', '..o', '.P.', '.o.'] },
+  { id: 'wide', rows: ['ooo', 'ooo', '.P.', 'ooo', 'ooo', '...'] },
+  { id: 'hops', rows: ['.o.', '...', '.j.', '...', '...', '.j.', '...', '.P.'] },
+  { id: 'zigzag', rows: ['o..', '.o.', '..o', '.o.', 'o..', '.o.', '..P', '...'] },
+  { id: 'rails', rows: ['o.o', 'o.o', 'o.o', '.P.', 'ooo', '...'] },
+  { id: 'bridge', rows: ['ooo', '...', 'jjj', '...', '...', 'oPo', '...'] },
+];

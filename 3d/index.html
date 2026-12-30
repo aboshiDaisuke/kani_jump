@@ -40,6 +40,7 @@
           <span class="meters"><span id="meters-head"></span><b id="meters">0</b>m</span>
           <span class="combo" id="combo" hidden><b>×<span id="combo-x">2</span></b><u id="combo-bar"></u></span>
         </div>
+        <div class="charms" id="charms" role="img" aria-label="おまもり" hidden></div>
         <div class="rings" id="rings"></div>
       </div>
       <div class="hud-right">
@@ -48,6 +49,8 @@
           <button class="icon-btn" id="btn-pause" type="button"><i data-icon="pause"></i>やすむ</button>
         </div>
         <div class="letters" id="letters" role="img" aria-label="あつめた文字"></div>
+        <p class="target sea" id="sea" hidden>うみまで <b id="sea-left"></b></p>
+        <div class="target boss-bar" id="boss" hidden><b id="boss-name"></b><span id="boss-hp"></span></div>
         <div class="targets" id="targets" aria-label="ほしの めあて" hidden></div>
       </div>
     </header>
@@ -194,6 +197,24 @@
           <button class="tile" id="btn-clear-title" type="button"><i data-icon="home"></i>タイトル</button>
         </div>
         <button class="btn primary" id="btn-clear-main" type="button"></button>
+      </div>
+    </section>
+
+    <!-- 世界を 1 つ走りきったあとの、ひとやすみ -->
+    <section class="screen side" id="screen-rest" hidden>
+      <div class="panel clear-panel rest-panel">
+        <div class="scroll">
+          <p class="mode-name" id="rest-place"></p>
+          <p class="clear-title">ゴール！</p>
+          <ol class="trail" id="rest-trail"></ol>
+          <p class="quest"><b id="rest-next"></b></p>
+          <div class="nametag" id="rest-tag"></div>
+          <p class="note clear-shells"><i data-icon="shell"></i>もらった 貝がら <b id="rest-shells">0</b></p>
+        </div>
+        <div class="tiles">
+          <button class="tile" id="btn-rest-end" type="button"><i data-icon="home"></i>きょうは おしまい</button>
+        </div>
+        <button class="btn primary" id="btn-rest" type="button">つぎへ すすむ！</button>
       </div>
     </section>
 

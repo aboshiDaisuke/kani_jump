@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
-import { createRun, difficultyOf, layoutPattern, patternsFor, distAfter, speedAt, worldAt, TUTORIAL, TICK, isDusk } from '../src/sim.js';
+import { createRun, difficultyOf, layoutPattern, patternsFor, distAfter, speedAt, worldAt, TUTORIAL, TICK, isDusk, seaLeft } from '../src/sim.js';
 import { PATTERNS } from '../src/patterns.js';
 import { COLORS, DIFFICULTIES, LANES, LETTERS, OBSTACLES, PHYSICS, SCORE, WORLDS, WORLD_LENGTH, ITEMS } from '../src/config.js';
 import { nextLetterOf, startWorldOf, SCENES } from '../src/story.js';
@@ -665,4 +665,79 @@ for (const { id: color, name } of COLORS) {
 test('世界: 1 周目は昼、2 周目は夕暮れ、3 周目でまた昼にもどる', () => {
   const lap = WORLD_LENGTH * WORLDS.length;
   assert.deepEqual([0, lap - 1, lap, lap * 2 - 1, lap * 2].map(isDusk), [false, false, true, true, false]);
+});
+
+/** 何もせず (ぶつかっても平気で) 区切りまで走る */
+function toRest(run) {
+  const events = [];
+  while (run.state.phase !== 'rest') {
+    run.state.safe = 1e9;
+    events.push(...run.step(FRAME));
+  }
+  run.state.safe = 0;
+  return events;
+}
+
+test('おまもり: ぶつかるたびに 1 つへり、なくなると倒れる。時間では消えず、3 つまで もてる', () => {
+  const run = createRun({ mode: 'easy', charms: true });
+  const s = run.state;
+  assert.equal(s.charms, 2);
+  while (s.phase !== 'run') run.step(FRAME);
+  const crash = () => {
+    s.powers = {};
+    s.safe = 0;
+    run.debug.clear();
+    run.debug.place({ lane: s.player.lane, x: s.player.x, d: s.dist + 3, obstacle: 'wall' });
+    const events = [];
+    for (let i = 0; i < 40; i++) events.push(...run.step(FRAME));
+    return events.map((e) => e.type);
+  };
+  assert.ok(crash().includes('charmUsed'));
+  assert.equal(s.charms, 1);
+  assert.ok(crash().includes('charmUsed'));
+  assert.ok(crash().includes('hit'));
+  assert.equal(createRun({}).state.charms, null, '使わない走り (ムービーなど) では なし');
+  const full = createRun({ mode: 'easy', charms: true });
+  full.state.charms = 3;
+  while (full.state.phase !== 'run') full.step(FRAME);
+  const before = full.state.stats.shells;
+  full.debug.clear();
+  full.debug.place({ lane: 1, x: 0, d: full.state.dist + 2, y: 0.75, item: 'charm' });
+  for (let i = 0; i < 40; i++) full.step(FRAME);
+  assert.equal(full.state.charms, 3);
+  assert.ok(full.state.stats.shells >= before + 10);
+});
+
+test('区切り: 世界を 1 つ走りきると門で止まり、next() で つぎの世界へ。手前は貝がらだけ', () => {
+  const run = createRun({ seed: 3, legs: true, charms: true });
+  const s = run.state;
+  for (let leg = 0; leg < 10; leg++) {
+    assert.equal(s.world, WORLDS[leg % WORLDS.length].id);
+    const events = toRest(run);
+    assert.equal(s.dist, (leg + 1) * WORLD_LENGTH);
+    assert.equal(s.leg, leg);
+    assert.equal(events.filter((e) => e.type === 'treat').length, 1);
+    assert.ok(!events.some((e) => e.type === 'worldChanged'));
+    run.step(1);
+    assert.equal(s.phase, 'rest', '選ぶまで待つ');
+    run.next();
+    while (s.phase !== 'run') run.step(FRAME);
+    assert.ok(s.obstacles.every((o) => o.d - s.origin < s.treat && o.d - s.travel > 10), 'すぐ目の前には何もない');
+  }
+});
+
+test('区切り: お話の文字を見つけていなければ、同じ世界をもう一度走る。門の手前にも文字が出る', () => {
+  const run = createRun({ seed: 3, legs: true, found: 0 });
+  const s = run.state;
+  while (s.phase !== 'rest') {
+    s.safe = 1e9;
+    s.items = s.items.filter((i) => i.kind !== 'letter');
+    run.step(FRAME);
+  }
+  assert.ok(run.missed);
+  run.next();
+  assert.equal(s.world, WORLDS[0].id);
+  assert.equal(seaLeft(s), (WORLDS.length - 1) * WORLD_LENGTH);
+  while (!s.items.some((i) => i.kind === 'letter')) run.step(FRAME);
+  assert.equal(s.items.find((i) => i.kind === 'letter').letter, 'み');
 });

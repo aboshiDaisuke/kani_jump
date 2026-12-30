@@ -12,6 +12,7 @@ const mix = (a, b, t) => a + (b - a) * t;
 /** target: stat は sim.js の newStats の名前。text の # に数が入る */
 const TARGETS = {
   gathered: { icon: 'shell', text: '貝がらを #まい あつめる' },
+  smashes: { icon: 'fever', text: 'じゃまな物を #こ はじきとばす' },
   stomps: { icon: 'down', text: 'ちびキャラを #かい ふむ' },
   bestChain: { icon: 'down', text: 'つづけて #かい ふむ' },
   nearMiss: { icon: 'skip', text: 'ギリギリを #かい きめる' },
@@ -132,27 +133,67 @@ export const STAGES = ALL.map(({ id, key, chapter, world, t, name, length, deck,
       tempo: [mix(1.4, 1.08, t), mix(1.3, 0.98, t)], gap: [mix(1.4, 0.8, t), mix(1.1, 0.68, t)],
       ramp: length, streak: Math.round(mix(3, 5, Math.max(0, t))),
       tiers: [deck], tierStart: Array(tier + 1).fill(0), tierWeight: [1, 0.8, 0.5, 0.3, 0.2],
-      approach: mix(0.6, 1, Math.min(1, t * 2.5)), gift: null, focus,
+      approach: mix(0.6, 1, Math.min(1, t * 2.5)), gift: null, charms: 1, focus,
     },
   };
 });
 
-export const stageById = (id) => STAGES.find((s) => s.id === id);
-export const nextStage = (stage) => STAGES[stage.index + 1] ?? null;
-export const stagesOf = (chapter) => STAGES.filter((s) => s.chapter === chapter);
+/**
+ * 章の終わりの、とくべつな 2 面。5 面をクリアするとボス、ボスに勝つとボーナス。
+ * ボスは、その世界の仲間の おおきな子。hp 回 けいとだまを当てると勝ち (length は、負けたときの目安だけ)
+ * ボーナスは、ぶつかっても平気。shells = 貝がらだけの道、fever = ずっと大きいまま はじきとばす
+ */
+const EXTRAS = {
+  gotanda: { boss: 'おおきな スーツねこ', hp: 3, bonus: 'shells', name: 'さくらの 貝がらロード' },
+  beach: { boss: 'おおきな ヤドカリ', hp: 3, bonus: 'fever', name: 'なみうち だいばくそう' },
+  town: { boss: 'おおきな おそうじロボ', hp: 3, bonus: 'shells', name: 'しょうてんがい 貝がらまつり' },
+  kyoto: { boss: 'おおきな こぎつね', hp: 3, bonus: 'fever', name: 'もみじ だいばくそう' },
+  festival: { boss: 'おおきな おばけ', hp: 4, bonus: 'shells', name: 'よぞらの 貝がらみこし' },
+  snow: { boss: 'おおきな ゆきだるま', hp: 4, bonus: 'fever', name: 'ゆきけむり だいばくそう' },
+  paris: { boss: 'おおきな こいぬ', hp: 4, bonus: 'shells', name: 'シャンゼリゼの 貝がらパレード' },
+  newyork: { boss: 'おおきな アライグマ', hp: 4, bonus: 'fever', name: 'ネオン だいばくそう' },
+  cyber: { boss: 'おおきな てんとうロボ', hp: 5, bonus: 'shells', name: '貝がらデータ とりほうだい' },
+  home: { boss: 'ヤドカリの おうさま', hp: 5, bonus: 'fever', name: 'みんなで だいばくそう' },
+};
+const lastOf = (chapter) => STAGES.findLast((s) => s.chapter === chapter);
+const starsFor = (first, rows) => [{ text: first, stat: null, goal: 1, icon: 'home' }, ...rows.map(target)];
+const extrasOf = (chapter) => {
+  const { boss, hp, bonus, name } = EXTRAS[chapter];
+  const last = lastOf(chapter);
+  const base = { index: last.index, key: last.key, chapter, world: last.world, seed: last.seed };
+  return [
+    {
+      ...base, id: `boss-${chapter}`, label: 'ボス', name: boss, boss: { hp }, dusk: false, length: 90 + hp * 90,
+      stars: starsFor('ボスに かつ', [['gathered', 10 + hp * 5], ['nearMiss', hp - 1]]),
+      difficulty: { ...last.difficulty, charms: 2, focus: '' },
+    },
+    {
+      ...base, id: `bonus-${chapter}`, label: 'ボーナス', name, bonus, dusk: false, length: 420,
+      stars: starsFor('ゴールする', bonus === 'fever' ? [['smashes', 10], ['smashes', 16]] : [['gathered', 40], ['gathered', 70]]),
+      difficulty: { ...last.difficulty, charms: 0, focus: '', ...(bonus === 'fever' ? { gap: [0.25, 0.15], streak: 99 } : {}) },
+    },
+  ];
+};
+/** 遊ぶ順。章ごとに 5 面、ボス、ボーナス */
+export const ROUTE = CHAPTERS.flatMap((chapter) => [...STAGES.filter((s) => s.chapter === chapter), ...extrasOf(chapter)]);
+
+export const stageById = (id) => ROUTE.find((s) => s.id === id);
+export const nextStage = (stage) => ROUTE[ROUTE.indexOf(stage) + 1] ?? null;
+export const stagesOf = (chapter) => ROUTE.filter((s) => s.chapter === chapter);
+const isExtra = (stage) => Boolean(stage.boss || stage.bonus);
 
 // ---- 記録。{ 面の id: 取った星 (1 つ目 = 1、2 つ目 = 2、3 つ目 = 4 の足し算) } ----
 
 export const hasStar = (records, stage, n) => Boolean((records[stage.id] ?? 0) & (1 << n));
 export const starsOf = (records, stage) => stage.stars.filter((_, n) => hasStar(records, stage, n)).length;
-export const totalStars = (records) => STAGES.reduce((sum, s) => sum + starsOf(records, s), 0);
+export const totalStars = (records) => ROUTE.reduce((sum, s) => sum + starsOf(records, s), 0);
 export const isCleared = (records, stage) => hasStar(records, stage, 0);
 /** 同じ key の、1 つ前の面。あとから間に入った世界を まだ遊んでいなくても、前に開いていた面は開いたまま */
 const elder = (stage) => STAGES.slice(0, stage.index).findLast((s) => s.key === stage.key);
 /** 1 つ前の面を クリアすると開く */
-export const isOpen = (records, stage) => stage.index === 0 || [stage, STAGES[stage.index - 1], elder(stage)].some((s) => s && isCleared(records, s));
+export const isOpen = (records, stage) => (isExtra(stage) ? isCleared(records, ROUTE[ROUTE.indexOf(stage) - 1]) : stage.index === 0 || [stage, STAGES[stage.index - 1], elder(stage)].some((s) => s && isCleared(records, s)));
 /** まだ クリアしていない、いちばん手前の面。全部クリアしていれば、星が のこっている面 */
-export const currentStage = (records) => STAGES.find((s) => !isCleared(records, s)) ?? STAGES.find((s) => starsOf(records, s) < 3) ?? STAGES[0];
+export const currentStage = (records) => STAGES.find((s) => !isCleared(records, s)) ?? ROUTE.find((s) => !isCleared(records, s)) ?? ROUTE.find((s) => starsOf(records, s) < 3) ?? STAGES[0];
 
 /** 走りの結果で取れた星。cleared: ゴールしたか */
 export const earned = (stage, stats, cleared) => (cleared ? stage.stars.reduce((sum, { stat, goal }, n) => sum | (stat === null || stats[stat] >= goal ? 1 << n : 0), 0) : 0);
@@ -160,5 +201,5 @@ export const earned = (stage, stats, cleared) => (cleared ? stage.stars.reduce((
 /** 端末から読んだ物を、正しい形に直す */
 export function parseStages(raw) {
   const v = typeof raw === 'object' && raw !== null ? raw : {};
-  return Object.fromEntries(STAGES.filter((s) => Number.isInteger(v[s.id]) && v[s.id] & 1).map((s) => [s.id, v[s.id] & 7]));
+  return Object.fromEntries(ROUTE.filter((s) => Number.isInteger(v[s.id]) && v[s.id] & 1).map((s) => [s.id, v[s.id] & 7]));
 }

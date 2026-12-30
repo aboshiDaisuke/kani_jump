@@ -528,7 +528,7 @@ h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-heigh
 .letters .got { --felt: var(--yellow); --felt-hi: var(--yellow-hi); --felt-side: var(--yellow-side); color: #4a2b26; opacity: 1; animation: bump 0.4s; }
 .letters .next { color: var(--ink); opacity: 1; outline: 2px dashed var(--pick); outline-offset: -4px; }
 
-[data-screen='offer'] :is(.hud-right, .rings) { visibility: hidden; } /* パネルに、もっている貝がらが出ている */
+[data-screen='offer'] :is(.hud-right, .rings, .charms) { visibility: hidden; } /* パネルに、もっている貝がらが出ている */
 .rings { display: flex; flex-wrap: wrap; gap: 8px; max-width: min(180px, calc(100cqw - var(--letters) - 36px)); }
 .ring { --round: 50%; --lift: 3px; width: 54px; height: 54px; }
 .ring > svg:first-child { position: absolute; inset: 0; width: 54px; height: 54px; transform: rotate(-90deg); }
@@ -849,6 +849,39 @@ h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-heigh
 .target b { font-family: var(--font-pop); font-weight: 400; font-variant-numeric: tabular-nums; }
 .target.done { --felt: var(--yellow); --felt-hi: var(--yellow-hi); --felt-side: var(--yellow-side); color: #4a2b26; animation: bump 0.4s; }
 .target.done .icon { color: #d3262b; }
+.sea { margin: 0; padding-inline: 10px; }
+.sea[hidden], .boss-bar[hidden], .charms[hidden] { display: none; }
+.boss-bar { gap: 7px; }
+.boss-bar span { display: inline-flex; }
+.boss-bar .icon { width: 22px; height: 22px; }
+.boss-bar #boss-hp > span:not(.on) { opacity: 0.28; filter: grayscale(1); }
+.boss-bar #boss-hp > span.on { animation: bump 0.4s; }
+.charms { display: flex; gap: 2px; margin-left: 4px; }
+.charms .icon { width: 32px; height: 32px; }
+.charms span { filter: drop-shadow(0 2px 2px rgba(58, 24, 14, 0.45)); }
+.charms span:not(.on) { opacity: 0.4; filter: grayscale(1) brightness(1.25); }
+.charms span.on { animation: bump 0.4s; }
+#meters-head { font-size: 0.72em; }
+
+/* 章の終わりの、ボスとボーナス */
+.stage.boss, .stage.bonus { grid-auto-flow: column; gap: 8px; min-height: 50px; }
+.stage.boss { grid-column: span 2; }
+.stage.bonus { grid-column: span 3; }
+.stage.boss b, .stage.bonus b { font-size: 17px; }
+.stage.boss:not([aria-checked='true']) b { color: var(--claw); }
+.goal.tip { grid-template-columns: auto 1fr; background: none; padding-block: 2px; }
+.goal.tip .icon { width: 28px; height: 28px; }
+
+/* 世界を 1 つ走りきったあとの、道のり */
+.trail { display: flex; margin: 4px 0 26px; padding: 0 10px; list-style: none; }
+.trail li { position: relative; flex: 1; display: grid; justify-items: center; }
+.trail li::before { content: ''; width: 18px; height: 18px; border-radius: 50%; background: var(--groove); z-index: 1; }
+.trail li + li::after { content: ''; position: absolute; top: 7px; right: 50%; width: 100%; height: 4px; background: var(--groove); }
+.trail li.done::before, .trail li.done::after { background: var(--claw); }
+.trail li.here::before { width: 26px; height: 26px; margin: -4px; background: #ff9fb0; box-shadow: 0 0 0 3px var(--claw); }
+.trail span { display: none; position: absolute; top: 25px; font-size: 13px; font-weight: 900; white-space: nowrap; }
+.trail .here span, .trail li:last-child span { display: block; }
+.trail li:nth-last-child(2).here span { transform: translateX(-60%); }
 
 /* ---------- 場面の切りかえ (世界の色のフェルトが、さっと横切る) ---------- */
 
@@ -1105,6 +1138,9 @@ h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-heigh
   .goals { gap: 5px; }
   .goal { padding-block: 4px 5px; }
   .goal .star { font-size: 20px; }
+  .stage-row { grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, 1.05fr) minmax(0, 1.4fr); gap: 5px; }
+  .stage:is(.boss, .bonus) { grid-column: auto; grid-auto-flow: row; gap: 4px; min-height: 0; }
+  .stage:is(.boss, .bonus) b { font-size: 15px; letter-spacing: -0.06em; }
   .stage { min-height: 52px; padding-block: 3px 4px; }
   #stage-name { font-size: 18px; }
   #btn-stage { min-height: 50px; }
@@ -1139,6 +1175,21 @@ h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-heigh
   .stack:not(.choices) .btn { min-height: 54px; padding: 0 8px; font-size: 19px; white-space: nowrap; }
   .choices { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
   .choice { padding-inline: 10px; font-size: 20px; }
+}
+/* 高さがないときの、ひとやすみ: ボタンを横にならべる */
+@container frame (max-height: 520px) {
+  .rest-panel { display: grid; grid-template: 'sum sum' minmax(0, auto) 'tiles go' auto / minmax(0, 1fr) minmax(0, 1.5fr); gap: 8px 12px; }
+  .rest-panel > .scroll { grid-area: sum; gap: 4px; }
+  .rest-panel > .tiles { grid-area: tiles; }
+  .rest-panel > .btn { grid-area: go; align-self: stretch; padding-inline: 4px; font-size: min(19px, 2.6cqw); white-space: nowrap; letter-spacing: -0.06em; }
+  .rest-panel .tile { padding-inline: 2px; font-size: 13px; letter-spacing: -0.07em; white-space: nowrap; }
+  .rest-panel .nametag { --slot: 24px; }
+  .rest-panel .trail { margin: 2px 0 20px; padding-inline: 12px; }
+  .rest-panel .quest { font-size: 15px; }
+}
+@container frame (max-height: 350px) {
+  .rest-panel { max-height: 100%; }
+  .rest-panel .mode-name, .rest-panel .clear-shells { display: none; } /* 道のりと なふだを先に */
 }
 /* 高さがないときのタイトル: 札は左にたてに積み、ロゴをそのとなりへ。下は 2 段 */
 @container frame (max-height: 520px) and (min-width: 448px) {

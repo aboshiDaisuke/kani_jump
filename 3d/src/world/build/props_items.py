@@ -86,3 +86,27 @@ for s in (1, -1):
     p.add(fit_normals(q, (0, -s, 0)).mat("plain", (1, 1, 1), 0.2, 0, 0.42).grade(lambda v: hsv(math.atan2(v.x, v.z) / (2 * PI) + 0.5)))
 for s in (-1, 1):
     p.add(ball(0.045, 8, 6).scale(0.8, 0.5, 1.4).at(s * 0.085, -0.155, 0.04).mat("plain", "#2a1a14", 0.2))
+
+# おまもり: 赤い布の袋に白いひも。まんなかに、みくちゃんの顔
+p = Prop("item_charm", ao=0.25, ground=False, ao_power=0.6)
+p.add(upright([(-0.30, -0.46), (0.30, -0.46), (0.33, 0.14), (0.17, 0.36), (-0.17, 0.36), (-0.33, 0.14)], 0.16, 0.045).mat("plain", "#e0202c", 0.45, 0, 0.3))
+p.add(upright([(-0.335, 0.06), (0.335, 0.06), (0.33, 0.14), (-0.33, 0.14)], 0.185, 0.015).mat("plain", "#ffd24a", 0.25, 0.4, 0.3))
+p.add(upright([(-0.31, -0.42), (0.31, -0.42), (0.312, -0.36), (-0.312, -0.36)], 0.185, 0.012).mat("plain", "#ffd24a", 0.25, 0.4, 0.3))
+loop = [(0.13 * math.sin(a / 14 * 2 * PI), 0, 0.50 - 0.13 * math.cos(a / 14 * 2 * PI)) for a in range(15)]
+p.add(tube(loop, 0.03, 7).mat("plain", "#fffaf0", 0.4, 0, 0.35))
+for s in (-1, 1):
+    p.add(ball(0.085, 10, 7).scale(1.25, 0.8, 0.75).at(s * 0.10, -0.10, 0.29).mat("plain", "#fffaf0", 0.4, 0, 0.35))
+    p.add(ball(0.05, 9, 7).at(s * 0.10, 0.10, 0.29).mat("plain", "#fffaf0", 0.4, 0, 0.35))
+    for f in (-1, 1):
+        p.add(ball(0.19, 14, 10).scale(1, 0.35, 0.92).at(0, f * 0.085, -0.17).mat("plain", "#ff9fb0", 0.6, 0, 0.4)) if s == 1 else None
+        p.add(ball(0.062, 10, 8).scale(1, 0.6, 1).at(s * 0.075, f * 0.13, -0.03).mat("plain", "#ffffff", 0.2, 0, 0.4))
+        p.add(ball(0.03, 8, 6).scale(1, 0.5, 1).at(s * 0.07, f * 0.165, -0.03).mat("plain", "#2a1a14", 0.2))
+
+# けいとだま: ボスに なげかえす。巻いた糸の すじが見える
+p = Prop("item_yarn", ao=0.3, ground=False, ao_power=0.7)
+p.add(ball(0.38, 18, 12).mat("plain", "#ff7a1f", 0.6, 0, 0.35))
+for k, (ax, az, c) in enumerate(((0, 0, "#ffc02e"), (62, 25, "#ff9a2e"), (-58, 70, "#ffd86a"), (20, 115, "#ff9a2e"))):
+    for off in (-0.13, 0, 0.13):
+        r = math.sqrt(0.39 ** 2 - off ** 2)
+        ring = [(r * math.cos(a / 20 * 2 * PI), r * math.sin(a / 20 * 2 * PI), off) for a in range(21)]
+        p.add(tube(ring, 0.034, 5).rx(ax).rz(az).mat("plain", c, 0.6, 0, 0.35))

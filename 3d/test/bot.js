@@ -118,7 +118,7 @@ export function createBot({ color = 'pink', greedy = false, reaction = REACTION,
     const sim = {
       p: { ...clone(s.player), scale: 1 }, travel: s.travel, dist: s.dist, difficulty: s.difficulty, stomped: [],
       margin: 0, safe: Math.max(s.safe, s.powers.fever ? s.powers.fever.left + 1 : 0),
-      obstacles: s.obstacles.filter((o) => o.state === 'on' && !o.passed && o.d - s.travel < SIGHT && o.d > s.travel - 3),
+      obstacles: s.obstacles.filter((o) => o.state === 'on' && !o.passed && o.d - s.travel < Math.min(SIGHT, s.boss && !s.boss.leaving ? s.boss.gap : SIGHT) && o.d > s.travel - 3),
     };
     for (const a of actions) advance(sim, a, ability, 0, false);
     // もう決めてあって、まだ手が動いていない操作も計算に入れる
@@ -130,7 +130,7 @@ export function createBot({ color = 'pink', greedy = false, reaction = REACTION,
     }
     if (!advance(sim, null, ability, reaction - (now - frame) / FPS, false)) return null;
     const near = (from, to) => (i) => i.d - s.travel > from && i.d - s.travel < to;
-    const target = greedy ? (s.items.filter((i) => i.kind === 'letter').find(near(0, 40)) ?? s.items.find(near(6, 22)))?.lane : undefined;
+    const target = greedy ? (s.items.filter((i) => i.kind === 'letter' || i.kind === 'yarn').find(near(0, 40)) ?? s.items.find(near(6, 22)))?.lane : undefined;
     const prefer = (a) => {
       if (target === undefined || target === sim.p.lane) return a === null ? 0 : 1;
       const want = target < sim.p.lane ? 'left' : 'right';

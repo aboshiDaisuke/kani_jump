@@ -79,6 +79,32 @@ export function createReactions(view) {
       fx.bubbles(p.x, p.y + 0.7, 0.2, 16);
       view.kickCamera(0.6);
     },
+    charmUsed(e, { player: p }) {
+      fx.burst(p.x, p.y + 0.8, 0.3, ['#ff5a5f', '#ffd24a', '#fffaf0'], 22, 7);
+      fx.ring(p.x, p.y + 0.7, 0.2, { size: 3, flat: false });
+      view.kickCamera(0.6);
+      view.twirl();
+    },
+    charm(e, { player: p }) {
+      fx.sparkle(p.x, p.y + 0.9, 0.4, '#ffd24a', 14);
+      fx.ring(p.x, p.y + 0.7, 0.2, { size: 2.4, flat: false });
+    },
+    treat(e, { player: p }) {
+      fx.confetti(p.x, 2.6, -3, 60);
+    },
+    yarnThrown({ x, y }) {
+      view.throwYarn(x, y);
+      view.squash(-0.5);
+    },
+    bossHit() {
+      const at = view.bossHit();
+      if (at) fx.burst(at.x, at.y, at.z, ['#ff9a2e', '#ffd24a', '#ffffff'], 30, 9);
+      view.kickCamera(0.7);
+    },
+    bossDown(e, { player: p }) {
+      fx.confetti(p.x, 2.6, -3, 120);
+      view.cheer(2);
+    },
     letter({ x, y }) {
       fx.sparkle(x, y, 0.3, '#ffd23f', 9);
     },

@@ -34,6 +34,7 @@ export const DIFFICULTIES = [
     tierStart: [0, 480, 1000], // その段の部品が出はじめる距離
     tierWeight: [1, 0.85, 0.7], // いまの段より何段やさしいか → 出やすさ
     approach: 0.6, // 迫ってくる物の速さ (OBSTACLES の approach の何倍か)
+    charms: 2, // はじめから もっている おまもりの数
     gift: { kind: 'bubble', time: 40 }, // 走りはじめと、つぎの世界に入るたびにもらえる物
   },
   {
@@ -41,14 +42,14 @@ export const DIFFICULTIES = [
     startSpeed: 12, maxSpeed: 30, speedPerMeter: 0.006, // 3000 m で最高速
     tempo: [1.18, 0.92], gap: [1.05, 0.62], ramp: 2600, streak: 4,
     tiers: ['tier'], tierStart: [0, 220, 600, 1150, 1900], tierWeight: [1, 0.75, 0.4, 0.2, 0.12],
-    approach: 1, gift: null,
+    approach: 1, gift: null, charms: 1,
   },
   {
     id: 'hard', name: 'むずかしい', text: 'はやい！ じしんが ある 人に',
     startSpeed: 16, maxSpeed: 36, speedPerMeter: 0.009,
     tempo: [1.04, 0.92], gap: [0.84, 0.5], ramp: 1800, streak: 5,
     tiers: ['hard', 'tier'], tierStart: [0, 0, 0, 150, 600], tierWeight: [1, 0.9, 0.45, 0.12, 0.06],
-    approach: 1, gift: null,
+    approach: 1, gift: null, charms: 0,
   },
 ];
 
@@ -133,16 +134,22 @@ export const ITEM_RADIUS = 0.6;
 export const ITEMS = {
   shell: { name: '貝がら', kind: 'shell' },
   letter: { name: 'みくちゃん文字', kind: 'letter' },
+  charm: { name: 'おまもり', kind: 'charm', text: 'ぶつかっても 1回 まもってくれる' }, // 時間では消えない
+  yarn: { name: 'けいとだま', kind: 'throw' }, // とると、ボスに なげかえす
   magnet: { name: 'じしゃく', kind: 'power', durations: [7, 9, 11, 13, 16], text: '貝がらを すいよせる' },
   bubble: { name: 'あわバリア', kind: 'power', durations: [12, 15, 18, 22, 27], text: '1回だけ ぶつかっても平気' },
   double: { name: 'スコア2倍', kind: 'power', durations: [8, 10, 12, 15, 18], text: 'スコアが 2倍' },
   fever: { name: 'にじスター', kind: 'power', durations: [5, 6, 7, 8.5, 10], text: '巨大化して ぜんぶ はじきとばす' },
 };
+export const CHARM = { max: 3, first: 260, every: 520, shells: 10 }; // もてる数、道に出る間隔 (m)、もう もてないときに かわりにもらう貝がら
+/** ボス。lead: 何秒先を走るか (落としてきた物を見てから、よけられる長さ)、first・every: けいとだまの出る間隔 (m)、fly: なげて とどくまでの秒数 */
+export const BOSS = { lead: 1.6, first: 45, every: 78, fly: 0.5, dizzy: 1.3 };
+export const TREAT = { seconds: 8, min: 110, max: 190 }; // 区切りの門の手前の、ボーナスタイムの長さ
 export const UPGRADE_PRICES = [200, 500, 1000, 2000]; // レベル 1→2, 2→3, …
 export const LETTERS = ['み', 'く', 'ち', 'ゃ', 'ん'];
 
 // nearMiss: つづけて決めるほど上がる (4 回目からは同じ)。overFlock: 2 段ジャンプで鳥の群れの上を越えた
-export const SCORE = { perMeter: 1, shell: 10, stomp: 50, nearMiss: [25, 50, 75, 100], overFlock: 200, smash: 30, letter: 100, allLetters: 1000 };
+export const SCORE = { perMeter: 1, shell: 10, stomp: 50, nearMiss: [25, 50, 75, 100], overFlock: 200, smash: 30, letter: 100, allLetters: 1000, boss: 300 };
 export const COMBO = { window: 3.2, step: 5, maxMultiplier: 5 }; // step 回つなぐごとに倍率 +1
 
 export const CONTINUE_PRICES = [100, 300]; // 1 回のプレイで続きから遊べる回数と値段

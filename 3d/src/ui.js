@@ -1,13 +1,13 @@
 // 画面 (DOM)。言われたものを表示し、押されたことを伝えるだけ。ルールも保存もここではしない。
 
-import { COLORS, DIFFICULTIES, HATS, ITEMS, LETTERS, UPGRADE_PRICES, COMBO } from './config.js';
+import { COLORS, DIFFICULTIES, HATS, ITEMS, LETTERS, UPGRADE_PRICES, COMBO, CHARM, WORLDS } from './config.js';
 import { POWERS } from './save.js';
 import { missionById } from './missions.js';
 import { icon, fillIcons } from './icons.js';
 import { makePoms } from './pom.js';
-import { createRandom } from './sim.js';
+import { createRandom, seaLeft } from './sim.js';
 import { PLACES, SCENES, STORY_TITLE, homeOf, isFinished } from './story.js';
-import { STAGES, CHAPTERS, hasStar, isOpen, stageById, stagesOf, starsOf, totalStars } from './stages.js';
+import { CHAPTERS, hasStar, isOpen, stageById, stagesOf, starsOf, totalStars, ROUTE } from './stages.js';
 
 const $ = (id) => document.getElementById(id);
 const all = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -48,7 +48,7 @@ const paintPom = (node, id) => {
 const RING_COLORS = { magnet: '#e8483c', bubble: '#4fa9dd', double: '#8a5be0', fever: '#ffb300' };
 const TOGGLES = { music: 'おんがく', sfx: 'こうかおん', vibration: 'ぶるぶる', buttons: 'がめんの ボタン' };
 /** 走っているあいだに出す、めあての短い名前 */
-const TARGET_NAMES = { gathered: '貝がら', stomps: 'ふむ', bestChain: 'れんぞく', nearMiss: 'ギリギリ', lines: 'みち', bestMultiplier: 'コンボ' };
+const TARGET_NAMES = { gathered: '貝がら', smashes: 'はじく', stomps: 'ふむ', bestChain: 'れんぞく', nearMiss: 'ギリギリ', lines: 'みち', bestMultiplier: 'コンボ' };
 const QUALITIES = { auto: 'おまかせ', high: 'きれい', low: 'かるい' };
 
 /** 星 3 つ。on(n) = 取っているか */
@@ -99,6 +99,8 @@ export function createUi(on) {
   click('btn-clear-again', on.startStage);
   click('btn-clear-stages', () => on.go('stages'));
   click('btn-clear-title', on.quit);
+  click('btn-rest', on.nextLeg);
+  click('btn-rest-end', on.endLegs);
   for (const w of CHAPTERS) {
     const b = el('button', { type: 'button', className: 'tab', id: `tab-stage-${w}`, textContent: w === 'home' ? 'ゴールの うみ' : PLACES[w].split('の ')[0] });
     b.setAttribute('role', 'tab');
@@ -251,6 +253,7 @@ export function createUi(on) {
         $('coach').hidden = $('btn-skip').hidden = $('controls').hidden = true;
         $('countdown').hidden = true;
       }
+      if (name === 'rest' || name === 'clear') for (const n of $('banner').querySelectorAll('.word')) n.remove(); // 走っていたときの札を、パネルのうしろに残さない
       if (focus) $(focus).focus({ preventScroll: true });
       else document.activeElement?.blur?.();
     },
@@ -393,10 +396,10 @@ export function createUi(on) {
       const bar = $('stage-tabs');
       const tab = $(`tab-stage-${stage.chapter}`);
       bar.scrollLeft = tab.offsetLeft - bar.offsetLeft - (bar.clientWidth - tab.offsetWidth) / 2; // 選んだ場所を、見える所へ
-      $('star-total').textContent = `${totalStars(records)}/${STAGES.length * 3}`;
+      $('star-total').textContent = `${totalStars(records)}/${ROUTE.length * 3}`;
       $('stage-row').replaceChildren(...stagesOf(stage.chapter).map((s) => {
         const can = isOpen(records, s);
-        const b = el('button', { type: 'button', className: 'stage' }, can ? el('b', { textContent: s.label }) : iconEl('lock'), el('span', { className: 'stars' }, ...stars((n) => hasStar(records, s, n))));
+        const b = el('button', { type: 'button', className: `stage${s.boss ? ' boss' : s.bonus ? ' bonus' : ''}` }, can ? el('b', { textContent: s.label }) : iconEl('lock'), el('span', { className: 'stars' }, ...stars((n) => hasStar(records, s, n))));
         b.setAttribute('role', 'radio');
         b.setAttribute('aria-checked', String(s === stage));
         b.setAttribute('aria-label', `ステージ ${s.label} ${can ? `ほし ${starsOf(records, s)}こ` : 'まだ あいていない'}`);
@@ -406,6 +409,8 @@ export function createUi(on) {
       }));
       $('stage-name').textContent = stage.name;
       $('stage-goals').replaceChildren(...(open ? goalRows(stage, (n) => hasStar(records, stage, n)) : [el('li', { className: 'goal shut', textContent: 'ひとつ まえの ステージを クリアすると あそべるよ' })]));
+      if (open && stage.boss) $('stage-goals').prepend(el('li', { className: 'goal tip' }, iconEl('yarn'), el('span', { textContent: `けいとだまを とると なげかえすよ。${stage.boss.hp}かい あてよう！` })));
+      if (open && stage.bonus) $('stage-goals').prepend(el('li', { className: 'goal tip' }, iconEl(stage.bonus === 'fever' ? 'fever' : 'shell'), el('span', { textContent: stage.bonus === 'fever' ? 'ずっと おおきいまま。ぜんぶ はじきとばそう！' : 'じゃまな 物は なし。貝がら とりほうだい！' })));
       $('btn-stage').disabled = !open;
     },
     /** ひとやすみの画面に、めあてを出す (ミッションのかわり) */
@@ -416,7 +421,7 @@ export function createUi(on) {
     clear({ stage, records, stats, got, left, shells, main }) {
       const ok = got > 0;
       $('clear-stage').textContent = `${stage.label} ${stage.name}`;
-      $('clear-title').textContent = ok ? 'クリア！' : `おしい！ あと ${number(left)}m`;
+      $('clear-title').textContent = ok ? (stage.boss ? 'ボスに かった！' : 'クリア！') : stage.boss ? `おしい！ あと ${left}かい` : `おしい！ あと ${number(left)}m`;
       $('clear-title').classList.toggle('miss', !ok);
       $('clear-stars').hidden = !ok;
       $('clear-stars').setAttribute('aria-label', `ほし ${starsOf(records, stage)}こ`);
@@ -426,6 +431,28 @@ export function createUi(on) {
       $('btn-clear-main').textContent = main;
       $('btn-clear-again').hidden = !ok; // しっぱいのときは、大きなボタンが もう一回
       screens.clear.querySelector('.scroll').scrollTop = 0;
+    },
+
+    /**
+     * 世界を 1 つ走りきった。here: いまの世界の番号、missed: 文字を見つけられず、もう一度おなじ世界へ
+     * story: お話のとちゅうか、found: 見つけた文字の数
+     */
+    rest({ here, missed, story, found, shells }) {
+      const left = WORLDS.length - 1 - here;
+      $('rest-place').textContent = WORLDS[here].name;
+      $('rest-trail').replaceChildren(...WORLDS.map((w, i) => {
+        const dot = el('li', { className: i < here ? 'done' : i === here ? 'done here' : '' }, el('span', { textContent: PLACES[w.id].split('の ')[0] }));
+        dot.dataset.world = w.id;
+        return dot;
+      }));
+      $('rest-trail').setAttribute('aria-label', `${WORLDS.length}の せかいの ${here + 1}ばんめ`);
+      const next = WORLDS[(here + 1) % WORLDS.length].name;
+      $('rest-next').textContent = missed ? 'もじが まだ みつからない。もういちど さがそう！' : !left ? 'せかいを ひとまわり！' : story ? `うみまで あと ${left}つ。つぎは ${next}` : `つぎは ${next}`;
+      $('rest-tag').hidden = !story;
+      if (story) fillNametag($('rest-tag'), found);
+      $('rest-shells').textContent = number(shells);
+      $('btn-rest').textContent = missed ? 'もういちど さがす！' : 'つぎへ すすむ！';
+      screens.rest.querySelector('.scroll').scrollTop = 0;
     },
 
     // ---- お話 ----
@@ -471,11 +498,13 @@ export function createUi(on) {
 
     // ---- 走っているとき ----
     /** stage: ステージのときだけ渡す。文字のかわりに、星の めあてを出す */
-    startHud(buttons, stage = null) {
+    startHud(buttons, stage = null, legs = false) {
       for (const k of Object.keys(shown)) delete shown[k];
       $('letters').hidden = Boolean(stage);
       $('targets').hidden = !stage;
-      $('meters-head').textContent = stage ? 'あと ' : '';
+      $('meters-head').textContent = stage ? (stage.boss ? '' : 'あと ') : legs ? 'ゴールまで ' : '';
+      $('boss').hidden = !stage?.boss;
+      if (stage?.boss) $('boss-name').textContent = stage.name;
       $('targets').replaceChildren(...(stage ? stage.stars.slice(1).map((g) => el('span', { className: 'target' }, iconEl('star'), el('span', { textContent: TARGET_NAMES[g.stat] }), el('b'))) : []));
       $('pops').querySelectorAll('.pop').forEach((p) => p.getAnimations().forEach((a) => a.cancel()));
       $('banner').replaceChildren();
@@ -484,12 +513,27 @@ export function createUi(on) {
     },
     hud(s) {
       put('score', Math.floor(s.score), (v) => fitNumber($('score'), number(v)));
-      put('meters', s.stage ? Math.ceil(s.stage.length - s.dist) : Math.floor(s.dist), (v) => { $('meters').textContent = number(v); });
+      put('meters', Math.max(0, s.goal < Infinity ? Math.ceil(s.goal - s.dist) : Math.floor(s.dist)), (v) => { $('meters').textContent = number(v); });
       s.stage?.stars.slice(1).forEach((g, i) => put(`target${i}`, Math.min(g.goal, s.stats[g.stat]), (v) => {
         const node = $('targets').children[i];
         node.classList.toggle('done', v >= g.goal);
         node.lastChild.textContent = `${v}/${g.goal}`;
       }));
+      put('charms', s.charms ?? -1, (v) => {
+        $('charms').hidden = v < 0;
+        $('charms').setAttribute('aria-label', `おまもり ${Math.max(0, v)}こ`);
+        $('charms').replaceChildren(...(v < 0 ? [] : Array.from({ length: CHARM.max }, (_, i) => el('span', { className: i < v ? 'on' : '' }, iconEl('charm')))));
+      });
+      put('sea', s.telling && s.goal < Infinity ? Math.ceil(seaLeft(s) / 10) * 10 : -1, (v) => {
+        $('sea').hidden = v < 0;
+        $('sea-left').textContent = v ? `${number(v)}m` : 'ついた！';
+      });
+      if (s.stage?.boss) {
+        put('boss', s.boss ? s.boss.hp : 0, (v) => {
+          $('boss-hp').replaceChildren(...Array.from({ length: s.stage.boss.hp }, (_, i) => el('span', { className: i < v ? 'on' : '' }, iconEl('yarn'))));
+          $('boss').classList.toggle('done', !v);
+        });
+      }
       put('shells', s.stats.shells, (v) => { $('hud-shells').textContent = number(v); });
       put('letters', s.letters, (v) => letterBoxes.forEach((b, i) => {
         b.className = i < v ? 'got' : i === v ? 'next' : '';

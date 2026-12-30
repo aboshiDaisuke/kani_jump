@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { STAGES, CHAPTERS, STAGES_PER_WORLD, STAR_REWARD, stageById, currentStage, earned, isOpen, nextStage, parseStages, starsOf, totalStars } from '../src/stages.js';
+import { STAGES, ROUTE, CHAPTERS, STAGES_PER_WORLD, STAR_REWARD, stageById, currentStage, earned, isOpen, nextStage, parseStages, starsOf, totalStars } from '../src/stages.js';
 import { WORLDS } from '../src/config.js';
 import { createRun, newStats } from '../src/sim.js';
 import { openSave } from '../src/save.js';
@@ -86,7 +86,7 @@ test('ステージ: 前の面をクリアすると次が開き、星は別々の
   assert.equal(save.data.shells, STAR_REWARD * 3);
   assert.ok(isOpen(save.data.stages, b));
   assert.equal(currentStage(save.data.stages), b);
-  assert.equal(nextStage(STAGES.at(-1)), null);
+  assert.equal(nextStage(ROUTE.at(-1)), null);
   save.update((d) => { d.color = 'red'; });
   assert.equal(totalStars(save.data.stages), 3);
 });
@@ -104,4 +104,59 @@ test('ステージ: こわれた記録は捨て、エンドレスの記録には
   save.recordStage({ id: '1-1', stars: 7, missions: [] });
   assert.equal(save.best, 0);
   assert.equal(save.data.records.normal.top.length, 0);
+});
+
+for (const color of ['pink', 'yellow', 'red']) {
+  test(`ボスとボーナス: おまもりなしでも、人の反応の速さで勝てる・ゴールできる (${color})`, () => {
+    for (const stage of ROUTE.filter((s) => s.boss || s.bonus)) {
+      const { s, events } = play(stage, color);
+      assert.equal(s.phase, 'cleared', `${stage.id} は ${Math.round(s.dist)}m で ${s.hitBy}`);
+      assert.ok(s.time < 60, `${stage.id} ${s.time.toFixed(0)}秒`);
+      if (stage.boss) {
+        assert.deepEqual(events.filter((e) => e.type === 'bossHit').map((e) => e.hp), Array.from({ length: stage.boss.hp }, (_, i) => stage.boss.hp - 1 - i));
+        assert.equal(events.filter((e) => e.type === 'bossDown').length, 1);
+      }
+      if (stage.bonus === 'shells') assert.ok(!events.some((e) => e.type === 'hit' || e.type === 'smashed'));
+    }
+  });
+}
+
+test('ボス: 落としてくる物は、見えてから 1.4 秒より前に ぶつからない', () => {
+  for (const stage of ROUTE.filter((s) => s.boss)) {
+    const run = createRun({ seed: stage.seed, stage });
+    run.state.safe = 1e9;
+    while (run.state.phase !== 'run' || run.state.time < 8) run.step(DT);
+    assert.ok(run.state.boss.gap / run.state.speed > 1.4, stage.id);
+  }
+});
+
+test('章の終わり: 5 面をクリアするとボス、勝つとボーナスが開く。つぎの章は、ボスに勝たなくても開く', () => {
+  const last = stageById('g1-5');
+  const boss = nextStage(last);
+  const bonus = nextStage(boss);
+  assert.ok(boss.boss && bonus.bonus);
+  assert.equal(nextStage(bonus), STAGES[5]);
+  assert.ok(!isOpen({}, boss) && isOpen({ 'g1-5': 1 }, boss) && isOpen({ 'g1-5': 1 }, STAGES[5]));
+  assert.ok(!isOpen({ 'g1-5': 1 }, bonus) && isOpen({ [boss.id]: 1 }, bonus));
+  assert.equal(new Set(ROUTE.map((s) => s.id)).size, ROUTE.length);
+  assert.deepEqual(parseStages({ [boss.id]: 3 }), { [boss.id]: 3 });
+});
+
+test('おまもりは貝がら 1 つと入れかわるだけで、面の並びを変えない', () => {
+  const layout = (stage, charms) => {
+    const run = createRun({ seed: stage.seed, stage, charms });
+    const seen = new Map();
+    while (run.state.phase !== 'cleared') {
+      run.state.safe = 1e9;
+      run.step(DT);
+      for (const o of [...run.state.obstacles, ...run.state.items]) seen.set(o.id, `${o.kind} ${o.lane} ${o.x} ${o.y}`);
+    }
+    return [...seen.values()];
+  };
+  for (const stage of STAGES) {
+    const [plain, charmed] = [layout(stage, false), layout(stage, true)];
+    const changed = plain.flatMap((o, i) => (o === charmed[i] ? [] : [[o.split(' ')[0], charmed[i]?.split(' ')[0]]]));
+    assert.equal(plain.length, charmed.length, stage.id);
+    assert.ok(changed.length <= 1 && changed.every(([a, b]) => a === 'shell' && b === 'charm'), `${stage.id} ${JSON.stringify(changed)}`);
+  }
 });
