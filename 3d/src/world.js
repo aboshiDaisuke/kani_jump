@@ -42,9 +42,9 @@ function buildGuest(id) {
 
 /** 線路のある景色が見えているあいだ、電車を走らせる。どの線路にいつ来るかは layout の rails */
 function createTrains(scene) {
-  const cars = new Map(); // 景色の種類と線路 → 電車
-  const rails = Object.values(LAYOUTS).flatMap(({ rails: all = {} }) => Object.values(all).flat());
-  for (const rail of rails) {
+  const cars = new Map(); // 線路 → 電車。追加の世界の形はあとから届くので、はじめて見えたときに作る
+  const carOf = (rail) => {
+    if (cars.has(rail)) return cars.get(rail);
     const mesh = new THREE.Mesh(singleGeometry(rail.train), materials().solid);
     mesh.matrixAutoUpdate = false;
     mesh.visible = false;
@@ -52,7 +52,8 @@ function createTrains(scene) {
     mesh.receiveShadow = true;
     scene.add(mesh);
     cars.set(rail, mesh);
-  }
+    return mesh;
+  };
   const REACH = 92; // 線路の真ん中から何 m まで走るか。その先は建物と かすみの向こう
   /** 端から端まで走る。wait があれば、まんなかの駅でゆっくり止まってから出ていく */
   const along = ({ speed, wait = 0 }, t) => {
@@ -68,7 +69,7 @@ function createTrains(scene) {
       for (const { index, plan, root } of slots) {
         if (!plan?.rails || !root.visible) continue;
         for (const rail of plan.rails) {
-          const mesh = cars.get(rail);
+          const mesh = carOf(rail);
           if (mesh.visible) continue;
           const x = along(rail, (clock + rail.at) % rail.every) ;
           mesh.visible = Math.abs(x) < REACH;
@@ -270,7 +271,7 @@ export function createWorld({ scene, renderer, camera, quality = 'high' }) {
     softLight[id] = { up: color('up'), side: color('side'), down: color('down') };
     await breath();
     env.add(id);
-    plans[id] = { gate: list.at(-1), list: list.slice(0, -1) };
+    plans[id] = { gate: list.at(-1), list: list.slice(0, -1).map((plan, i) => ({ ...plan, rails: LAYOUTS[id].rails?.[i] })) };
   }
   /** 遠ざかった世界を手放す。いま見えている物と、これから行く所は残す */
   function tidy() {
