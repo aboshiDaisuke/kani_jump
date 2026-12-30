@@ -201,8 +201,8 @@ export const isCleared = (records, stage) => hasStar(records, stage, 0);
 const elder = (stage) => STAGES.slice(0, stage.index).findLast((s) => s.key === stage.key);
 /** 1 つ前の面を クリアすると開く */
 export const isOpen = (records, stage) => (isExtra(stage) ? isCleared(records, ROUTE[ROUTE.indexOf(stage) - 1]) : stage.index === 0 || [stage, STAGES[stage.index - 1], elder(stage)].some((s) => s && isCleared(records, s)));
-/** まだ クリアしていない、いちばん手前の面。全部クリアしていれば、星が のこっている面 */
-export const currentStage = (records) => STAGES.find((s) => !isCleared(records, s)) ?? ROUTE.find((s) => !isCleared(records, s)) ?? ROUTE.find((s) => starsOf(records, s) < 3) ?? STAGES[0];
+/** スタートで遊ぶ面。まだ クリアしていない、いちばん手前の面 (ボスとボーナスも、とばさない)。全部クリアしていれば、星が のこっている面 */
+export const currentStage = (records) => ROUTE.find((s) => !isCleared(records, s)) ?? ROUTE.find((s) => starsOf(records, s) < 3) ?? STAGES[0];
 
 /** 走りの結果で取れた星。cleared: ゴールしたか */
 export const earned = (stage, stats, cleared) => (cleared ? stage.stars.reduce((sum, { stat, goal }, n) => sum | (stat === null || stats[stat] >= goal ? 1 << n : 0), 0) : 0);

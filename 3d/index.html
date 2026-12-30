@@ -88,7 +88,7 @@
     <section class="screen title" id="screen-title" hidden>
       <div class="pills">
         <span class="pill"><i data-icon="shell"></i><span><small>貝がら</small><b data-shells>0</b></span></span>
-        <span class="pill"><i data-icon="crown"></i><span><small>さいこう</small><b id="best-title">0</b></span></span>
+        <span class="pill stars-pill"><i data-icon="star"></i><span><small>ほし</small><b id="stars-title">0</b></span></span>
       </div>
       <button class="icon-btn" data-go="settings" type="button"><i data-icon="gear"></i>せってい</button>
       <div class="title-logo" data-top>
@@ -105,15 +105,9 @@
           <button class="tile" data-go="album" type="button"><i data-icon="book"></i>おはなし</button>
           <button class="tile" data-go="shop" type="button"><i data-icon="hat"></i>きせかえ</button>
           <button class="tile" data-go="missions" type="button"><i data-icon="list"></i>ミッション</button>
-          <button class="tile" data-go="records" type="button"><i data-icon="trophy"></i>きろく</button>
+          <button class="tile" data-go="stages" type="button"><i data-icon="flag"></i>ステージ</button>
         </div>
-        <div class="go">
-          <div class="modes" role="radiogroup" aria-label="むずかしさ"></div>
-          <div class="starts">
-            <button class="btn sun" data-go="stages" type="button"><i data-icon="flag"></i>ステージ</button>
-            <button class="btn primary" id="btn-start" type="button">スタート！</button>
-          </div>
-        </div>
+        <button class="btn primary" id="btn-start" type="button">スタート！</button>
       </div>
     </section>
 
@@ -225,7 +219,6 @@
         <h2 id="album-title"></h2>
         <div class="nametag" data-nametag></div>
         <ul class="scroll" id="album"></ul>
-        <button class="btn small" id="btn-again" type="button" hidden>おはなしを はじめから</button>
         <button class="btn primary" data-start type="button">スタート！</button>
       </div>
     </section>
@@ -298,11 +291,9 @@
           <p class="note">あそんでくれて ありがとう！</p>
         </div>
         <div class="tiles">
-          <button class="tile" id="btn-end-again" type="button"><i data-icon="book"></i>はじめから</button>
-          <button class="tile" id="btn-end-result" type="button"><i data-icon="trophy"></i>てんすう</button>
           <button class="tile" id="btn-end-title" type="button"><i data-icon="home"></i>タイトル</button>
         </div>
-        <button class="btn primary" id="btn-end-run" type="button">じゆうに はしる</button>
+        <button class="btn primary" id="btn-end-run" type="button">つづける</button>
       </div>
     </section>
 

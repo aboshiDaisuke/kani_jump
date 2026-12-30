@@ -5,6 +5,7 @@ import { WORLDS } from '../src/config.js';
 import { createRun, newStats } from '../src/sim.js';
 import { openSave } from '../src/save.js';
 import { createBot } from './bot.js';
+import { MISSIONS } from '../src/missions.js';
 
 const DT = 1 / 60;
 /** 人なみの自動プレイヤーで、1 面を走る */
@@ -296,4 +297,29 @@ test('おまもりは貝がら 1 つと入れかわるだけで、面の並び�
     assert.equal(plain.length, charmed.length, stage.id);
     assert.ok(changed.length <= 1 && changed.every(([a, b]) => a === 'shell' && b === 'charm'), `${stage.id} ${JSON.stringify(changed)}`);
   }
+});
+
+test('ミッションは どれも、一本道の どこかの面で できる', () => {
+  const best = {};
+  const total = {};
+  for (const stage of ROUTE) {
+    const { s } = play(stage, 'yellow', { charms: !stage.bonus });
+    for (const [k, v] of Object.entries({ ...s.stats, dist: s.dist, score: s.score })) {
+      best[k] = Math.max(best[k] ?? 0, v);
+      total[k] = (total[k] ?? 0) + v;
+    }
+  }
+  for (const m of MISSIONS) assert.ok((m.once ? best : total)[m.stat] >= m.goal, m.id);
+});
+
+test('スタートは一本道: 五反田から、5 面・ボス・ボーナスの順に、ぜんぶの面を 1 回ずつ通る', () => {
+  const records = {};
+  const walked = [];
+  while (walked.length < ROUTE.length) {
+    const stage = currentStage(records);
+    assert.ok(isOpen(records, stage), stage.id);
+    walked.push(stage);
+    records[stage.id] = 1;
+  }
+  assert.deepEqual(walked, ROUTE);
 });

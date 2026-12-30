@@ -6,7 +6,7 @@ import { missionById } from './missions.js';
 import { icon, fillIcons } from './icons.js';
 import { makePoms } from './pom.js';
 import { createRandom, seaLeft } from './sim.js';
-import { PLACES, SCENES, STORY_TITLE, homeOf, isFinished } from './story.js';
+import { PLACES, SCENES, STORY_TITLE, homeOf, isFinished, placeOf } from './story.js';
 import { CHAPTERS, hasStar, isOpen, stageById, stagesOf, starsOf, totalStars, ROUTE } from './stages.js';
 
 const $ = (id) => document.getElementById(id);
@@ -88,9 +88,6 @@ export function createUi(on) {
   click('btn-reset', on.reset);
   click('btn-skip', on.skipTutorial);
   click('btn-album', on.album);
-  click('btn-again', on.storyAgain);
-  click('btn-end-again', on.storyAgain);
-  click('btn-end-result', on.endResult);
   click('btn-end-title', on.quit);
   click('btn-end-run', on.endRun);
   $('screen-story').addEventListener('click', on.storyNext);
@@ -292,10 +289,13 @@ export function createUi(on) {
     wallet(shells) {
       for (const n of all('[data-shells], [data-wallet]')) n.textContent = number(shells);
     },
-    /** いま選んでいる難しさと、その最高点 */
-    mode(id, best) {
+    /** いま選んでいる難しさ */
+    mode(id) {
       for (const b of all('[data-mode]')) b.setAttribute('aria-checked', String(b.dataset.mode === id));
-      $('best-title').textContent = number(best);
+    },
+    /** タイトルに出す、あつめた星 */
+    stars(records) {
+      $('stars-title').textContent = `${totalStars(records)}/${ROUTE.length * 3}`;
     },
     /** 新しく見てほしい物があるときだけ、小さな しるしをつける */
     news({ shop, missions }) {
@@ -462,21 +462,16 @@ export function createUi(on) {
       document.querySelector('.tile[data-go=album]').dataset.count = isFinished(count) ? '' : `${count}/${LETTERS.length}`;
       $('over-quest').hidden = isFinished(count);
       $('over-quest').querySelector('b').textContent = homeOf(count);
-      $('btn-again').hidden = !isFinished(count);
     },
     /** 場面の一覧。まだの場面は、どの世界で見つかるかだけを出す */
     album(count) {
       $('album').replaceChildren(...SCENES.map((s, i) => {
         const open = i <= count;
         const b = el('button', { type: 'button', className: 'chapter', disabled: !open }, iconEl(open ? 'play' : 'lock'),
-          el('span', { textContent: open ? s.title : `${PLACES[s.world]}で みつかるよ` }));
+          el('span', { textContent: open ? s.title : `${placeOf(s)}の ボスが もってるよ` }));
         b.addEventListener('click', () => on.chapter(i));
         return el('li', {}, b);
       }));
-    },
-    /** おしまい。result: この回の けっかがある */
-    end(result) {
-      $('btn-end-result').hidden = !result;
     },
     /** 場面の 1 行。tag = なふだの文字の数、fresh = いま ぬいつけた文字 */
     line({ text, speaker, tag }, fresh = -1) {

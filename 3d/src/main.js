@@ -19,7 +19,7 @@ import { createReactions, dustColor } from './reactions.js';
 import { createLobby, createWipe } from './lobby.js';
 import { createTheater } from './theater.js';
 import { BEAT } from './movie.js';
-import { PLACES, SCENES, nextLetterOf, questOf, unseenScenes } from './story.js';
+import { SCENES, foundBy, nextLetterOf, questOf, unseenScenes } from './story.js';
 import { HELP_AFTER, currentStage, earned, isOpen, nextStage, stageById, stagesOf, ROUTE } from './stages.js';
 import { paintLogo } from './logo.js';
 import { prepareAudio, unlockAudio, isAudioRunning, setSfxOn, setBgmOn, sfx, bgm } from './audio.js';
@@ -94,14 +94,9 @@ const ui = createUi({
     albumFrom = 'records';
     showAlbum();
   },
-  storyAgain,
   endRun: () => {
     sfx.uiTap();
-    (afterEnd?.run ?? pressStart)();
-  },
-  endResult: () => {
-    sfx.uiTap();
-    afterEnd.result();
+    (afterEnd.run ?? afterEnd.result)();
   },
   chapter: (index) => {
     sfx.uiTap();
@@ -194,7 +189,8 @@ function refresh() {
   missionsSeen = Math.min(missionsSeen, data.missions.done.length); // 全部けしたときと、ミッションが 1 周したときは、数が減る
   ui.look(data);
   ui.wallet(data.shells);
-  ui.mode(save.mode, save.record.best);
+  ui.mode(save.mode);
+  ui.stars(data.stages);
   ui.settings(data.settings);
   ui.found(data.story.found);
   ui.news({
@@ -237,7 +233,6 @@ function openPanel(name) {
   if (name === 'stages') {
     bankShells();
     picking = screen === 'clear' ? picking : currentStage(save.data.stages);
-    ui.stages(save.data.stages, picking.id);
     showPicked();
   }
   if (backTo === 'title') {
@@ -261,6 +256,7 @@ function openPanel(name) {
     ui.album(save.data.story.found);
   }
   showScreen(name);
+  if (name === 'stages') ui.stages(save.data.stages, picking.id); // 選んだ章の見出しを見える所へ動かすので、画面を出してから
   refresh();
 }
 
@@ -286,20 +282,9 @@ function closePanel() {
 // 1 回のプレイ
 // ---------------------------------------------------------------------------
 
-/** スタートのボタン。はじめてのときだけ、難しさを 1 回聞く */
-async function pressStart(options) {
-  if (!save.data.mode) {
-    sfx.uiTap();
-    const id = await ui.ask({
-      title: 'どれで あそぶ？',
-      text: 'あとで いつでも かえられるよ',
-      buttons: DIFFICULTIES.map((d) => ({ label: d.name, text: d.text, kind: 'choice', value: d.id })),
-      focus: 0,
-    });
-    if (!id) return;
-    save.update((d) => { d.mode = id; });
-  }
-  tell({ run: () => startRun(options) });
+/** スタートのボタン。つぎの面から、一本道で進む */
+function pressStart(options) {
+  startStage(currentStage(save.data.stages), options);
 }
 
 function chooseMode(id) {
@@ -354,19 +339,10 @@ function showEnd(next) {
   view.resetThings();
   view.enter('result', { cut: true });
   view.miku.setMood('happy');
-  ui.end(Boolean(next.result));
   showScreen('end', { focus: usingKeys ? 'btn-end-run' : undefined });
   refresh();
   view.cheer(3);
   view.fx.confetti(0, 2, 0.6, 200);
-}
-
-/** お話だけを はじめに戻す。貝がら・きせかえ・きろくは そのまま */
-function storyAgain() {
-  sfx.uiTap();
-  save.update((d) => { d.story = { found: 0, seen: 0, at: 0 }; });
-  refresh();
-  pressStart();
 }
 
 function onStoryLine(beat, { index, line }) {
@@ -407,10 +383,10 @@ function showPicked() {
   view.need(world).then(swap, (err) => console.warn('世界を読めませんでした', world, err));
 }
 
-function startStage(stage) {
+function startStage(stage, options) {
   if (!stage || !isOpen(save.data.stages, stage)) return;
   picking = stage;
-  tell({ run: () => startRun({ stage, seed: stage.seed }) });
+  tell({ run: () => startRun({ ...options, stage, seed: stage.seed }) });
 }
 
 /** ゴールしたか、ぶつかって終わった */
@@ -421,11 +397,17 @@ function finishStage(cleared) {
   const got = earned(stage, stats, cleared);
   const { fresh, reward } = save.recordStage({ id: stage.id, stars: got, missions: missionList() });
   misses[stage.id] = cleared ? 0 : (misses[stage.id] ?? 0) + 1;
+  if (cleared) save.update((d) => { d.story.found = foundBy(d.story.found, (chapter) => Boolean(d.stages[`boss-${chapter}`])); }); // ボスが持っていた文字
+  const told = unseen().length > 0;
+  tell({ result: () => showClear({ stage, cleared, first, stats, dist, got, fresh, reward, told }) });
+}
+
+function showClear({ stage, cleared, first, stats, dist, got, fresh, reward, told }) {
   const next = nextStage(stage);
   const onward = cleared && next;
   ui.clear({ stage, records: save.data.stages, stats, got, left: stage.boss ? run.state.boss?.hp ?? 0 : Math.ceil(stage.length - dist), shells: stats.shells + reward, main: onward ? (next.boss ? 'ボスに ちょうせん！' : next.bonus ? 'ボーナスへ！' : 'つぎの ステージ') : cleared ? 'ステージを えらぶ' : 'もう一回！' });
   view.resetThings();
-  view.enter('result');
+  view.enter('result', { cut: told });
   view.miku.setMood(cleared ? 'happy' : 'normal');
   showScreen('clear', { focus: usingKeys ? 'btn-clear-main' : undefined });
   picking = stage;
@@ -931,7 +913,9 @@ const hints = {
     const { found, seen } = save.data.story;
     const next = seen ? nextLetterOf(found) : null; // お話を聞く前は、まだ何のことか分からない
     const quest = questOf(found, seen);
-    const goal = next ? [quest, `${found === LETTERS.length - 1 ? 'さいごの' : 'つぎの'} もじは ${PLACES[next.world]}に あるよ`] : [quest];
+    const goal = next ? [quest, `${found === LETTERS.length - 1 ? 'さいごの' : 'つぎの'} もじは ${next.place}の ボスが もってるよ`] : [quest];
+    const ahead = ROUTE.slice(ROUTE.indexOf(currentStage(save.data.stages))).findIndex((s) => s.boss);
+    if (ahead >= 0) goal.push(ahead ? `あと ${ahead}めん クリアで ボスが でるよ` : 'つぎは いよいよ ボスだ！');
     if (usingPad) return ['スティックで えらんで、ボタンで けってい', ...goal];
     if (lobby.mode === 'movie') return [...goal, usingKeys ? '← → ↑ ↓ で うごかして あそべるよ' : 'さわって あそべるよ'];
     const twice = 'ジャンプちゅうに もう1回 とべるよ';

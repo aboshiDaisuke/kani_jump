@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SCENES, STORY_ACTS, nextLetterOf, startWorldOf, unseenScenes, isFinished, questOf, homeOf } from '../src/story.js';
+import { SCENES, STORY_ACTS, nextLetterOf, startWorldOf, unseenScenes, isFinished, foundBy, questOf, homeOf } from '../src/story.js';
 import { LETTERS, WORLDS } from '../src/config.js';
 
 test('はじまりと、5 文字ぶんの場面がある', () => {
@@ -57,4 +57,16 @@ test('おつかいの進みぐあいと、のこりが分かる', () => {
   assert.match(questOf(5, 6), /かんりょう/);
   assert.match(homeOf(4), /あと 1つ/);
   assert.equal(homeOf(5), '');
+});
+
+test('文字は世界のボスが持っている。順番どおりにそろい、とばしたボスの分は あとで勝てば まとめて もどる', () => {
+  const by = (found, ...chapters) => foundBy(found, (c) => chapters.includes(c));
+  assert.equal(by(0), 0);
+  assert.equal(by(0, 'gotanda'), 1);
+  assert.equal(by(0, 'gotanda', 'beach'), 1, '海の 1 回目のボスは持っていない');
+  assert.equal(by(1, 'gotanda', 'festival'), 1, '町をとばした');
+  assert.equal(by(1, 'gotanda', 'festival', 'town'), 3);
+  assert.equal(by(4, 'beach'), 4);
+  assert.equal(by(4, 'home'), 5);
+  assert.equal(by(3), 3, '前に見つけた分は へらない');
 });

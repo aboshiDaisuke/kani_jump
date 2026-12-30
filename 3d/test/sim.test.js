@@ -647,8 +647,8 @@ test('お話: 1 回のプレイで、いくつでも見つけられる。5 つ�
   assert.equal(got[5][0], 0);
 });
 
-test('お話: 世界の順番は 始まった所からつづき、「〜につく」は その世界にいること、「とおりぬける」は わたった数であること', () => {
-  const missions = [{ id: 'town', progress: 0 }, { id: 'snow', progress: 0 }, { id: 'lap', progress: 0 }];
+test('お話: 世界の順番は 始まった所からつづき、「〜につく」は その世界にいること', () => {
+  const missions = [{ id: 'town', progress: 0 }, { id: 'snow', progress: 0 }];
   const run = createRun({ seed: 2, found: 1, missions });
   run.state.safe = 1e9;
   const done = [];
@@ -660,7 +660,7 @@ test('お話: 世界の順番は 始まった所からつづき、「〜につ�
     }
   }
   assert.deepEqual(worlds, ['town', 'kyoto', 'festival', 'snow', 'paris', 'newyork']);
-  assert.deepEqual(done, [['town', 0], ['snow', 3], ['lap', 5]]);
+  assert.deepEqual(done, [['town', 0], ['snow', 3]]);
   assert.equal(startWorldOf(5), 0);
   assert.equal(createRun({ seed: 2, found: 5 }).state.telling, false);
   assert.equal(createRun({ seed: 2 }).state.telling, false);

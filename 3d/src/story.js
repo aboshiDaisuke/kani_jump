@@ -1,7 +1,7 @@
 // お話「みくちゃんの なふだ」。ことばと、進み方の決まりだけを置く (画面や three.js にはさわらない)。
 //
 // 風に飛ばされた 5 つの文字を、世界を順にめぐって見つける。found = 見つけた数 (0〜5)。
-// 1 つ見つかるごとに思い出の場面が 1 つ開き、見つけた文字は、ぶつかって終わっても なくならない。
+// 文字は、その世界のボスが持っている。勝つと 1 つ もどり、思い出の場面が 1 つ開く。見つけた文字は なくならない。
 
 import { LETTERS, WORLDS } from './config.js';
 
@@ -79,7 +79,7 @@ export const SCENES = [
     ],
   },
   {
-    id: 'name', world: 'beach', title: 'ぼくの なまえ', line: '『ん』が あった！',
+    id: 'name', world: 'beach', chapter: 'home', place: 'さいごの うみ', title: 'ぼくの なまえ', line: '『ん』が あった！',
     beats: [
       say('なふだに、もじが ぜんぶ そろった！', 'stand', 'surprised', 5),
       say('たびで あった みんなが、きてくれた。', 'gather', 'happy', 5),
@@ -96,6 +96,9 @@ export const SCENES = [
 /** 世界の、短い呼び名 (つぎの文字のありかを伝えるとき) */
 export const PLACES = { gotanda: 'ごたんだ', beach: 'うみ', town: 'まち', kyoto: 'きょうと', paris: 'パリ', newyork: 'ニューヨーク', cyber: 'サイバー', festival: 'おまつり', snow: 'ゆきの くに' };
 
+/** その場面の文字がある所の呼び名 */
+export const placeOf = (scene) => scene.place ?? PLACES[scene.world];
+
 /** おわりに集まる仲間 (それぞれの世界の critter) */
 export const FRIENDS = WORLDS.map((w) => w.id);
 
@@ -109,10 +112,18 @@ export function questOf(found, seen) {
 /** 走り終わったときに出す、のこり。もう終わっていれば空 */
 export const homeOf = (found) => (isFinished(found) ? '' : `あと ${LETTERS.length - found}つで おうちに かえれるよ`);
 
-/** 次に見つける文字と、それがある世界。全部そろっていれば null */
+/** 次に見つける文字と、それがある世界。chapter: その文字を持っているボスの章 (stages.js)。全部そろっていれば null */
 export function nextLetterOf(found) {
   if (isFinished(found)) return null;
-  return { index: found, letter: LETTERS[found], world: SCENES[found + 1].world };
+  const scene = SCENES[found + 1];
+  return { index: found, letter: LETTERS[found], world: scene.world, chapter: scene.chapter ?? scene.world, place: placeOf(scene) };
+}
+
+/** ボスに勝った章から、見つけた文字の数を出す。順番にそろうので、とばしたボスの文字より先へは進まない。前に見つけた分は へらない */
+export function foundBy(found, beaten) {
+  let n = found;
+  while (!isFinished(n) && beaten(nextLetterOf(n).chapter)) n += 1;
+  return n;
 }
 
 const indexOf = (world) => WORLDS.findIndex((w) => w.id === world);

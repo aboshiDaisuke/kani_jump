@@ -424,12 +424,10 @@ h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-heigh
 .title .icon-btn { grid-area: gear; }
 .title-logo { grid-area: logo; margin-top: 10px; }
 .title .hint { grid-area: hint; }
-.dock { grid-area: dock; width: 100%; max-width: 440px; display: grid; grid-template: 'look' auto 'tiles' auto 'modes' auto 'start' auto / minmax(0, 1fr); gap: 14px; align-items: center; }
+.dock { grid-area: dock; width: 100%; max-width: 440px; display: grid; grid-template: 'look' auto 'tiles' auto 'start' auto / minmax(0, 1fr); gap: 14px; align-items: center; }
 .dock .look { grid-area: look; }
 .dock .tiles { grid-area: tiles; grid-template-columns: repeat(4, minmax(auto, 1fr)); gap: 8px; }
-.dock .go { display: contents; }
-.dock .modes { grid-area: modes; }
-.dock .starts { grid-area: start; }
+#btn-start { grid-area: start; width: 100%; padding-inline: 6px; white-space: nowrap; }
 .title .btn.primary { font-size: 33px; min-height: 78px; --round: 39px; animation: beat calc(var(--beat) * 2) linear infinite; }
 @keyframes beat {
   0% { scale: 1; animation-timing-function: ease-out; }
@@ -779,24 +777,6 @@ h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-heigh
 
 /* ---------- ステージ ---------- */
 
-.starts { container-type: inline-size; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; }
-.starts .btn.sun { width: 37cqw; --lift: 7px; --round: 34px; flex-wrap: nowrap; gap: 5px; padding-inline: 8px; font-size: 20px; min-height: 0; color: #4a2b26; }
-.starts .btn.sun::before { inset: 7px; border-radius: 27px; }
-.starts .btn.sun i { width: 28px; height: 28px; }
-.dock .starts .btn.primary { padding-inline: 6px; white-space: nowrap; font-size: min(var(--start, 32px), calc((61cqw - 28px) / 4.9)); }
-/* 並べると せまいときは、旗を字の上にのせる */
-@container (max-width: 435px) {
-  .starts .btn.sun { --round: 24px; flex-direction: column; justify-content: center; gap: 0; width: 100px; font-size: 18px; line-height: 1.2; letter-spacing: -0.03em; }
-  .starts .btn.sun::before { border-radius: 16px; }
-  .starts .btn.sun i { width: 26px; height: 26px; }
-  .dock .starts .btn.primary { font-size: min(var(--start, 32px), calc((100cqw - 146px) / 5)); }
-}
-@container (max-width: 310px) {
-  .starts .btn.sun { width: 84px; font-size: 16px; }
-  .starts .btn.sun::before { display: none; } /* 字が ぬい目に かさなる */
-  .starts .btn.sun i { width: 24px; height: 24px; }
-  .dock .starts .btn.primary { font-size: clamp(16px, calc((100cqw - 126px) / 5), var(--start, 32px)); }
-}
 
 .star { display: inline-grid; color: var(--groove); }
 .star .icon { width: 1em; height: 1em; }
@@ -923,7 +903,6 @@ h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-heigh
   .over-panel { max-height: min(76%, calc(100% - 56px)); }
   .shop-panel { height: 66%; }
   .big-stars { font-size: 42px; }
-  .starts .btn.sun i { width: 21px; height: 21px; }
   .clear-title { font-size: min(36px, 12cqw); }
 }
 @container frame (max-height: 700px) and (max-width: 629px) {
@@ -982,7 +961,7 @@ h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-heigh
   .ring { width: 46px; height: 46px; }
   .ring > svg:first-child { width: 46px; height: 46px; }
   .ring .icon { inset: 10px; width: 26px; height: 26px; }
-  .tiles, .starts { gap: 6px; }
+  .tiles { gap: 6px; }
   .tile::before { display: none; } /* 字が ぬい目に かさなるので、ぬい目を なくす */
   .stage-row { gap: 5px; }
   .tile { padding-inline: 0; letter-spacing: -0.04em; }
@@ -1056,11 +1035,12 @@ h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-heigh
 }
 /* タイトルの下の段: 2 段 → 広ければ 1 段 */
 @container frame (min-width: 640px) and (min-aspect-ratio: 1/1) {
-  .dock { grid-template: 'tiles look' auto 'modes start' auto / minmax(auto, 1fr) auto; max-width: 640px; }
+  .dock { grid-template: 'tiles look' auto 'start start' auto / minmax(auto, 1fr) auto; max-width: 640px; }
 }
 @container frame (min-width: 880px) and (min-aspect-ratio: 1/1) {
-  .dock { grid-template: 'tiles modes look' auto 'tiles start look' auto / minmax(auto, 1fr) clamp(228px, 27cqw, 340px) minmax(auto, 1fr); gap: 12px 22px; max-width: 1120px; }
+  .dock { grid-template: 'tiles start look' auto / minmax(auto, 1fr) clamp(190px, 27cqw - 40px, 340px) minmax(auto, 1fr); gap: 12px 22px; max-width: 1120px; }
   .dock .tiles { justify-self: end; grid-template-columns: repeat(4, minmax(auto, 104px)); }
+  .dock .tile { padding-inline: 2px; }
   .dock .look { justify-self: start; }
 }
 
@@ -1148,10 +1128,6 @@ h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-heigh
   .stage { min-height: 52px; padding-block: 3px 4px; }
   #stage-name { font-size: 18px; }
   #btn-stage { min-height: 50px; }
-  .starts { gap: 6px; }
-  .starts { --start: 26px; }
-  .starts .btn.sun { font-size: 16px; line-height: 1.15; }
-  .starts .btn.sun i { width: 17px; height: 17px; }
 }
 @container frame (max-height: 520px) and (max-width: 629px) {
   .shop-panel { height: auto; flex: 1 1 0; }
@@ -1197,12 +1173,13 @@ h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-heigh
 }
 /* 高さがないときのタイトル: 札は左にたてに積み、ロゴをそのとなりへ。下は 2 段 */
 @container frame (max-height: 520px) and (min-width: 448px) {
+  .dock .tile { padding-inline: 0; letter-spacing: -0.08em; }
   .title { grid-template: 'pills logo gear' auto 'hint logo .' auto '. . .' 1fr 'dock dock dock' auto / fit-content(175px) minmax(0, 1fr) auto; gap: 0 12px; }
   .title-logo { --logo: min(calc((100cqw - 290px) / 5.8), 13.5cqh, 48px); }
   .title .pills { flex-direction: column; }
   .title .hint { justify-self: start; margin: 8px 0 0; width: min-content; min-width: 162px; }
   .title .toast { grid-row: 3; }
-  .dock { grid-template: 'tiles look' auto 'modes start' auto / minmax(auto, 1fr) minmax(auto, 1fr); max-width: 700px; }
+  .dock { grid-template: 'tiles look' auto 'start start' auto / minmax(auto, 1fr) minmax(auto, 1fr); max-width: 700px; }
 }
 @container frame (max-height: 520px) and (min-width: 448px) and (max-width: 563px) {
   .dock .look { justify-self: center; }
@@ -1212,7 +1189,7 @@ h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-heigh
   .title { grid-template: 'pills logo gear' auto 'hint logo .' auto '. . .' 1fr 'dock dock dock' auto / minmax(auto, 1fr) auto minmax(auto, 1fr); }
   .title-logo { --logo: min(calc((100cqw - 508px) / 5.8), 13.5cqh, 48px); }
   .title .pills { flex-direction: row; }
-  .dock { grid-template: 'tiles modes look' auto 'tiles start look' auto / minmax(auto, 1fr) clamp(229px, 27cqw, 260px) minmax(auto, 1.15fr); gap: 8px 12px; max-width: 1120px; }
+  .dock { grid-template: 'tiles start look' auto / minmax(auto, 1fr) clamp(170px, 27cqw - 40px, 260px) minmax(auto, 1.15fr); gap: 8px 12px; max-width: 1120px; }
   .dock .color { width: 44px; height: 44px; }
   .dock .color::after { inset: -8px; }
   .dock .tiles { justify-self: end; }
@@ -1250,7 +1227,6 @@ h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-heigh
   .tile { min-height: 112px; font-size: 20px; }
   .tile i { width: 58px; height: 58px; }
   .title .btn.primary { min-height: 104px; font-size: 44px; --round: 52px; }
-  .starts { --start: 44px; }
   .pill { height: 60px; }
   .pill i { width: 36px; height: 36px; }
   .pill small { font-size: 15px; }
@@ -1264,26 +1240,9 @@ h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-heigh
   .side .toast { top: 118px; }
 }
 
-/*
- * スマホ縦のタイトル: 3 段にまとめて、みくちゃんを広く見せる。
- * 上 = いろ と むずかしさ、中 = ステージ と スタート、下 = ほかの画面へ行く 1 枚の札
- */
+/* スマホ縦のタイトル: 上 = いろ、中 = スタート、下 = ほかの画面へ行く 1 枚の札 */
 @container frame (max-width: 629px) and (min-height: 521px) {
-  .dock .tile[data-count]:not([data-count=''])::after { top: -7px; } /* 上の段に かさねない */
-  .dock .tile::before { display: none; } /* 字が ぬい目に かさなる */
-}
-@container frame (min-width: 370px) and (max-width: 629px) and (min-height: 521px) {
-  .dock { grid-template: 'look modes' auto 'start start' auto 'tiles tiles' auto / auto minmax(0, 1fr); gap: 12px 8px; }
-  .dock .look { --round: 25px; --lift: 3px; align-self: stretch; padding: 0 5px; }
-  .dock .look::before, .dock .look-name { display: none; } /* とくい技は、上のヒントと きせかえにも出る */
-  .dock .colors { gap: 0; }
-  .dock .color { width: clamp(38px, calc(33cqw - 86px), 48px); height: clamp(38px, calc(33cqw - 86px), 48px); }
-  .dock .color::after { inset: -6px 0; }
-  .dock .color[aria-checked='true'] { transform: scale(0.86); }
-  .dock .color[aria-checked='false'] { transform: scale(0.72); }
-  .dock .mark { right: -5px; bottom: -4px; width: 20px; height: 20px; }
-  .dock .modes button { padding: 0 1px; letter-spacing: -0.06em; }
-  .dock .modes [aria-checked='true']::before { display: none; }
+  .dock { grid-template: 'look' auto 'start' auto 'tiles' auto / minmax(0, 1fr); gap: 12px; }
   .dock .tiles {
     gap: 0;
     border-radius: 22px;
@@ -1297,6 +1256,7 @@ h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-heigh
   .dock .tile[data-count]:not([data-count=''])::after, .dock .tile.new::after { top: 1px; right: 4px; }
   .dock .tile[data-count]:not([data-count='']) i { translate: -15px 0; } /* 数の札と ならべる */
 }
+
 @media (prefers-reduced-motion: reduce) {
   .panel, .letter, .gleam, .ribbon, .btn.primary, .badge, .coach-card, .toast, .combo.bump, .letters .got, .target.done, .big-stars .icon, .leaving *, .nametag .fresh, .torn, .next-line { animation: none !important; }
   .leaving { opacity: 0; transition: opacity 0.25s; }
