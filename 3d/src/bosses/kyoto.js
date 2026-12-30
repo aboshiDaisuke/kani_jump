@@ -181,6 +181,7 @@ function pillar({ geoOf, material }) {
 
 export default {
   url: new URL('../models/boss_kyoto.glb', import.meta.url).href,
+  surface: { Skin: 'coat', Body_Skin: 'silk', ArmL_Skin: 'silk', ArmR_Skin: 'silk', LegL_Skin: 'silk', LegR_Skin: 'silk', Fan_Skin: 'paper', Lantern_Skin: 'stone', Gold: 'metal', FootL_Leather: 'wood', FootR_Leather: 'wood' },
   sway: 1.1,
   bones,
   glow: 0xf5a623,

@@ -78,6 +78,7 @@ function rig({ bones, eyeUniforms, geoOf, material, piece }) {
 
 export default {
   url: new URL('../models/boss_town.glb', import.meta.url).href,
+  surface: { Shiny: 'enamel', Steel: 'metal', Leather: 'leather', Gold: 'metal' },
   sway: 0.9,
   bones,
   glow: 0x35b8ae,

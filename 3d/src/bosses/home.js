@@ -209,6 +209,7 @@ function nipper({ geoOf, material }) {
 
 export default {
   url: new URL('../models/boss_home.glb', import.meta.url).href,
+  surface: { Skin: 'shell', Cape_Skin: 'silk', Shiny: 'stone', Head_Shiny: 'enamel', Gold: 'metal' },
   sway: 0.8,
   bones,
   glow: 0xe07a3c,

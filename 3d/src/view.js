@@ -14,7 +14,7 @@ import { createFx, DUST as dust } from './fx.js';
 import { placeCamera, whip } from './movie.js';
 import { mark, restart } from './world/trail.js';
 import { WORLDS, CORE_WORLDS, OBSTACLES, ITEMS, LETTERS, HATS, PHYSICS, BOSS } from './config.js';
-import { paceOf, movePlayerLane, moverPosition } from './sim.js';
+import { paceOf, movePlayerLane, moverPosition, READY_TIME } from './sim.js';
 import { LEVELS, LOW, ratioOf, firstLevel, createAuto, watchPeriod } from './quality.js';
 import { createPacer, calmEvery } from './pace.js';
 import { measurePower } from './power.js';
@@ -928,6 +928,9 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
       walk: g.ground,
       roar: b.last || beaten || b.dizzy ? 0 : close,
       raise: next && wait < 0.75 && (next.kind === 'wall' || dropStyle(chapter, next.kind)?.rise) ? 1 : 0,
+      enter: s.phase === 'ready' ? clamp(s.phaseTime / READY_TIME, 0, 1) : 1,
+      windup: next && !b.dizzy ? clamp(1 - wait / 0.9, 0, 1) : 0,
+      next: next?.kind,
       slam: Boolean(chief.dropped) && chief.dropped !== 'low',
       stuck: 1 - left,
       level: Math.floor(((b.max - Math.max(1, b.hp)) * 3) / b.max),

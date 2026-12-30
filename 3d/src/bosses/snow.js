@@ -152,6 +152,7 @@ function rig({ bones, eyeUniforms, geoOf, material, piece }) {
 
 export default {
   url: new URL('../models/boss_snow.glb', import.meta.url).href,
+  surface: { Skin: 'snow', Leather: 'ice', Arm_Skin: 'wood', Fore_Skin: 'wood', Cape_Skin: 'silk', Gold: 'metal' },
   sway: 1.0,
   shrink: 0.65,
   bones,

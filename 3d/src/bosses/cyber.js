@@ -465,6 +465,7 @@ const thing = (name, kinds, move) => ({ geoOf, material }) => {
 
 export default {
   url: new URL('../models/boss_cyber.glb', import.meta.url).href,
+  surface: { Leather: 'shell', Steel: 'metal', Gold: 'metal' },
   sway: 0.9,
   bones,
   glow: 0x5a3cc8,

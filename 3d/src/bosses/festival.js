@@ -301,6 +301,7 @@ function orb(kit) {
 
 export default {
   url: new URL('../models/boss_festival.glb', import.meta.url).href,
+  surface: { Skin: 'skin', Dome_Skin: 'paper', Low_Skin: 'paper', Head_Skin: 'paper', Body_Shiny: 'cotton', Sleeve_Skin: 'cotton', Foot_Shiny: 'wood', Wall_Skin: 'stone', Gold: 'metal' },
   sway: 0.8,
   dim: 0.3,
   bones,

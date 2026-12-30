@@ -265,6 +265,7 @@ function treasure({ geoOf, material }) {
 
 export default {
   url: new URL('../models/boss_newyork.glb', import.meta.url).href,
+  surface: { Skin: 'coat', Torso_Leather: 'twill', Arm_Shiny: 'twill', Cape_Shiny: 'silk', Hat_Leather: 'silk', Hat_Shiny: 'silk', Glove_Shiny: 'cotton', Body_Shiny: 'enamel', Trunk_Shiny: 'leather', Leather: 'leather', Crate_Leather: 'wood', Crate_Shiny: 'wood', Steel: 'metal', Gold: 'metal' },
   sway: 1.3,
   bones,
   glow: 0xffc21e,

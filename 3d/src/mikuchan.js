@@ -480,6 +480,7 @@ export const toyKit = () => ({
   pelt: () => makeFelt({ vertexColors: true, normalScale: new THREE.Vector2(0.35, 0.35) }, 0.55, 0.22), // なめらかな短い毛
   cloth: (map, normalMap) => makeFelt({ vertexColors: true, map, normalMap, normalScale: new THREE.Vector2(0.6, 0.6) }, 0.3, 1),
   finish,
+  isLite: () => lite,
   eye: makeEyeMaterial,
   eyeGeo: assets.eyeGeo,
   eyeAt: EYE,

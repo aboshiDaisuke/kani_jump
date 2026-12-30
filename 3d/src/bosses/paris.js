@@ -241,6 +241,7 @@ function rolling({ geoOf, material }) {
 
 export default {
   url: new URL('../models/boss_paris.glb', import.meta.url).href,
+  surface: { Leather: 'coat', Body_Skin: 'cotton', Upper_Skin: 'cotton', Fore_Skin: 'cotton', Hat_Skin: 'cotton', Knot_Skin: 'cotton', Leg_Skin: 'twill', Flag_Skin: 'cotton', Skin: 'crust', Pin_Shiny: 'wood', Rack_Shiny: 'wood', Gold: 'metal' },
   sway: 1.1,
   bones,
   glow: 0xb8743c,

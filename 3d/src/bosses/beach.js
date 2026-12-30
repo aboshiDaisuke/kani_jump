@@ -96,6 +96,7 @@ function pillar({ geoOf, material }) {
 
 export default {
   url: new URL('../models/boss_beach.glb', import.meta.url).href,
+  surface: { Skin: 'wet', Gold: 'metal', Wheel_Shiny: 'wood' },
   sway: 1.5,
   bones,
   glow: 0x9a5cc8,
