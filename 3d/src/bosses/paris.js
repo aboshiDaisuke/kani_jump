@@ -1,5 +1,5 @@
 // パンやの クマ (パリ)。背中のかごの バゲットを、つぎつぎ投げてくる。10 回よけきると パンがなくなり、白い旗をふる。
-import { Group, Matrix4, Mesh, Quaternion, Vector3 } from 'three';
+import { Group, InstancedMesh, Matrix4, Mesh, Object3D, Quaternion, Vector3 } from 'three';
 import { near, mix } from './ease.js';
 
 const bones = {
@@ -7,7 +7,7 @@ const bones = {
   BrowL: 'Head', BrowR: 'Head', LidL: 'Head', LidR: 'Head',
   FootL: null, FootR: null,
 };
-const face = { lid: [-0.46, 0.42], brow: [0.44, 0.02] };
+const face = { L: { lid: [-0.34, 0.34], brow: [0.34, 0.03] }, R: { lid: [-0.40, 0.46], brow: [0.50, 0.012] } }; // ねむたそうな おもいまぶたで、にらむ
 const D = Math.PI / 180;
 const SIZE = 3.4; // ゲームでの大きさ。足が すべらないように、進む速さを直すのに使う
 const V = (x, y, z) => new Vector3(x, y, z);
@@ -22,7 +22,7 @@ const HEEL = 0.15;
 const ANKLE = 0.17;
 
 /** かごのパン。外がわから なくなる。[かたむき, かごの中の横の場所, 長さ, 前後] */
-const LOAVES = [[52, 0.12, 0.98, -0.80], [42, 0.17, 1.08, -0.67], [32, 0.16, 1.20, -0.80], [22, 0.14, 1.30, -0.67], [12, 0.10, 1.38, -0.80]]
+const LOAVES = [[72, 0.12, 0.98, -0.80], [58, 0.17, 1.10, -0.67], [45, 0.16, 1.22, -0.80], [32, 0.15, 1.34, -0.67], [20, 0.12, 1.42, -0.80]]
   .flatMap(([lean, x, long, z]) => [-1, 1].map((s) => ({ lean: s * lean, x: s * x, long, z })));
 
 /** うでの形。右 (+x) の うでで書く。at: 手首の場所 (Body から)、dir: 持ち物の向き。左は鏡にする */
@@ -33,11 +33,56 @@ const POSE = {
   high: { at: V(0.66, 0.98, 0.16), dir: V(-0.20, 1, -0.10) }, // 両手をふりあげる
   slam: { at: V(0.60, 0.22, 0.50), dir: V(0.05, -0.15, 1) },
   limp: { at: V(0.82, 0.18, 0.20), dir: V(0.55, -0.22, 0.70) },
-  flag: { at: V(0.84, 0.68, 0.24), dir: V(0.12, 1, 0.05) },
+  flag: { at: V(0.92, 0.76, 0.30), dir: V(0.40, 1, 0.22) },
+  // 投げる前の ため
+  cock: { at: V(0.80, 0.98, -0.16), dir: V(0.10, 0.70, -1) }, // 頭のうしろへ 引く
+  scoop: { at: V(0.80, 0.10, -0.20), dir: V(0.50, -0.55, -0.70) }, // 下から すくう
+  lob: { at: V(0.50, 0.94, 0.42), dir: V(0.05, 0.75, 0.80) },
+  aim: { at: V(0.62, 0.60, 0.46), dir: V(0.05, 0.55, 1) }, // めん棒で ねらいを付ける
   sorry: { at: V(0.70, 0.12, 0.30), dir: V(0.60, -0.20, 0.60) },
 };
 
-function rig({ bones, eyeUniforms, piece }) {
+const DUST = 44;
+const CRUMBS = 22;
+/** まう粉と パンくず。使いおわった つぶから、つぎに使う */
+function specks(geo, material, count, gravity) {
+  const mesh = new InstancedMesh(geo, material, count);
+  mesh.frustumCulled = false;
+  const at = new Object3D();
+  const list = Array.from({ length: count }, () => ({ p: V(0, 0, 0), v: V(0, 0, 0), age: 9, life: 1, size: 1 }));
+  let turn = 0;
+  return {
+    mesh,
+    puff(p, n, speed, up, size, life) {
+      for (let i = 0; i < n; i++) {
+        const o = list[turn = (turn + 1) % count];
+        const a = Math.random() * Math.PI * 2;
+        const k = speed * (0.4 + 0.6 * Math.random());
+        o.p.copy(p).add(at.position.set(Math.sin(a) * 0.04, 0, Math.cos(a) * 0.04));
+        o.v.set(Math.sin(a) * k, up * (0.5 + Math.random()), Math.cos(a) * k);
+        Object.assign(o, { age: 0, life: life * (0.7 + 0.6 * Math.random()), size: size * (0.6 + 0.8 * Math.random()) });
+      }
+    },
+    update(dt) {
+      list.forEach((o, i) => {
+        o.age += dt;
+        const c = Math.min(1, o.age / o.life);
+        o.v.y -= gravity * dt;
+        o.v.multiplyScalar(Math.exp(-(gravity > 1 ? 0.4 : 2.6) * dt));
+        o.p.addScaledVector(o.v, dt);
+        at.position.copy(o.p);
+        if (gravity > 1) at.position.y = Math.max(0.02, o.p.y);
+        at.rotation.set(o.age * 7 + i, i, o.age * 5);
+        at.scale.setScalar(Math.max(0.0001, o.size * (gravity > 1 ? Math.min(1, (1 - c) * 4) : Math.sin(Math.sqrt(c) * Math.PI))));
+        at.updateMatrix();
+        mesh.setMatrixAt(i, at.matrix);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+    },
+  };
+}
+
+function rig({ bones, eyeUniforms, geoOf, material, piece }) {
   const { Body, Head, Hat, Knot, Basket } = bones;
   const root = Body.parent;
   const arms = [-1, 1].map((s) => {
@@ -67,7 +112,18 @@ function rig({ bones, eyeUniforms, piece }) {
     return { ...l, p, gone: 0 };
   });
 
-  const st = { time: 0, run: 0, phase: 0, roar: 0, up: 0, toss: 0, both: false, dizzy: 0, kind: 0 };
+  const soft = material('Dust', 'Puff');
+  Object.assign(soft, { transparent: true, opacity: 0.36, depthWrite: false, roughness: 1 });
+  const flour = specks(geoOf('Puff'), soft, DUST, -0.05);
+  const crumbs = specks(geoOf('Crumb'), material('Crust', 'Crumb'), CRUMBS, 4.5);
+  root.add(flour.mesh, crumbs.mesh);
+  const sweat = [[-0.47, 0.44, 0.26], [0.47, 0.40, 0.26], [0.42, 0.56, 0.22]].map(([x_, y_, z_], i) => {
+    const p = piece('Sweat');
+    Head.add(p);
+    return { p, x: x_, y: y_, z: z_, at: i * 0.37 };
+  });
+
+  const st = { wind: 0, what: 'low', look: 0, land: false, foot: 0, dust: 0, hurt: 0, time: 0, run: 0, phase: 0, roar: 0, up: 0, toss: 0, both: false, dizzy: 0, kind: 0 };
   const [a, d, pole, elbow, x, y, z] = Array.from({ length: 7 }, () => new Vector3());
   const m = new Matrix4();
   const q = new Quaternion();
@@ -102,17 +158,33 @@ function rig({ bones, eyeUniforms, piece }) {
     grip.quaternion.setFromRotationMatrix(m.makeBasis(x.crossVectors(z, a), z, a)).premultiply(q.copy(hand.quaternion).invert());
   }
 
-  function act(dt, { walk = 0, roar = 0, raise = 0, slam = false, throwing = false, hurt = 0, dizzy = false, kind = false, stuck = 0 }) {
+  function act(dt, { walk = 0, roar = 0, raise = 0, slam = false, throwing = false, hurt = 0, dizzy = false, kind = false, stuck = 0, level = Math.floor(stuck * 2.99), enter = 1, windup = 0, next = '' }) {
     st.time += dt;
     const t = st.time;
     st.run = near(st.run, Math.min(1, Math.max(0, walk) / 2), 9, dt);
     st.roar = near(st.roar, roar, 8, dt);
     st.up = near(st.up, raise, 12, dt);
+    st.wind = near(st.wind, windup, 15, dt);
+    if (windup > 0 && next) st.what = next;
     if (slam || throwing) { st.both = slam && st.up > 0.3; st.toss = 1; } else st.toss = Math.max(0, st.toss - dt * 1.9);
     st.dizzy = near(st.dizzy, dizzy ? 1 : 0, 10, dt);
     st.kind = near(st.kind, kind ? 1 : 0, 6, dt);
     const { run, dizzy: dz, kind: k } = st;
     const open = Math.max(dz, k, hurt);
+    const wind = st.wind * (1 - dz) * (1 - k) * (st.toss > 0 ? 0 : 1);
+    const lob = st.what === 'bar';
+    // とうじょう: どすんと とびおりて 粉がまい、両手をあげて いばる
+    const come = (from, to) => Math.min(1, Math.max(0, (enter - from) / (to - from)));
+    const fall = 1.7 * (1 - come(0, 0.34) ** 2);
+    const land = enter < 1 && enter > 0.34 ? Math.exp(-(enter - 0.34) * 9) * Math.cos((enter - 0.34) * 22) : 0;
+    const boast = enter < 1 ? Math.sin(Math.PI * come(0.46, 1)) : 0;
+    if (enter < 0.34) st.land = true;
+    else if (st.land) {
+      st.land = false;
+      flour.puff(a.set(0, 0.08, 0.1), 26, 1.5, 0.35, 2.6, 0.9);
+    }
+    // のこりが少ないと、かごを ちらちら ふりかえる
+    st.look = near(st.look, level >= 2 && !dizzy && !kind && wind < 0.1 && Math.sin(t * 1.7) > 0.72 ? 1 : 0, 9, dt);
 
     // --- 足どり。ついている足は、進む速さと同じだけ うしろへ送る ---
     const v = Math.max(0, walk) / SIZE;
@@ -138,28 +210,34 @@ function rig({ bones, eyeUniforms, piece }) {
       const edge = tip > 0 ? TOE : -HEEL; // つま先・かかとを軸に かたむける
       const [sn, cs] = [Math.sin(tip), Math.cos(tip)];
       const { rest } = foot.userData;
-      foot.position.set(rest.x, rest.y + fy * run - ANKLE + ANKLE * cs + edge * sn, rest.z + fz * run + edge + ANKLE * sn - edge * cs);
+      foot.position.set(rest.x, rest.y + fall + fy * run - ANKLE + ANKLE * cs + edge * sn, rest.z + fz * run + edge + ANKLE * sn - edge * cs);
       foot.rotation.x = tip;
     }
+
+    const step = Math.floor(st.phase * 2); // 足がつくたびに、粉が まう
+    if (step !== st.foot && run > 0.5) flour.puff(a.set(step ? -0.27 : 0.27, 0.05, 0.12), 3, 0.35, 0.18, 1.0, 0.55);
+    st.foot = step;
 
     // --- 体。ふんだ足に おなかの重さが のって沈み、肩は足と反対にゆれる ---
     const breath = Math.sin(t * 2.2);
     const drop = Math.cos(2 * turn - 1.1);
     const toss = st.toss > 0 ? Math.sin(Math.min(1, (1 - st.toss) * 2.6 + 0.35) * Math.PI) : 0; // 投げる いきおい
     const { rest } = Body.userData;
-    Body.position.set(rest.x + 0.055 * run * side, rest.y - 0.038 * run * drop + 0.006 * breath - 0.02 * dz, rest.z);
+    Body.position.set(rest.x + 0.055 * run * side, rest.y - 0.038 * run * drop + 0.006 * breath - 0.02 * dz + fall - 0.10 * land - 0.045 * wind, rest.z);
     Body.rotation.set(
-      0.10 * run + 0.10 * st.roar - 0.14 * st.up + 0.24 * toss - 0.26 * hurt + 0.12 * k * Math.max(0, Math.sin(t * 2.6)),
-      0.17 * run * swing + (st.both ? 0 : 0.34) * toss,
+      0.10 * run + 0.10 * st.roar - 0.14 * st.up + (lob ? -0.10 : 0.24) * toss + (lob ? 0.16 : -0.10) * wind - 0.26 * hurt - 0.10 * boast + 0.12 * k * Math.max(0, Math.sin(t * 2.6)),
+      0.17 * run * swing + (st.both ? 0 : 0.34) * toss - (st.what === 'wall' ? 0 : 0.42) * wind - 0.12 * st.look,
       -0.095 * run * side + 0.10 * dz * (1 - k) * Math.sin(t * 3.4) + 0.05 * k * Math.sin(t * 5),
     );
-    const squash = 0.018 * run * drop + 0.05 * hurt + 0.006 * breath;
+    const squash = 0.018 * run * drop + 0.05 * hurt + 0.006 * breath + 0.10 * land + 0.035 * wind;
     Body.scale.set(1 + squash, 1 - squash, 1 + squash);
-    Head.rotation.set(-0.06 * run - 0.04 * st.roar + 0.10 * st.up - 0.10 * toss - 0.10 * hurt + 0.10 * k * Math.max(0, Math.sin(t * 2.6)), -0.13 * run * swing - 0.2 * toss * (st.both ? 0 : 1), 0.065 * run * side + 0.17 * dz * (1 - k) * Math.sin(t * 3.4 + 0.8));
+    Head.rotation.set(-0.06 * run - 0.04 * st.roar + 0.10 * st.up - 0.10 * toss - 0.10 * hurt + 0.10 * k * Math.max(0, Math.sin(t * 2.6)), -0.13 * run * swing - 0.2 * toss * (st.both ? 0 : 1) + (st.what === 'wall' ? 0 : 0.36) * wind - 0.75 * st.look, 0.065 * run * side + 0.17 * dz * (1 - k) * Math.sin(t * 3.4 + 0.8));
     Hat.rotation.set(-0.05 * run * Math.sin(2 * turn - 1.6) - 0.12 * hurt, 0, 0.05 * run * side + 0.10 * dz * Math.sin(t * 3.4 + 1.6) - 0.10 * Math.max(dz, k));
-    Hat.position.y = Hat.userData.rest.y + 0.012 * run * Math.max(0, Math.sin(2 * turn - 2)) + 0.05 * hurt;
+    Hat.rotation.x -= 0.10 * wind;
+    Hat.position.y = Hat.userData.rest.y + 0.16 * Math.max(0, -land) + 0.10 * fall + 0.012 * run * Math.max(0, Math.sin(2 * turn - 2)) + 0.05 * hurt;
     Knot.rotation.set(-0.25 * run * Math.max(0, drop), 0, 0.10 * Math.sin(t * 4.3));
-    Basket.rotation.set(0.035 * run * Math.sin(2 * turn - 2), 0, 0.045 * run * Math.sin(turn - 0.7));
+    const light = 1 + 1.3 * stuck; // 軽くなった かごは、よく はねる
+    Basket.rotation.set(0.10 * toss - 0.06 * wind + 0.035 * light * run * Math.sin(2 * turn - 2), 0, 0.045 * light * run * Math.sin(turn - 0.7));
 
     // --- うで ---
     for (const arm of arms) {
@@ -167,11 +245,12 @@ function rig({ bones, eyeUniforms, piece }) {
       lean(arm, mine ? POSE.club : POSE.pin, 1);
       arm.at.z += arm.s * -0.13 * run * swing;
       arm.at.y += 0.030 * run * Math.sin(2 * turn - 1.8) + 0.012 * breath + 0.05 * st.roar;
-      lean(arm, POSE.high, st.up);
+      if (st.what !== 'wall') lean(arm, mine ? (lob ? POSE.scoop : POSE.cock) : POSE.aim, wind);
+      lean(arm, POSE.high, Math.max(st.up, boast, st.what === 'wall' ? wind : 0));
       if (st.toss > 0 && (mine || st.both)) {
         const c = 1 - st.toss;
         const go = Math.min(1, c / 0.12) * (1 - Math.min(1, Math.max(0, (c - 0.40) / 0.50)) ** 2); // さっと ふりおろし、ゆっくり もどす
-        lean(arm, st.both ? POSE.slam : POSE.throw, go);
+        lean(arm, st.both ? POSE.slam : lob ? POSE.lob : POSE.throw, go);
       }
       lean(arm, POSE.limp, dz * (1 - k));
       lean(arm, mine ? POSE.flag : POSE.sorry, k);
@@ -185,12 +264,13 @@ function rig({ bones, eyeUniforms, piece }) {
     // --- パン。よけられるたびに、かごから 1 本ずつ飛んでいく ---
     const used = Math.round(stuck * loaves.length);
     loaves.forEach((l, i) => {
-      l.gone = near(l.gone, i < used ? 1 : 0, 6, dt);
+      if (i < used && l.gone === 0 && !dizzy && !kind) crumbs.puff(a.set(l.x + Math.sin(l.lean * D) * 0.7, 0.95 + Math.cos(l.lean * D) * 0.6, -0.55), 6, 0.7, 1.3, 1.3, 0.9);
+      l.gone = i < used ? Math.min(1, l.gone + dt * 1.7) : 0;
       const w = (l.lean + 1.6 * run * Math.sin(2 * turn - 2.2 + i)) * D;
-      const out = l.gone * 0.75;
-      l.p.position.set(l.x - Math.sin(-w) * out, 0.16 + Math.cos(w) * out, l.z + 0.50);
-      l.p.rotation.set(-0.05, ((i % 3) - 1) * 0.55, -w);
-      const size = Math.max(0.001, Math.min(1, (1 - l.gone) * 2.2));
+      const out = l.gone * 1.5; // くるくる回りながら、上へ とび出す
+      l.p.position.set(l.x - Math.sin(-w) * out, 0.16 + Math.cos(w) * out - 0.5 * l.gone * l.gone, l.z + 0.50);
+      l.p.rotation.set(-0.05 - 5 * l.gone, ((i % 3) - 1) * 0.55, -w);
+      const size = Math.max(0.001, Math.min(1, (1 - l.gone) * 3));
       l.p.scale.set(size, size * l.long, size);
       l.p.visible = l.gone < 0.98;
     });
@@ -210,18 +290,47 @@ function rig({ bones, eyeUniforms, piece }) {
       leg.quaternion.setFromUnitVectors(DOWN, a.normalize());
     }
 
+    // --- 粉とパンくず ---
+    if (slam || throwing) {
+      crumbs.puff(a.copy(left.at).setY(left.at.y + 0.4), 5, 0.6, 1.0, 1.2, 0.9);
+      flour.puff(a, 6, 0.5, 0.25, 1.5, 0.7);
+      if (st.both) flour.puff(a.set(0.6, 0.6, 0.5), 8, 0.7, 0.25, 1.8, 0.8);
+    }
+    if (hurt > 0.5 && st.hurt <= 0.5) flour.puff(a.set(0, 0.85, 0.5), 14, 1.1, 0.5, 2.0, 0.8);
+    st.hurt = hurt;
+    st.dust += dt * (1 + 2 * wind);
+    if (st.dust > 0.34 && enter > 0.5) { // 手と 前かけから、いつも少し こぼれる
+      st.dust = 0;
+      const arm = Math.random() < 0.5 ? left : right;
+      flour.puff(a.copy(arm.at).setY(arm.at.y + 0.30), 1, 0.12, -0.10, 1.0, 1.1);
+    }
+    flour.update(dt);
+    crumbs.update(dt);
+    // あせ。パンが のこり少なくなると とぶ
+    const fret = level >= 2 && !kind ? 1 : 0;
+    for (const o of sweat) {
+      o.at = (o.at + dt * 1.1) % 1;
+      const far = 1 + 0.45 * o.at;
+      o.p.position.set(o.x * far * 1.18, o.y + 0.26 * o.at - 0.42 * o.at * o.at, o.z * far);
+      o.p.rotation.z = -Math.sign(o.x) * (0.9 - 1.4 * o.at);
+      o.p.scale.setScalar(Math.max(0.001, fret * 1.3 * Math.sin(Math.min(1, o.at * 1.15) * Math.PI)));
+      o.p.visible = Boolean(fret) && dz < 0.5;
+    }
+
     // --- 顔 ---
+    const worry = 0.8 * Math.max(st.look, level >= 2 ? 0.45 * (1 - wind) : 0);
     for (const [s, name] of [[-1, 'L'], [1, 'R']]) {
       const blink = open < 0.1 && Math.sin(t * 0.9) > 0.997 ? 1 : 0;
-      bones[`Lid${name}`].rotation.set(mix(mix(face.lid[0], -1.25, open), 0.5, blink), 0, s * face.lid[1] * (1 - open));
+      bones[`Lid${name}`].rotation.set(mix(mix(face[name].lid[0] + 0.12 * wind - 0.16 * worry, -1.25, open), 0.5, blink), 0, s * face[name].lid[1] * (1 - open));
       const brow = bones[`Brow${name}`];
-      brow.rotation.z = s * mix(face.brow[0], -0.25, open);
-      brow.position.y = brow.userData.rest.y - mix(face.brow[1], -0.02, open);
-      bones[`Mus${name}`].rotation.z = s * (0.05 * Math.sin(t * 3.1) + 0.07 * run * drop + 0.16 * st.roar - 0.42 * Math.max(dz, k)); // 負けると、ひげも たれる
+      brow.rotation.z = s * mix(face[name].brow[0] + 0.10 * wind + 0.06 * level * (1 - worry), -0.25, Math.max(open, worry));
+      brow.position.y = brow.userData.rest.y - mix(face[name].brow[1], -0.02, Math.max(open, 0.6 * worry));
+      bones[`Mus${name}`].rotation.z = s * (0.05 * Math.sin(t * 3.1) + 0.07 * run * drop + 0.16 * st.roar + 0.12 * wind + 0.2 * boast - 0.42 * Math.max(dz, k)); // 負けると、ひげも たれる
     }
     eyeUniforms.uEyeMood.value.set(k, Math.max(hurt * (1 - dz), 0.3) * (1 - k) * (1 - dz), dz * (1 - k));
     eyeUniforms.uSpin.value = (t * 0.9) % 1;
   }
+  act.dispose = () => { flour.mesh.dispose(); crumbs.mesh.dispose(); };
   return act;
 }
 
@@ -230,7 +339,7 @@ function rolling({ geoOf, material }) {
   const root = new Group();
   const loaf = new Group();
   const R = 0.475;
-  const mesh = new Mesh(geoOf('Roll'), material('Skin'));
+  const mesh = new Mesh(geoOf('Roll'), material('Crust', 'Roll'));
   mesh.castShadow = mesh.receiveShadow = true;
   loaf.add(mesh);
   loaf.position.y = R;
@@ -241,7 +350,11 @@ function rolling({ geoOf, material }) {
 
 export default {
   url: new URL('../models/boss_paris.glb', import.meta.url).href,
-  surface: { Leather: 'coat', Body_Skin: 'cotton', Upper_Skin: 'cotton', Fore_Skin: 'cotton', Hat_Skin: 'cotton', Knot_Skin: 'cotton', Leg_Skin: 'twill', Flag_Skin: 'cotton', Skin: 'crust', Pin_Shiny: 'wood', Rack_Shiny: 'wood', Gold: 'metal' },
+  surface: {
+    Coat: ['coat', { size: 0.52, depth: 1.0 }], Skin: ['cotton', { size: 0.8, depth: 0.7 }], Leg_Skin: 'twill',
+    MusL_Leather: ['coat', { size: 0.35, depth: 0.5 }], MusR_Leather: ['coat', { size: 0.35, depth: 0.5 }], Body_Leather: ['leather', { size: 0.6 }],
+    Crust: 'crust', Loaf_Crust: ['crust', { size: 0.7 }], Wood: ['wood', { size: 0.7 }], Wicker: ['wood', { size: 0.35, depth: 0.6 }], Gold: 'metal', Steel: ['metal', { size: 0.5 }],
+  },
   sway: 1.1,
   bones,
   glow: 0xb8743c,

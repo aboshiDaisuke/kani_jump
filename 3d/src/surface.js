@@ -89,7 +89,7 @@ const KINDS = {
   // にぎって固めた雪。つぶが きらめく
   snow: { size: 0.50, depth: 0.9, glint: 1, at(u, v) {
     const lump = cloud(u, v, 7), c = cells(u, v, 34, 4), grain = 1 - clamp(c.near);
-    return { h: lump * 1.4 + grain * 0.35, t: 0.88 + 0.12 * lump + 0.05 * grain, r: c.id > 0.86 ? 0.02 : 0.85 };
+    return { h: lump * 1.4 + grain * 0.35, t: 0.88 + 0.12 * lump + 0.05 * grain, r: c.id > 0.86 ? 0.02 + 0.83 * smooth(clamp(c.near * 2.4)) : 0.85 };
   } },
   // すけた氷。中に ひびが走る
   ice: { size: 0.50, depth: 0.5, at(u, v) {
@@ -204,7 +204,7 @@ export function addSurface(material, name, { size = 1, depth = 1 } = {}, isLite 
         vec3 fineEye = normalize( vViewPosition );
         float fineRim = 1.0 - saturate( dot( normal, fineEye ) );
         totalEmissiveRadiance += diffuseColor.rgb * uFineSet.z * fineRim * fineRim * fineRim * 0.8; // 布のふちが、うっすら明るい
-        totalEmissiveRadiance += vec3( 0.75, 0.9, 1.0 ) * uFineSet.w * step( fine.a, 0.22 ) * pow( saturate( sin( dot( floor( fineP * 34.0 ), vec3( 12.9, 78.2, 37.7 ) ) + dot( fineEye, vec3( 40.0 ) ) ) ), 6.0 ) * 0.9; // 雪のきらめき`);
+        totalEmissiveRadiance += vec3( 0.75, 0.9, 1.0 ) * uFineSet.w * smoothstep( 0.42, 0.16, fine.a ) * pow( saturate( sin( dot( fineP, vec3( 12.9, 17.2, 14.7 ) ) + dot( fineEye, vec3( 40.0 ) ) ) ), 6.0 ) * 0.7; // 雪のきらめき`);
   };
   return material;
 }
