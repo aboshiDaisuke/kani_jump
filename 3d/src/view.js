@@ -338,6 +338,7 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
     v.root.scale.setScalar(1);
     v.born = null;
     v.landed = 0;
+    v.pulled = false;
     if (!pool.has(v.key)) pool.set(v.key, []);
     pool.get(v.key).push(v);
   }
@@ -801,6 +802,11 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
             shake = Math.min(1.2, Math.max(shake, beat ? 0.08 : 0.22));
           }
         } else if (o.kind === 'low') v.root.rotation.y = Math.sin(age * 7) * 0.10; // 書類やゴミぶくろは、すべってくる
+      }
+      if (o.under && !v.pulled && s.boss?.by === 'slide') { // すべりぬけて、コンセントが ぬけた
+        v.pulled = true;
+        fx.burst(o.x, 1.1, z, ['#fff27a', '#27e0d0', '#ff4fa3'], 26, 8);
+        fx.ring(o.x, 1.1, z, { size: 4 });
       }
       v.root.visible = !(SOLID.has(o.kind) && swallowsLens(v, 0.4));
       v.stamp = clock;
