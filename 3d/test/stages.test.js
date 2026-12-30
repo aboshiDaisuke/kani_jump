@@ -148,6 +148,31 @@ test('ネコ部長: 当てるたびに技が増え、さいごは ふんづけ�
   assert.ok(step(0.8).some((e) => e.type === 'bossDown'));
 });
 
+test('タコ船長: 足が近くにあれば、いつ とんでも ふめる。8 本で勝ち、けいとだまは出ない', () => {
+  const stage = stageById('boss-beach');
+  for (const early of [0.35, 0.5, 0.65, 0.8, 0.95]) {
+    const run = createRun({ seed: stage.seed, stage });
+    const s = run.state;
+    const foot = () => s.obstacles.find((o) => o.kind === 'critter' && o.state === 'on' && o.home > s.travel);
+    s.safe = 1e9;
+    while (s.phase !== 'run' || !foot()) run.step(DT);
+    s.safe = 0;
+    s.obstacles = [foot()];
+    s.player.lane = foot().lane;
+    s.player.x = foot().x;
+    while ((foot().home - s.travel) / s.speed > early) run.step(DT);
+    const events = [...run.step(DT, { actions: ['jump'] })];
+    for (let i = 0; i < 70; i++) events.push(...run.step(DT));
+    assert.deepEqual(events.filter((e) => e.type === 'bossHit').map((e) => e.hp), [7], `${early} 秒前`);
+  }
+  for (let seed = 1; seed <= 12; seed++) {
+    const { s, events } = play({ ...stage, seed }, 'pink');
+    assert.equal(s.phase, 'cleared', `種 ${seed}: ${s.hitBy}`);
+    assert.deepEqual(events.filter((e) => e.type === 'bossTrick').map((e) => e.level), [1, 2]);
+    assert.ok(!events.some((e) => e.type === 'yarnThrown' || e.type === 'bossLast'));
+  }
+});
+
 test('ボス: 落としてくる物は、見えてから 1.4 秒より前に ぶつからない', () => {
   for (const stage of ROUTE.filter((s) => s.boss)) {
     const run = createRun({ seed: stage.seed, stage });

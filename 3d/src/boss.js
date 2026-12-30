@@ -41,8 +41,8 @@ export function loadBoss(id) {
 /** そのボスが道に出す物の種類 */
 export const dropsOf = (id) => Object.keys(BOSSES[id]?.drops ?? {});
 export const dropStyle = (id, kind) => BOSSES[id].drops[kind];
-/** ボスの足どり (view.js の MOVES が選ぶ) */
-export const movesOf = (id) => BOSSES[id].moves;
+/** 左右に ゆれる広さ (m) */
+export const swayOf = (id) => BOSSES[id].sway ?? 0;
 const geoOf = (id) => (bone) => loaded[id].parts.find((p) => p.bone === bone).geo;
 const material = (kind) => shared[kind];
 export const hasDrop = (id, kind) => bossReady(id) && Boolean(BOSSES[id].drops[kind]);

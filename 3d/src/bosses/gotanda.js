@@ -86,7 +86,6 @@ function rig({ bones, eyeUniforms }) {
 
 export default {
   url: new URL('../models/boss_gotanda.glb', import.meta.url).href,
-  moves: 'charge',
   bones,
   glow: 0xf0953a, // 目玉のふちに うつる、顔の色
   eye: { x: 0.205, y: 1.585, z: 0.395, r: 0.155, tilt: 0.087, glint: '0.13' }, // Blender の側の EYE_AT・EYE_R と同じ。glint: 窓の光の高さ (まぶたに切られない所)

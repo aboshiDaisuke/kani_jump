@@ -300,6 +300,9 @@ const NO_LETTERS = { late: () => false, at: () => null };
  * ends(): { goal: 門のある距離, treat: ここから先は貝がらだけ }
  * extra(d): いつものアイテムより先に置く物 (おまもり・けいとだま)。なければ null
  */
+/** ボスの技の段 (0〜2)。勝つまでを 3 つに分けて、1 つずつ増える */
+const trickOf = (b) => Math.floor(((b.max - Math.max(1, b.hp)) * 3) / b.max);
+
 function createTrack(random, startDist, difficulty, letters, ends, extra) {
   const { tempo, gap, ramp, streak, tierWeight, focus = '' } = difficulty;
   const loved = (p) => (focus && p.pattern.rows.some((r) => [...r].some((c) => focus.includes(c))) ? 6 : 1); // その面の主役の障害物
@@ -321,7 +324,7 @@ function createTrack(random, startDist, difficulty, letters, ends, extra) {
     const letter = letters().late(dist);
     const low = letter && letters().low;
     const { goal, boss } = ends();
-    const tier = boss?.tricks ? boss.max - Math.max(1, boss.hp) : tierAt(dist, difficulty);
+    const tier = boss?.tricks ? trickOf(boss) : tierAt(dist, difficulty);
     const boundary = goal < Infinity ? goal : (worldIndexAt(dist) + 1) * WORLD_LENGTH;
     const starving = letter || dist > s.nextPowerAt + 90;
     // 世界の変わり目と、障害物が続いたあとは、ひとやすみ
@@ -457,7 +460,7 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
     goal: Infinity, // 門のある距離
     treat: Infinity, // ここから門までは、貝がらだけ
     leg: 0, // いくつ区切りを こえたか
-    boss: stage?.boss ? { hp: stage.boss.hp, max: stage.boss.hp, x: 0, gap: BOSS.lead * difficulty.startSpeed, dizzy: 0, flying: [], leaving: false, tricks: Boolean(stage.boss.tricks), last: false, leap: 0, misses: 0 } : null,
+    boss: stage?.boss ? { hp: stage.boss.hp, max: stage.boss.hp, x: 0, gap: BOSS.lead * difficulty.startSpeed, dizzy: 0, flying: [], leaving: false, tricks: Boolean(stage.boss.tricks), by: stage.boss.by, last: false, leap: 0, misses: 0 } : null,
     safe: 0, // 無敵の残り秒数
     combo: { count: 0, left: 0, multiplier: 1 },
     chain: 0, // 地面におりずに踏んだ数
@@ -490,7 +493,7 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
   let charmAt = stage ? stage.length / 2 : startDist + CHARM.first; // つぎの おまもりを置く距離
   let yarnAt = BOSS.first;
   function extra(d, y, power) {
-    if (s.boss?.hp && d >= yarnAt && y < 1) {
+    if (s.boss?.hp && s.boss.by === 'yarn' && d >= yarnAt && y < 1) {
       yarnAt = d + BOSS.every;
       return 'yarn';
     }
@@ -588,6 +591,20 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
     bounceOff(player, o, s.obstacles, s.travel, s.speed);
     emit('stomped', { id: o.id, x: o.x, d: o.d, chain: s.chain, gained });
     learn(o.kind);
+    trample(o);
+  }
+
+  /** ふんで勝つボスのとき。少し早く・おそく とんでも、すぐ先の足の ちょうど上に落ちる高さで とぶ */
+  function aimAtFoot() {
+    if (s.boss?.by !== 'stomp' || !s.boss.hp) return;
+    const foot = s.obstacles.find((o) => o.kind === 'critter' && o.state === 'on' && o.lane === player.lane && o.home > s.travel);
+    const t = foot ? (foot.home - s.travel) / s.speed : 0;
+    if (t > BOSS.aim[0] && t < BOSS.aim[1]) player.vy = (PHYSICS.gravity * t) / 2 + (OBSTACLES.critter.top * 0.6) / t;
+  }
+
+  /** 道に出ている ボスの体の一部を ふんだ */
+  function trample(o) {
+    if (o.kind === 'critter' && s.boss?.by === 'stomp' && s.boss.hp) hurtBoss(s.boss, 0.6);
   }
 
   function nearMiss(o) {
@@ -660,7 +677,11 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
   }
 
   function touch(o, dt) {
-    if (s.powers.fever || s.safe > 0) return smash(o, Boolean(s.powers.fever));
+    if (s.powers.fever || s.safe > 0) {
+      smash(o, Boolean(s.powers.fever));
+      if (s.powers.fever) trample(o);
+      return undefined;
+    }
     if (OBSTACLES[o.kind].stomp && canStomp(player)) return stomp(o);
     // 横から壁にぶつかったときは、元のレーンへはじかれるだけ
     if (o.enterAt < s.time - 2 * TICK && o.touch === 0 && player.x !== LANES[player.lane] && player.fromLane !== o.lane) {
@@ -811,16 +832,21 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
     b.flying = b.flying.map((left) => left - dt);
     if (b.flying[0] > 0 || !b.flying.length) return undefined;
     b.flying.shift();
+    return hurtBoss(b, BOSS.dizzy);
+  }
+
+  function hurtBoss(b, dizzy) {
+    const trick = trickOf(b);
     b.hp -= 1;
-    b.dizzy = BOSS.dizzy;
+    b.dizzy = dizzy;
     addScore(SCORE.boss);
     emit('bossHit', { hp: b.hp, x: b.x, gap: b.gap });
     if (b.hp) {
-      if (b.tricks) nextTrick(b);
+      if (b.tricks && trickOf(b) > trick) nextTrick(b);
       return undefined;
     }
     b.flying = [];
-    if (b.tricks) {
+    if (b.tricks && b.by === 'yarn') {
       b.last = true;
       s.treat = s.dist; // ここからは貝がらだけ
       for (const o of s.obstacles) if (o.state === 'on') smash(o, false);
@@ -838,7 +864,7 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
     s.items = s.items.filter((i) => i.d < from);
     track.rewind(from - s.origin);
     yarnAt = s.dist + BOSS.every * 0.9;
-    emit('bossTrick', { level: b.max - b.hp });
+    emit('bossTrick', { level: trickOf(b) });
   }
 
   /** さいごの 1 回。目を回して立ちどまるので、走りついて とべば、頭に とびのって ふんづける。のがしても、いたくない */
@@ -954,6 +980,7 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
     }
     rescue(action);
     pressVertical(player, action, ability, ev);
+    if (action === 'jump' && ev.at(-1)?.type === 'jumped') aimAtFoot();
   }
 
   // ---- れんしゅう ----

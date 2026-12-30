@@ -1,4 +1,4 @@
-"""オオダコ船長 (海のボス) のモデルを作るスクリプト
+"""タコ船長 (海のボス) のモデルを作るスクリプト
 
     blender -b --factory-startup -P blender/build_boss_beach.py -- src/models/boss_beach.glb
 
@@ -28,7 +28,7 @@ def skin(p):
     c = mix(DEEP, SKIN, clamp((p[1] - 0.45) / 0.7 + 0.25 * speckle(p, 3)))
     for q, r in SPOTS:
         d = np.linalg.norm(np.array(p) - q)
-        c = mix(c, SPOT, clamp((r - d) / 0.016))
+        c = mix(c, SPOT, clamp((r - d) / 0.030 + 0.5))
     return c
 
 
@@ -40,7 +40,7 @@ def make_head():
              ball("neck", O, (0, 0.76, 0.02), (0.400, 0.260, 0.360), None, (1, 1, 1), 28, 16)]
     for s in (-1, 1):
         lumps.append(ball("cheek", O, (s * 0.30, 0.98, 0.26), (0.220, 0.180, 0.200), None, (1, 1, 1), 24, 14))
-    head = thin(blend(lumps, 0.020, 8), 16000)
+    head = thin(blend(lumps, 0.020, 8), 26000)
     tree = bvh_of([head])
     put("Head", "Skin", paint(head, skin))
     eyelids(tree, 0.215, 1.235, 0.165, mix(SKIN, DEEP, 0.45), srgb(0x2C0F48), "Skin", srgb(0x2C0F48), sink=0.20, brow=0.070)

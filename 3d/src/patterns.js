@@ -109,6 +109,18 @@ export const PATTERNS = [
   { id: 'nekoRestSide', neko: 0, rest: true, rows: ['o..', '.o.', '..o', '..P', '...'] },
   { id: 'nekoRestHop', neko: 0, rest: true, rows: ['.o.', '...', '.j.', '...', '.P.'] },
 
+  // ---- タコ船長 だけ (c = 砂から出た足の先、W = 立ちふさがる足)。段は、ふんだ数で上がる ----
+  { id: 'takoOne', tako: 0, rows: ['.o.', '...', '.c.', '...', '...', '.P.'] },
+  { id: 'takoSide', tako: 0, rows: ['o..', '...', 'c..', '...', '...', 'P..'] },
+  { id: 'takoWalls', tako: 0, rows: ['o..', 'oWW', 'o..', '...', 'c..', '...', '...', 'P..'] },
+  { id: 'takoGuard', tako: 1, rows: ['.o.', '...', 'WcW', '...', '...', '.P.'] },
+  { id: 'takoBeside', tako: 1, rows: ['..o', '...', 'WWc', '...', '...', '..P'] },
+  { id: 'takoTwice', tako: 2, rigid: true, rows: ['.o.', '...', '.c.', '...', '...', '.c.', '...', '...', '.P.'] },
+  { id: 'takoDoors', tako: 2, rigid: true, rows: ['.o.', '...', 'WcW', '...', '...', 'WcW', '...', '...', '.P.'] },
+  { id: 'takoRest', tako: 0, rest: true, rows: ['.o.', '.o.', '.P.', '.o.'] },
+  { id: 'takoRestSide', tako: 0, rest: true, rows: ['o..', '.o.', '..o', '..P', '...'] },
+  { id: 'takoRestHop', tako: 0, rest: true, rows: ['.o.', '...', '.j.', '...', '.P.'] },
+
   // ---- ひとやすみ (障害物なし) ----
   { id: 'restLine', tier: 0, easy: 0, rest: true, rows: ['.o.', '.o.', '.o.', '.o.', '.P.', '.o.', '.o.'] },
   { id: 'restWave', tier: 0, easy: 0, rest: true, rows: ['o..', 'o..', '.o.', '.o.', '..o', '..o', '..P', '...'] },

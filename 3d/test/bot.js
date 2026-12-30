@@ -90,13 +90,13 @@ function plan(start, ability, prefer) {
 }
 
 /** 余裕の大きい順に探す */
-function firstPlan(sim, ability, prefer) {
+function firstPlan(sim, ability, prefer, hasty = true) {
   for (const margin of MARGINS) {
     const path = plan({ ...sim, margin }, ability, prefer);
     if (!path) continue;
     // 人は最後の瞬間まで待たない。もうすぐ要る操作は、いまして平気なら先にする
     const soon = path[0] ? null : path.slice(1, 3).find(Boolean);
-    if (!soon) return path;
+    if (!soon || !hasty) return path;
     const early = plan({ ...sim, margin }, ability, (a) => (a === soon ? 0 : a === null ? 1 : 2));
     return early[0] === soon ? early : path;
   }
@@ -130,7 +130,13 @@ export function createBot({ color = 'pink', greedy = false, reaction = REACTION,
     }
     if (!advance(sim, null, ability, reaction - (now - frame) / FPS, false)) return null;
     const near = (from, to) => (i) => i.d - s.travel > from && i.d - s.travel < to;
-    const target = greedy ? (s.items.filter((i) => i.kind === 'letter' || i.kind === 'yarn').find(near(0, 40)) ?? s.items.find(near(6, 22)))?.lane : undefined;
+    // ふんで勝つボスは、足のレーンへ寄って、上に落ちるように とぶ
+    const foot = s.boss?.by === 'stomp' && s.boss.hp ? s.obstacles.find((o) => o.kind === 'critter' && o.state === 'on' && near(3, 40)({ d: o.d })) : null;
+    if (foot && foot.lane === sim.p.lane && sim.p.mode !== 'air') {
+      const t = (foot.d - sim.travel) / s.speed;
+      return t > 0.35 && t < 0.9 ? 'jump' : firstPlan(sim, ability, (a) => (a === null ? 0 : 1), false)?.[0] ?? null;
+    }
+    const target = foot ? foot.lane : greedy ? (s.items.filter((i) => i.kind === 'letter' || i.kind === 'yarn').find(near(0, 40)) ?? s.items.find(near(6, 22)))?.lane : undefined;
     const prefer = (a) => {
       if (target === undefined || target === sim.p.lane) return a === null ? 0 : 1;
       const want = target < sim.p.lane ? 'left' : 'right';

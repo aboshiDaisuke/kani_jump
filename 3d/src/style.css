@@ -857,6 +857,9 @@ h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-heigh
 .boss-bar .icon { width: 22px; height: 22px; }
 .boss-bar #boss-hp > span:not(.on) { opacity: 0.28; filter: grayscale(1); }
 .boss-bar #boss-hp > span.on { animation: bump 0.4s; }
+.boss-bar #boss-hp > span:nth-child(n + 2):nth-last-child(n + 1) { margin-left: var(--lap, 0); }
+.boss-bar:has(#boss-hp > span:nth-child(6)) { --lap: -6px; } /* 数の多いボスは、小さくして少し重ねる */
+.boss-bar:has(#boss-hp > span:nth-child(6)) .icon { width: 16px; height: 16px; }
 .charms { display: flex; gap: 2px; margin-left: 4px; }
 .charms .icon { width: 32px; height: 32px; }
 .charms span { filter: drop-shadow(0 2px 2px rgba(58, 24, 14, 0.45)); }

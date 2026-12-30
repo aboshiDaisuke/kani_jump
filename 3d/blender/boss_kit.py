@@ -83,12 +83,12 @@ def grin(tree, bn, y, w, h, dark, teeth=6, lift=0.05, gold=None, x0=0.0):
     box_uv(o, FELT_SIZE)
     put(bn, "Shiny", paint(o, lambda p: srgb(0x4A0C1C) if p[1] > y - h * 0.62 else srgb(0xD8506A)))
     ring = [on(tree, x0 + u * w, top(u), 0.010) for u in np.linspace(-1, 1, 26)] + [on(tree, x0 + u * w, low(u), 0.010) for u in np.linspace(1, -1, 26)[1:-1]]
-    put(bn, "Felt", tube("lips", O, ring, 0.0135, mats["Felt"], dark, nv=7, close=True))
+    put(bn, "Felt", tube("lips", O, ring, 0.0150, mats["Felt"], dark, nv=7, close=True))
     step = 2 / teeth
     for i in range(teeth):
         u = -1 + step * (i + 0.5)
         size = min(h * 0.62, (top(u) - low(u)) * 0.75)
-        a, d, t = (on(tree, x0 + q * w, top(q) - e, 0.012 + 0.006 * (e > 0)) for q, e in ((u - step * 0.44, 0), (u + step * 0.44, 0), (u, size)))
+        a, d, t = (on(tree, x0 + q * w, top(q) - e, 0.004 + 0.016 * (e > 0)) for q, e in ((u - step * 0.44, 0), (u + step * 0.44, 0), (u, size)))
         mid = (a + d) / 2
         path = [mid + (t - mid) * q for q in np.linspace(-0.08, 1, 7)]
         half = np.linalg.norm(d - a) / 2

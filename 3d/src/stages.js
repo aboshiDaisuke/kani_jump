@@ -142,11 +142,12 @@ export const STAGES = ALL.map(({ id, key, chapter, world, t, name, length, deck,
  * 章の終わりの、とくべつな 2 面。5 面をクリアするとボス、ボスに勝つとボーナス。
  * ボスは、その世界の仲間の おおきな子。hp 回 けいとだまを当てると勝ち (length は、負けたときの目安だけ)
  * tricks: 得意技の名前 (patterns.js の部品の段の名前)。当てるたびに技が 1 つ増え、さいごは ふんづけて勝つ。書いていないボスは、その章の部品を使う
+ * by: 当て方。yarn = けいとだまを取って なげかえす、stomp = 道に出てくる体の一部を ふんづける (hp 回ふめば勝ち)。tip: 面をえらぶ画面の ひとこと
  * ボーナスは、ぶつかっても平気。shells = 貝がらだけの道、fever = ずっと大きいまま はじきとばす
  */
 const EXTRAS = {
   gotanda: { boss: 'ネコ ぶちょう', hp: 3, tricks: 'neko', bonus: 'shells', name: 'さくらの 貝がらロード' },
-  beach: { boss: 'おおきな ヤドカリ', hp: 3, bonus: 'fever', name: 'なみうち だいばくそう' },
+  beach: { boss: 'タコ せんちょう', hp: 8, tricks: 'tako', by: 'stomp', tip: 'すなから でた タコの あしを、8本 ふんづけよう！', bonus: 'fever', name: 'なみうち だいばくそう' },
   town: { boss: 'おおきな おそうじロボ', hp: 3, bonus: 'shells', name: 'しょうてんがい 貝がらまつり' },
   kyoto: { boss: 'おおきな こぎつね', hp: 3, bonus: 'fever', name: 'もみじ だいばくそう' },
   festival: { boss: 'おおきな おばけ', hp: 4, bonus: 'shells', name: 'よぞらの 貝がらみこし' },
@@ -159,13 +160,14 @@ const EXTRAS = {
 const lastOf = (chapter) => STAGES.findLast((s) => s.chapter === chapter);
 const starsFor = (first, rows) => [{ text: first, stat: null, goal: 1, icon: 'home' }, ...rows.map(target)];
 const extrasOf = (chapter) => {
-  const { boss, hp, tricks = null, bonus, name } = EXTRAS[chapter];
+  const { boss, hp, tricks = null, by = 'yarn', tip = null, bonus, name } = EXTRAS[chapter];
   const last = lastOf(chapter);
+  const tough = by === 'yarn' ? hp : Math.ceil(hp / 2); // 1 回が軽いボスは、数を半分に見る
   const base = { index: last.index, key: last.key, chapter, world: last.world, seed: last.seed };
   return [
     {
-      ...base, id: `boss-${chapter}`, label: 'ボス', name: boss, boss: { hp, tricks }, dusk: false, length: 90 + hp * 90,
-      stars: starsFor('ボスに かつ', [['gathered', 10 + hp * 5], ['nearMiss', hp - 1]]),
+      ...base, id: `boss-${chapter}`, label: 'ボス', name: boss, boss: { hp, tricks, by, tip }, dusk: false, length: 90 + tough * 90,
+      stars: starsFor('ボスに かつ', [['gathered', 10 + tough * 5], ['nearMiss', tough - 1]]),
       difficulty: { ...last.difficulty, charms: 2, focus: '', ...(tricks ? { tiers: [tricks] } : {}) },
     },
     {
