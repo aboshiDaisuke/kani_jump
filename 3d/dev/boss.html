@@ -54,7 +54,7 @@ scene.add(ground);
 
 await loadMikuchan();
 await loadBoss(id);
-const boss = createBoss(id, { quality: get('quality', 'high') });
+const boss = createBoss(id);
 scene.add(boss.root);
 if (q.has('miku')) { // 材料がそろっているか、並べて見る
   const m = createMikuchan();
@@ -83,13 +83,13 @@ window.lab = {
   boss, renderer,
   shot(view = {}, pose = {}) {
     place(view.yaw ?? 0, view.el ?? 6, view.zoom ?? 1, view.y ?? 1.08);
-    boss.update(0, pose);
+    for (let i = 0; i < 40; i++) boss.update(1 / 60, pose); // 姿勢が落ちつくまで
     renderer.render(scene, camera);
     return renderer.info.render;
   },
 };
 if (q.has('t')) lab.shot({ yaw: num('yaw', 0), el: num('el', 6), zoom: num('zoom', 1), y: num('y', 1.08) });
-else renderer.setAnimationLoop(() => { boss.update(1 / 60); controls.update(); renderer.render(scene, camera); });
+else renderer.setAnimationLoop(() => { boss.update(1 / 60, { running: true }); controls.update(); renderer.render(scene, camera); });
 window.ready = true;
 </script>
 </body>

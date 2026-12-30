@@ -487,11 +487,16 @@ function nextLeg() {
   ready();
 }
 
+/** 走っているときの曲。ボス戦は、どのボスも同じ曲 */
+const tuneOf = (s) => (s.stage?.boss ? 'boss' : s.world);
+
 /** 世界を先に用意しておく。返り値は「用意が終わったか」をたずねる関数 (読めなかったときも、終わりにする) */
-function prepare(world) {
-  let done = view.ready(world);
-  if (!done) view.need(world).catch((err) => console.warn('世界を読めませんでした', world, err)).finally(() => { done = true; });
-  return () => done;
+function prepare(world, boss = false) {
+  let left = 0;
+  const load = (what) => { left += 1; what.catch((err) => console.warn('読めませんでした', world, err)).finally(() => { left -= 1; }); };
+  if (!view.ready(world)) load(view.need(world));
+  if (boss && !view.bossReady(world)) load(view.needBoss(world));
+  return () => !left;
 }
 /** 読めなかった世界は、いつでも出せる五反田の景色で走る */
 const showWorld = (world, dusk) => view.setWorld(view.ready(world) ? world : WORLDS[0].id, true, dusk);
@@ -508,16 +513,17 @@ function startRun({ tutorial = !save.data.tutorialDone, startDist = 0, seed = Da
   announced = called = 0;
   const { world } = run.state;
   const dusk = Boolean(stage?.dusk);
+  const boss = Boolean(stage?.boss?.tricks);
   if (fromTitle) {
     // カメラが後ろへ回りこむ間に走りだす。ちがう世界にいたときは、布の裏で替える
     view.enter('run', { startDist });
-    if (view.worldId !== world || view.dusk !== dusk) wipe.start(world, () => showWorld(world, dusk), { until: prepare(world) });
+    if (view.worldId !== world || view.dusk !== dusk || (boss && !view.bossReady(world))) wipe.start(world, () => showWorld(world, dusk), { until: prepare(world, boss) });
   } else {
     view.enter('run', { cut: true, startDist });
-    if (view.ready(world)) {
+    if (view.ready(world) && !(boss && !view.bossReady(world))) {
       wipe.start(world, null, { covered: true });
       showWorld(world, dusk);
-    } else wipe.start(world, () => showWorld(world, dusk), { covered: true, until: prepare(world) });
+    } else wipe.start(world, () => showWorld(world, dusk), { covered: true, until: prepare(world, boss) });
   }
   view.miku.setMood('normal');
   showScreen('run', { slide: fromTitle });
@@ -610,7 +616,7 @@ function continueRun() {
   view.miku.setMood('happy');
   showScreen('run');
   ui.startHud(save.data.settings.buttons, null, true);
-  bgm.play(run.state.world);
+  bgm.play(tuneOf(run.state));
   bgm.muffle(false);
   sfx.revive();
   view.twirl();
@@ -680,7 +686,7 @@ const onRunEvent = {
       const mine = run;
       setTimeout(() => { if (run === mine && screen === 'run' && resumeLeft <= 0) ui.count(''); }, 750);
       sfx.go();
-      bgm.play(run.state.world);
+      bgm.play(tuneOf(run.state));
       view.miku.setMood('normal');
     }
     if (phase === 'goal') {
@@ -778,9 +784,17 @@ const onRunEvent = {
     sfx.smash('critter');
     buzz([30, 30, 50]);
     hitStop = 0.09;
-    if (hp) ui.word(`あと ${hp}かい！`, 'gold');
+    if (hp) ui.pop(`あと ${hp}かい！`, at({}, me().y + 2.4), 'gold big');
+  },
+  bossLast() {
+    ui.word('いまだ！ ふんづけろ！', 'gold', true);
+  },
+  bossMissed() {
+    ui.word('もういちど！ ジャンプで ふんづけろ！', 'gold', true);
   },
   bossDown() {
+    sfx.smash('critter');
+    hitStop = 0.12;
     sfx.lettersDone();
     ui.word('ボスに かった！', 'gold');
   },
@@ -1553,6 +1567,9 @@ boot().then(() => {
   // 開発サーバーだけ: ?story=0,5 で、その番号の場面をすぐ見る
   const list = import.meta.env.DEV && new URLSearchParams(location.search).get('story');
   if (list) window.__kani.story(list.split(',').map(Number));
+  // ?boss=gotanda で、画面をさわったら そのボスと戦う
+  const boss = import.meta.env.DEV && stageById(`boss-${new URLSearchParams(location.search).get('boss')}`);
+  if (boss) addEventListener('pointerup', () => setTimeout(() => window.__kani.start({ stage: boss, seed: boss.seed })), { once: true, capture: true });
 });
 
 if (import.meta.env.DEV) {
@@ -1561,7 +1578,7 @@ if (import.meta.env.DEV) {
     get state() { return { screen, run: run?.state ?? null, toy: toy?.state ?? null, save: save.data, best: save.best }; },
     get view() { return view; },
     get ui() { return ui; },
-    get info() { return { ...view.info, level: view.level, audio: isAudioRunning(), track: bgm.track }; },
+    get info() { return { ...view.info, level: view.level, audio: isAudioRunning(), track: bgm.track, playing: bgm.deck?.name ?? null }; },
     /** 時間を手で進める。manual(true) のあと step(秒, 操作の一覧) */
     manual(v) { manual = v; },
     step(seconds, actions = []) {

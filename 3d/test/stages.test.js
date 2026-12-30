@@ -121,6 +121,33 @@ for (const color of ['pink', 'yellow', 'red']) {
   });
 }
 
+test('ネコ部長: 当てるたびに技が増え、さいごは ふんづけるまで何度でも近づいてくる', () => {
+  const stage = stageById('boss-gotanda');
+  for (let seed = 1; seed <= 12; seed++) {
+    const { s, events } = play({ ...stage, seed }, 'pink');
+    assert.equal(s.phase, 'cleared', `種 ${seed}: ${s.hitBy}`);
+    assert.deepEqual(events.filter((e) => e.type === 'bossTrick').map((e) => e.level), [1, 2]);
+  }
+  // 1 つ目の技のあいだは書類だけ。スタンプは、1 回当ててから
+  const run = createRun({ seed: stage.seed, stage });
+  const s = run.state;
+  s.safe = 1e9;
+  const step = (n) => { const out = []; for (let i = 0; i < n * 60; i++) out.push(...run.step(DT)); return out; };
+  step(6);
+  assert.ok(s.obstacles.length && s.obstacles.every((o) => o.kind === 'low'));
+  s.boss.flying.push(0);
+  step(5);
+  assert.ok(s.obstacles.some((o) => o.kind === 'wall'));
+  // とばないと、痛くないまま また来る。とべば勝ち
+  s.boss.hp = 1;
+  s.boss.flying.push(0);
+  const missed = step(9).filter((e) => e.type === 'bossMissed');
+  assert.ok(missed.length >= 2 && s.phase === 'run');
+  while (s.boss.gap > 3.5 || s.boss.dizzy) run.step(DT);
+  run.step(DT, { actions: ['jump'] });
+  assert.ok(step(0.8).some((e) => e.type === 'bossDown'));
+});
+
 test('ボス: 落としてくる物は、見えてから 1.4 秒より前に ぶつからない', () => {
   for (const stage of ROUTE.filter((s) => s.boss)) {
     const run = createRun({ seed: stage.seed, stage });

@@ -13,7 +13,7 @@
 // 位置はすべて「秒」で決まるので、スピードが上がってもリズムは変わらない。
 // 1 つの部品の貝がらは、全部つなげると安全な (またはかっこいい) 通り道になる。
 // 跳ぶしかない物のあとの群れは、着地してから来るように 4 拍以上あける (test で確かめている)。
-// tier: ふつう・むずかしい での段。easy / hard: かんたん・むずかしい だけの段 (config.js の DIFFICULTIES が選ぶ)。
+// tier: ふつう・むずかしい での段。easy / hard: かんたん・むずかしい だけの段 (config.js の DIFFICULTIES が選ぶ)。neko: ボスの得意技 (stages.js の tricks が選ぶ)。
 // easy のついた部品は、どこかのレーンが はじめから終わりまで あいている (test で確かめている)。
 // rigid: 踏みつけの連続のように、体の動きと拍がぴったり合う部品 (拍をちぢめない)
 
@@ -95,6 +95,19 @@ export const PATTERNS = [
   { id: 'hardGates', hard: 3, rows: ['bWW', '...', '...', 'LbL', '...', '...', 'WWl', '...', '..P'] },
   { id: 'hardFlock', hard: 3, rows: ['FlB', '...', '...', '...', 'BFl', '...', '...', '..P'] },
   { id: 'hardRush', hard: 4, rows: ['LbW', '...', '...', 'MoM', '...', '...', '...', 'WlB', '...', '...', 'BbB', '...', '.P.'] },
+
+  // ---- ネコ部長 だけ (L = 書類の山、W = だめスタンプ)。段は、けいとだまを当てた数 ----
+  { id: 'nekoRow', neko: 0, rows: ['.o.', '...', 'LlL', '...', '...', '...', '.P.'] },
+  { id: 'nekoPair', neko: 0, rows: ['.o.', '...', 'Ll.', '...', '...', 'P..'] },
+  { id: 'nekoOne', neko: 0, rows: ['.o.', '...', '.l.', '...', '...', '.P.'] },
+  { id: 'nekoStamps', neko: 1, rows: ['.o.', 'o..', 'oWW', 'o..', '...', 'P..'] },
+  { id: 'nekoStamp', neko: 1, rows: ['.o.', 'o..', 'oW.', 'o..', '...', 'P..'] },
+  { id: 'nekoGate', neko: 1, rows: ['.o.', '.o.', 'WoW', '.o.', '...', '.P.'] },
+  { id: 'nekoBoth', neko: 2, rows: ['LlL', '...', '...', '...', '...', 'oWW', 'o..', 'P..'] },
+  { id: 'nekoTwice', neko: 2, rows: ['o..', 'oWW', 'o..', '.o.', '..o', 'WWo', '..o', '..P'] },
+  { id: 'nekoRest', neko: 0, rest: true, rows: ['.o.', '.o.', '.P.', '.o.'] },
+  { id: 'nekoRestSide', neko: 0, rest: true, rows: ['o..', '.o.', '..o', '..P', '...'] },
+  { id: 'nekoRestHop', neko: 0, rest: true, rows: ['.o.', '...', '.j.', '...', '.P.'] },
 
   // ---- ひとやすみ (障害物なし) ----
   { id: 'restLine', tier: 0, easy: 0, rest: true, rows: ['.o.', '.o.', '.o.', '.o.', '.P.', '.o.', '.o.'] },

@@ -134,21 +134,6 @@ void growTuft() {
 }
 `;
 
-/** 体の形も色も骨もちがう子 (ボス) の毛。面の向き・色の番号・骨の番号を、1 本ごとに持つ */
-const COAT_VERTEX_PARS = TUFT_VERTEX_PARS
-  .replaceAll(/\bi(Pos|Up|Face)\b/g, 't$1')
-  .replace('attribute vec3 tPos, tUp, tFace, iSize, iLook, iHatA, iHatB;', `attribute vec3 iPos, iUp, iFace, iSize, iLook, iSkin, iCoat;
-uniform mat4 uBones[ COAT_BONES ];
-uniform vec3 uCoat[ 12 ];
-varying vec3 vGap, vMid, vTip;`)
-  .replace(/void growTuft\(\) \{/, `$&
-  mat4 bone = uBones[ int( iCoat.y + 0.5 ) ];
-  vec3 tPos = ( bone * vec4( iPos, 1.0 ) ).xyz, tUp = mat3( bone ) * iUp, tFace = mat3( bone ) * iFace;
-  int dye = int( iCoat.x + 0.5 ) * 3;
-  vGap = uCoat[ dye ]; vMid = uCoat[ dye + 1 ]; vTip = uCoat[ dye + 2 ];`)
-  .replace(/vec3 skin = normalize\(.*\n/, 'vec3 skin = normalize( mat3( bone ) * iSkin );\n')
-  .replace(/float room = .*\n/, 'float room = 1.0;\n');
-
 const all = new Set(); // 作った材質ぜんぶ (画質の段が変わったら作り直す)
 /** 材質の仕上げ。いちばん軽い段のときだけ、光の計算を軽い物に差しかえる */
 function finish(m, key) {
@@ -162,8 +147,8 @@ function finish(m, key) {
   return m;
 }
 
-/** 毛糸の材質。色とゆれを 1 匹ごとに持つ。fuzz: 輪郭のふわふわした糸くず (半透明で重ねる)。bones: ボスの毛のときの、骨の数 */
-function makeYarnMaterial(uniforms, fuzz, bones = 0) {
+/** 毛糸の材質。色とゆれを 1 匹ごとに持つ。fuzz: 輪郭のふわふわした糸くず (半透明で重ねる) */
+function makeYarnMaterial(uniforms, fuzz) {
   const m = new THREE.MeshStandardMaterial({ map: assets.tex.tuft, roughness: 1, side: THREE.DoubleSide });
   if (fuzz) Object.assign(m, { transparent: true, depthWrite: false, forceSinglePass: true });
   else Object.assign(m, {
@@ -180,7 +165,7 @@ function makeYarnMaterial(uniforms, fuzz, bones = 0) {
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', `#include <common>\n${bones ? COAT_VERTEX_PARS.replace('COAT_BONES', bones) : TUFT_VERTEX_PARS}`)
+      .replace('#include <common>', '#include <common>\n' + TUFT_VERTEX_PARS)
       .replace('#include <uv_vertex>', `#include <uv_vertex>
         growTuft();
         vMapUv = vAtlas;`)
@@ -194,7 +179,7 @@ function makeYarnMaterial(uniforms, fuzz, bones = 0) {
         #include <shadowmap_vertex>`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-        ${bones ? 'varying vec3 vGap, vMid, vTip;' : 'uniform vec3 uGap, uMid, uTip;'}
+        uniform vec3 uGap, uMid, uTip;
         varying vec4 vTuft;`)
       .replace('#include <map_fragment>', `
         vec4 yarn = texture2D( map, vMapUv );
@@ -230,11 +215,10 @@ function makeYarnMaterial(uniforms, fuzz, bones = 0) {
         deep *= mix( vec3( 1.0 ), dot( glow, vec3( 0.30, 0.59, 0.11 ) ) / max( glow, vec3( 0.0001 ) ), 0.65 * dusk );
         reflectedLight.directDiffuse *= deep;
         reflectedLight.indirectDiffuse *= deep;`);
-    if (bones) s.fragmentShader = s.fragmentShader.replaceAll(/\bu(Gap|Mid|Tip)\b/g, 'v$1');
     wrapLight(s, 0.5);
     addStageLight(s);
   };
-  return finish(m, `yarn-${fuzz}-${bones}`);
+  return finish(m, `yarn-${fuzz}`);
 }
 
 /** 毛の下地。影だけは毛の厚みのぶん太らせて落とす */
@@ -272,20 +256,20 @@ function makeFelt(params, fuzz = 0.5, grain = 0.8) {
 }
 
 /** 手足の縁にうっすら浮く毛羽。フェルトの絵の明るい繊維だけを、少しふくらませた面に重ねる */
-function makeFeltFuzz(params = { color: FELT_RED }, glow = 'vec3( 0.95, 0.22, 0.20 )') {
-  const m = new THREE.MeshStandardMaterial({ ...params, map: assets.tex.felt, roughness: 1, transparent: true, depthWrite: false });
+function makeFeltFuzz() {
+  const m = new THREE.MeshStandardMaterial({ color: FELT_RED, map: assets.tex.felt, roughness: 1, transparent: true, depthWrite: false });
   m.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = position + normal * 0.007;');
     s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `
       float fiber = texture2D( map, vMapUv * 0.9 ).r;
       float edge = 1.0 - abs( dot( normalize( vNormal ), normalize( vViewPosition ) ) );
-      diffuseColor.rgb = mix( diffuseColor.rgb, ${glow}, 0.35 );
+      diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.95, 0.22, 0.20 ), 0.35 );
       float thin = mix( 0.42, 0.72, smoothstep( 0.35, 0.95, edge ) ); // 外へいくほど、まばらに
       diffuseColor.a = smoothstep( thin, thin + 0.22, fiber ) * ( 0.12 + 0.60 * edge );
       ${SKIP_CLEAR}`);
     wrapLight(s, 0.5);
   };
-  return finish(m, `felt-fuzz-${glow}`);
+  return finish(m, 'felt-fuzz');
 }
 
 const EYE_FRAGMENT = /* glsl */ `
@@ -391,9 +375,9 @@ function makeEyeMaterial(uniforms, eye = EYE) {
         vec2 nv = N.xy - home;
         nv.x += nv.y * 0.12;
         vec2 small = vec2( nv.x, nv.y + 0.12 * nv.x );
-        float glint = pane( small, vec2( -0.15, 0.40 ), vec2( 0.115, 0.075 ), 0.020 );
-        glint = max( glint, pane( small, vec2( 0.17, 0.41 ), vec2( 0.075, 0.065 ), 0.020 ) );
-        glint *= 1.0 - 0.8 * uEyeMood.x;
+        float glint = pane( small, vec2( -0.15, ${eye.glint ?? '0.40'} ), vec2( 0.115, 0.075 ), 0.020 );
+        glint = max( glint, pane( small, vec2( 0.17, ${eye.glint ?? '0.41'} ), vec2( 0.075, 0.065 ), 0.020 ) );
+        glint *= 1.0 - ${eye.glint ? '1.0' : '0.8'} * uEyeMood.x;
         float arch = length( N.xy - vec2( home.x * 0.45, 0.0 ) );
         float glow = pane( vec2( N.x - home.x * 0.45, arch ), vec2( 0.0, 0.60 ), vec2( 0.46, 0.19 ), 0.07 ) * smoothstep( 0.20, 0.36, N.y ) * 0.85;
         float horizon = smoothstep( 0.03, -0.03, nv.y + 0.02 + 0.10 * nv.x * nv.x );
@@ -414,11 +398,11 @@ function makeEyeMaterial(uniforms, eye = EYE) {
 // ---------------------------------------------------------------------------
 
 /** 点の表 (Roots / Hat_*_Fluff) と ふさの形 から、まとめて描ける 1 つの形を作る */
-const TABLE = { iPos: 'position', iUp: '_up', iFace: '_face', iSize: '_size', iLook: '_look', iHatA: '_hata', iHatB: '_hatb' };
-function plant(tuft, table, from = 0, count = Infinity, src = TABLE) {
+function plant(tuft, table, from = 0, count = Infinity) {
   const geo = new THREE.InstancedBufferGeometry();
   geo.index = tuft.index;
   for (const k of ['position', 'normal', 'uv']) geo.setAttribute(k, tuft.attributes[k]);
+  const src = { iPos: 'position', iUp: '_up', iFace: '_face', iSize: '_size', iLook: '_look', iHatA: '_hata', iHatB: '_hatb' };
   const to = Math.min(from + count, table.attributes.position.count);
   for (const [name, key] of Object.entries(src)) {
     const { array, itemSize } = table.attributes[key];
@@ -446,7 +430,7 @@ function prepare(gltf) {
   take('tuft', node.Tuft.material.map, node.Tuft.material.normalMap);
   take('felt', node.Mouth.material.map, node.Mouth.material.normalMap);
   take('straw', node.Hat_straw_Weave.material.map, node.Hat_straw_Weave.material.normalMap);
-  assets = { tex, hats: {}, core: {}, lib: {}, tufts: { high: geo('Tuft'), low: geo('TuftLow') } };
+  assets = { tex, hats: {}, core: {}, lib: {} };
 
   assets.bodyGeo = geo('Body');
   assets.eyeGeo = geo('Eyes');
@@ -490,23 +474,16 @@ function prepare(gltf) {
   }
 }
 
-/**
- * みくちゃんと同じ毛糸・フェルトで、ほかの子 (ボス) を作るための材料。loadMikuchan() のあとで使う
- * coat(uniforms, 糸くずか, 骨の数): 毛の材質。plant(表, 'high' | 'low', 何本目から, 本数): 毛の形
- * eye(uniforms, 場所と大きさ): 目玉の材質。eyeGeo・eyeAt は、みくちゃんの目玉の形と場所
- */
-export const yarnKit = () => ({
+/** ほかの子 (ボス) を作るための材料。loadMikuchan() のあとで使う。eye(uniforms, 場所と大きさ): 目玉の材質。eyeGeo・eyeAt は、みくちゃんの目玉の形と場所 */
+export const toyKit = () => ({
   felt: assets.lib.Soft,
-  feltFuzz: () => makeFeltFuzz({ vertexColors: true }, 'diffuseColor.rgb * 1.6 + 0.06'),
-  cloth: (map, normalMap) => makeFelt({ vertexColors: true, map, normalMap, normalScale: new THREE.Vector2(1.1, 1.1) }, 0.7, 1),
+  pelt: () => makeFelt({ vertexColors: true, normalScale: new THREE.Vector2(0.35, 0.35) }, 0.55, 0.22), // なめらかな短い毛
+  cloth: (map, normalMap) => makeFelt({ vertexColors: true, map, normalMap, normalScale: new THREE.Vector2(0.6, 0.6) }, 0.3, 1),
   finish,
-  coat: makeYarnMaterial,
   eye: makeEyeMaterial,
   eyeGeo: assets.eyeGeo,
   eyeAt: EYE,
-  plant: (table, tuft, from, count) => plant(assets.tufts[tuft], table, from, count, { iPos: 'position', iUp: '_up', iFace: '_face', iSize: '_size', iLook: '_look', iSkin: '_skin', iCoat: '_coat' }),
   drop: (m) => { all.delete(m); m.dispose(); },
-  order: YARN_ORDER,
 });
 
 export function loadMikuchan(onProgress = () => {}) {

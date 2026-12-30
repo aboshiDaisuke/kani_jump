@@ -409,7 +409,7 @@ export function createUi(on) {
       }));
       $('stage-name').textContent = stage.name;
       $('stage-goals').replaceChildren(...(open ? goalRows(stage, (n) => hasStar(records, stage, n)) : [el('li', { className: 'goal shut', textContent: 'ひとつ まえの ステージを クリアすると あそべるよ' })]));
-      if (open && stage.boss) $('stage-goals').prepend(el('li', { className: 'goal tip' }, iconEl('yarn'), el('span', { textContent: `けいとだまを とると なげかえすよ。${stage.boss.hp}かい あてよう！` })));
+      if (open && stage.boss) $('stage-goals').prepend(el('li', { className: 'goal tip' }, iconEl('yarn'), el('span', { textContent: `けいとだまを とると なげかえすよ。${stage.boss.hp}かい ${stage.boss.tricks ? 'あてて、さいごは ふんづけよう！' : 'あてよう！'}` })));
       if (open && stage.bonus) $('stage-goals').prepend(el('li', { className: 'goal tip' }, iconEl(stage.bonus === 'fever' ? 'fever' : 'shell'), el('span', { textContent: stage.bonus === 'fever' ? 'ずっと おおきいまま。ぜんぶ はじきとばそう！' : 'じゃまな 物は なし。貝がら とりほうだい！' })));
       $('btn-stage').disabled = !open;
     },
@@ -604,8 +604,9 @@ export function createUi(on) {
       plate.dataset.world = id;
       api.banner(plate);
     },
-    word(text, kind = '') {
-      api.banner(el('p', { className: `word ${kind === 'gold' ? 'sun' : 'red'}`, textContent: text }));
+    /** low: ボスの顔にかからないよう、みくちゃんのすぐ上に出す */
+    word(text, kind = '', low = false) {
+      api.banner(el('p', { className: `word ${kind === 'gold' ? 'sun' : 'red'}${low ? ' low' : ''}`, textContent: text }));
     },
     missionDone(id, reward) {
       api.banner(el('div', { className: 'card' }, iconEl('check'), el('span', { textContent: missionById(id).text }), price(reward)));

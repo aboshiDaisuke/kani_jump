@@ -23,6 +23,7 @@ const TRACKS = {
   paris: { bpm: 124, bars: 48 },
   newyork: { bpm: 132, bars: 48 },
   cyber: { bpm: 140, bars: 48 },
+  boss: { bpm: 152, bars: 48 },
 };
 const PAD = 0.5; // 曲のファイルの前後に付けた、つながりの余分
 

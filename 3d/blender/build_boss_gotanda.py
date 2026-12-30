@@ -2,13 +2,12 @@
 
     blender -b --factory-startup -P blender/build_boss_gotanda.py -- src/models/boss_gotanda.glb
 
-みくちゃんと同じ材料で作る。毛糸のふさ・フェルトの絵は mikuchan.glb の物をゲーム側で使い回すので、ここには形だけを入れる。
+顔・手・しっぽは なめらかな短い毛、背広は仕立てた布。みくちゃんの毛糸には合わせない (もこもこさせない)。
 座標はゲームと同じ「x: 右, y: 上, z: 正面」。1 = みくちゃんの 1 m (ゲーム側で大きくする)。
 
 glb に入るもの
-  <骨>_<材質>   骨ごとの部品。材質は Felt (フェルト) / Knit (毛糸の編み地) / Gold / Leather / Shiny (つや)。頂点の色に、重なりの影を焼きこんである
+  <骨>_<材質>   骨ごとの部品。材質は Pelt (短い毛) / Felt (フェルト) / Cloth (背広の布) / Gold / Leather / Shiny (つや)。頂点の色に、重なりの影を焼きこんである
   Pivot_<骨>    骨の付け根の場所 (親は src/boss.js の BONES)
-  Roots         毛を植える点の表。_skin: 面の向き、_coat: (色の番号, 骨の番号, 0)。前が毛束、後ろが糸くず。どちらも先頭から n 個取っても均等
   目の玉は、みくちゃんの物をゲーム側で使う (場所は boss.js の EYES)
 """
 
@@ -24,14 +23,12 @@ from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from build_mikuchan import (  # noqa: E402
-    COLS, FELT_SIZE, LOCKS, OUT, ROWS, SS, Canvas, Seat, activate, apply_modifiers, b, ball, box_uv, bvh_of, farthest_order, g, grid_faces, join, lathe,
-    make_image, material, new_object, outward, paint, points, rng, srgb, surface_samples, tris, tube, unit,
+    FELT_SIZE, OUT, Seat, activate, apply_modifiers, b, ball, box_uv, bvh_of, g, grid_faces, join, lathe, make_image, material, new_object, outward, paint, srgb, tris, tube, unit,
 )
 
-FUR_BONES = ("Head", "BrowL", "BrowR", "HandL", "HandR", "Tail1", "Tail2", "Tail3", "Tail4")  # boss.js と同じ順
 ORANGE, STRIPE, WHITE, BROWN = range(4)
 
-NAVY, NAVY_DARK, NAVY_LIGHT = srgb(0x3A4C7E), srgb(0x1A2850), srgb(0x313F66)
+NAVY, NAVY_DARK, NAVY_LIGHT = srgb(0x33426F), srgb(0x1A2850), srgb(0x313F66)
 GREY, SHIRT, THREAD = srgb(0x56607A), srgb(0xF4F1EA), srgb(0xF2E3BE)
 RED, GOLD, LEATHER = srgb(0xD2202B), srgb(0xFFC44A), srgb(0x7A3F1C)
 PINK, WOOD, INK = srgb(0xF58CA0), srgb(0xD79A56), srgb(0xE0262C)
@@ -39,8 +36,8 @@ PINK, WOOD, INK = srgb(0xF58CA0), srgb(0xD79A56), srgb(0xE0262C)
 O = Seat((0, 0, 0))
 parts = {}  # (骨, 材質) -> [部品]
 pivots = {}
-felt = shiny = knit = gold = leather = None
-KNIT = 0.272  # 編み地の絵 1 枚分の長さ (m)。8 目 x 10 段
+felt = shiny = wool = gold = leather = None
+WEAVE = 0.272  # 布の絵 1 枚分の長さ (m)
 
 
 def put(bone, kind, *objs):
@@ -80,46 +77,32 @@ def belly(v):
     return v
 
 
-def knit_maps(size=512, cols=8, rows=10):
-    """メリヤス編み。よった毛糸の V の字を、1 目ずつ描く"""
-    n = size * SS
-    c = Canvas(n, n, wrap=True)
+def weave_maps(size=512):
+    """仕立てた背広の布。細かい あや織りに、細いたてじま 2 本"""
     r = np.random.default_rng(11)
-    w, h = n / cols, n / rows
-    t = np.linspace(0, 1, 30)
-    for j in range(rows):
-        for i in range(cols):
-            for s in (-1, 1):
-                wob = r.normal(0, 0.012, 2) * w
-                mx = (i + 0.5) * w + s * w * (0.085 + 0.33 * t) + s * w * 0.05 * np.sin(math.pi * t) + wob[0]
-                my = (j - 0.30) * h + 1.78 * h * t + wob[1]
-                mz = 30 * np.sin(math.pi * t) ** 0.8
-                for k in range(30):  # よりのかかった糸
-                    a = r.uniform(0, 6.283) + 3.4 * t * s
-                    q = math.sqrt(r.uniform(0.15, 1)) * w * 0.200 * (0.72 + 0.28 * np.sin(math.pi * t))
-                    x, z = mx + q * np.cos(a) + np.cumsum(r.normal(0, 0.25, 30)), mz + q * np.sin(a)
-                    c.fiber(np.stack([x, my + r.uniform(-3, 3)], 1), z, r.uniform(1.7, 3.0), r.uniform(0.62, 0.95) + (0.3 if r.random() < 0.06 else 0))
-            for _ in range(2):  # 目からはみ出した毛羽
-                a = r.uniform(0, 6.283) + np.cumsum(r.normal(0, 0.2, 14))
-                xy = np.cumsum(np.stack([np.cos(a), np.sin(a)], 1) * 5, 0) + ((i + r.random()) * w, (j + r.random()) * h)
-                c.fiber(xy, np.full(14, 46.0), 1.3, 0.95)
-    shade, ao, nrm, alpha = c.result(SS, 8, 0.030)
-    v = np.clip(shade * (0.30 + 0.70 * np.clip(ao, 0, 1.1)) * 1.02, 0.03, 1)
-    v = np.where(alpha > 0.5, v, 0.05)
-    ln = np.linalg.norm(nrm, axis=2, keepdims=True)
-    nn = np.where(ln > 0.05, nrm / np.maximum(ln, 1e-3), (0, 0, 1))
-    return np.repeat(v[..., None], 3, 2), nn * 0.5 + 0.5
+    v, u = np.mgrid[0:size, 0:size] / size
+    f = np.fft.fftfreq(size) * size
+    haze = np.fft.ifft2(np.fft.fft2(r.normal(0, 1, (size, size))) * np.exp(-(f[:, None] ** 2 + f[None] ** 2) / 900)).real
+    haze /= haze.std()
+    twill = np.sin(2 * math.pi * (u * 40 + v * 40) + 0.25 * haze)
+    height = 0.5 + 0.5 * twill
+    line = np.exp(-(((u * 2) % 1 - 0.5) / 0.020) ** 2)
+    shade = np.clip(0.50 + 0.055 * twill + 0.018 * haze + 0.42 * line * (0.75 + 0.25 * twill), 0, 1)
+    gx, gy = np.roll(height, -1, 1) - np.roll(height, 1, 1), np.roll(height, -1, 0) - np.roll(height, 1, 0)
+    n = np.stack([-gx * 0.9, -gy * 0.9, np.ones_like(gx)], 2)
+    n /= np.linalg.norm(n, axis=2, keepdims=True)
+    return np.repeat(shade[..., None], 3, 2), n * 0.5 + 0.5
 
 
 def axis_uv(o, p, q, around):
-    """p → q の軸にまきつく編み地。around: ひとまわりの枚数"""
+    """p → q の軸にまきつく布。around: ひとまわりの枚数"""
     p, q = np.array(p, float), np.array(q, float)
     d = unit(q - p)
     x = unit(np.cross(d, (0.3, 0.1, 1)))
     y = np.cross(d, x)
     me = o.data
     at = np.array([g(v.co) for v in me.vertices]) - p
-    ang, along = np.arctan2(at @ y, at @ x) / (2 * math.pi), at @ d / KNIT
+    ang, along = np.arctan2(at @ y, at @ x) / (2 * math.pi), at @ d / WEAVE
     layer = me.uv_layers.get("UVMap") or me.uv_layers.new(name="UVMap")
     for f in me.polygons:
         first = None
@@ -213,14 +196,14 @@ def stitches(path, dash=0.030, gap=0.022, r=0.0062, color=THREAD, lift=0.004):
 
 def make_body():
     global body, tree
-    body = lathe("jacket", O, BODY, 72, knit, NAVY, closed=True, uscale=13, vscale=1 / KNIT)
+    body = lathe("jacket", O, BODY, 72, wool, NAVY, closed=True, uscale=13, vscale=1 / WEAVE)
     v = belly([g(q.co) for q in body.data.vertices])
     for q, p in zip(body.data.vertices, v):
         q.co = b(p)
     body.data.update()
     reshape(body, creases)
     tree = BVHTree.FromPolygons([q.co for q in body.data.vertices], [tuple(f.vertices) for f in body.data.polygons])
-    put("Body", "Knit", body)
+    put("Body", "Cloth", body)
 
     # シャツ → ネクタイ → えり、の順に重ねる
     v_low = 0.70
@@ -360,8 +343,8 @@ def make_legs():
     for s, k in ((-1, "L"), (1, "R")):
         c = bone("Foot" + k, (s * 0.235, 0.33, 0.02))
         at = lambda v, c=c: np.asarray(v, float) + (c[0], 0, c[2])
-        trouser = lathe("trouser", at, [(0, 0.42), (0.17, 0.42), (0.195, 0.34), (0.190, 0.22), (0.198, 0.150), (0.185, 0.125), (0.0, 0.125)], 36, knit, GREY, closed=True, uscale=4, vscale=1 / KNIT)
-        put("Foot" + k, "Knit", reshape(trouser, lambda p, c=c: p + (np.array((p[0] - c[0], 0, p[2] - c[2])) * 0.075 * math.sin(p[1] * 85 + 3 * math.atan2(p[0] - c[0], p[2] - c[2])) if p[1] < 0.30 else 0)))
+        trouser = lathe("trouser", at, [(0, 0.42), (0.17, 0.42), (0.195, 0.34), (0.190, 0.22), (0.198, 0.150), (0.185, 0.125), (0.0, 0.125)], 36, wool, GREY, closed=True, uscale=4, vscale=1 / WEAVE)
+        put("Foot" + k, "Cloth", reshape(trouser, lambda p, c=c: p + (np.array((p[0] - c[0], 0, p[2] - c[2])) * 0.075 * math.sin(p[1] * 85 + 3 * math.atan2(p[0] - c[0], p[2] - c[2])) if p[1] < 0.30 else 0)))
         put("Foot" + k, "Felt", *stitches([at([(math.sin(a) * 0.200, 0.168, math.cos(a) * 0.200)])[0] for a in np.linspace(0, 2 * math.pi, 40)], 0.026, 0.024))
         shoe = ball("shoe", at, (s * 0.02, 0.085, 0.085), (0.165, 0.105, 0.255), leather, LEATHER, 40, 26)
         toe = lambda p, c=c: p[2] - c[2]
@@ -403,11 +386,11 @@ def make_arms():
         cap = lambda p, q, r0, r1, n=14: (
             [p + (q - p) * t for t in np.concatenate([[-0.34, -0.28, -0.16], np.linspace(0, 1, n), [1.10, 1.17, 1.20]])],
             np.concatenate([[0.05 * r0 / 0.15, r0 * 0.68, r0 * 0.92], np.linspace(r0, r1, n), [r1 * 0.88, r1 * 0.62, r1 * 0.06]]))
-        put("Arm" + k, "Knit", sleeve(tube("upper", O, *cap(a, e, 0.158, 0.140, 22), knit, NAVY, nv=28), a, e, 1.0))
+        put("Arm" + k, "Cloth", sleeve(tube("upper", O, *cap(a, e, 0.158, 0.140, 22), wool, NAVY, nv=28), a, e, 1.0))
         ts = np.array([-0.42, -0.36, -0.22, 0, 0.25, 0.5, 0.72, 0.86, 0.90, 0.90])
         rs = np.array([0.01, 0.085, 0.128, 0.142, 0.142, 0.146, 0.156, 0.160, 0.150, 0.09])
         tt = np.concatenate([ts[:3], np.linspace(0, 0.86, 24), ts[8:]])
-        put("Fore" + k, "Knit", sleeve(tube("lower", O, [e + (w - e) * t for t in tt], np.concatenate([rs[:3], np.interp(np.linspace(0, 0.86, 24), ts[3:8], rs[3:8]), rs[8:]]), knit, NAVY, nv=28), e, w, 0.0))
+        put("Fore" + k, "Cloth", sleeve(tube("lower", O, [e + (w - e) * t for t in tt], np.concatenate([rs[:3], np.interp(np.linspace(0, 0.86, 24), ts[3:8], rs[3:8]), rs[8:]]), wool, NAVY, nv=28), e, w, 0.0))
         d = unit(w - e)
         put("Fore" + k, "Felt", tube("cuff", O, [e + (w - e) * t for t in (0.80, 0.90, 1.00, 1.03, 1.03)], [0.140, 0.146, 0.150, 0.140, 0.08], felt, SHIRT, nv=20))
         x = unit(np.cross(d, (0, 0, 1)))
@@ -425,7 +408,7 @@ def make_arms():
         for i in (-1, 0, 1):
             lumps.append(ball("f", O, c + d * (0.100 - 0.018 * abs(i)) + x * i * 0.092 + z * 0.018, 0.072, None, WHITE_C, 14, 10))
         lumps.append(ball("t", O, c - x * s * 0.0 + unit(x * (-1 if (x[0] * s) > 0 else 1) + z * 0.5) * 0.140 - d * 0.02, 0.064, None, WHITE_C, 14, 10))
-        fur_shapes["Hand" + k] = blend(lumps, 0.022, 3)
+        fur_shapes["Hand" + k] = blend(lumps, 0.017, 4)
         palm = facing(c + z * 0.150 + d * 0.0, z, up=d)
         put("Hand" + k, "Felt", ball("pad", palm, (0, -0.012, 0.018), (0.062, 0.050, 0.030), felt, PINK, 18, 10))
         for i in (-1, 0, 1):
@@ -453,9 +436,6 @@ HEAD = np.array((0, 1.50, 0.02))
 EYE_AT, EYE_R = np.array((0.205, 1.585, 0.395)), 0.155
 
 
-eyes = []
-
-
 def make_head():
     bone("Head", (0, 1.16, 0.0))
     lumps = [ball("skull", O, HEAD, (0.600, 0.430, 0.470), None, WHITE_C, 32, 22),
@@ -466,8 +446,11 @@ def make_head():
         # 耳
         root, tip = np.array((s * 0.375, 1.78, 0.02)), np.array((s * 0.520, 2.105, 0.02))
         t = np.linspace(0, 1, 8)
-        lumps.append(tube("ear", O, [root + (tip - root) * q for q in t], 0.185 * (1 - t) ** 0.75 + 0.022, None, WHITE_C, nv=16, flat=0.48, up=(0, 0, 1)))
-    fur_shapes["Head"] = blend(lumps, 0.030, 4)
+        lumps.append(tube("ear", O, [root + (tip - root) * q for q in t], 0.180 * (1 - t) ** 0.62 + 0.030, None, WHITE_C, nv=16, flat=0.48, up=(0, 0, 1)))
+        # ほっぺの、とがった毛
+        for (x, y, z), (dx, dy, dz), w in (((0.50, 1.47, 0.10), (0.235, -0.015, -0.05), 0.105), ((0.47, 1.36, 0.11), (0.250, -0.085, -0.04), 0.115), ((0.40, 1.26, 0.12), (0.185, -0.130, -0.02), 0.100)):
+            lumps.append(tube("ruff", O, [np.array((s * (x + dx * q), y + dy * q - 0.03 * q * q, z + dz * q)) for q in t], w * (1 - t) ** 0.8 + 0.012, None, WHITE_C, nv=14, flat=0.75, up=(0, 0, 1)))
+    fur_shapes["Head"] = blend(lumps, 0.019, 5)
     head = bvh_of([fur_shapes["Head"]])
 
     for s, k in ((-1, "L"), (1, "R")):
@@ -493,7 +476,6 @@ def make_head():
         e = EYE_AT * (s, 1, 1)
         bone("Lid" + k, e)
         bone("Brow" + k, e + (0, 0.20, 0.03))
-        eyes.append(ball("eye", O, e, EYE_R, shiny, (1, 1, 1), 24, 16))  # 毛を避けさせるためだけに使う
         # まぶた: 毛と同じ色のフェルトの半分の玉。骨を前へ回すと閉じる
         vs, nu, nv = [], 26, 12
         for i in range(nu):
@@ -508,12 +490,12 @@ def make_head():
         outward(o)
         o.data.shade_smooth()
         box_uv(o, FELT_SIZE)
-        put("Lid" + k, "Felt", paint(o, srgb(0xD9791F)))
+        put("Lid" + k, "Felt", paint(o, BASE[ORANGE]))
         put("Lid" + k, "Felt", tube("lash", O, [e + EYE_R * 1.085 * np.array((-math.cos(a), 0, math.sin(a))) for a in np.linspace(0.04, math.pi - 0.04, 22)], 0.016, felt, srgb(0x5B2C12), nv=6))
         # 太いまゆ
         c = pivots["Brow" + k]
         path = spline([c + (-s * 0.120, -0.030, 0.050), c + (0, 0.022, 0.055), c + (s * 0.150, 0.000, -0.030)], 12)
-        fur_shapes["Brow" + k] = tube("brow", O, path, 0.034 * np.sin(np.linspace(0.5, 2.6, 12)) + 0.010, None, WHITE_C, nv=10)
+        fur_shapes["Brow" + k] = tube("brow", O, path, 0.062 * np.linspace(1, 0.55, 12) * np.sin(np.linspace(0.45, 3.05, 12)) + 0.004, None, WHITE_C, nv=14, flat=0.62, up=(0, 0, 1))
 
         # めがね
         rim = EYE_R * 1.13
@@ -549,14 +531,13 @@ def make_head():
 
 def make_tail():
     path = spline([(0.0, 0.46, -0.44), (0.16, 0.40, -0.70), (0.44, 0.50, -0.82), (0.62, 0.78, -0.80), (0.62, 1.08, -0.74), (0.50, 1.24, -0.70)], 41)
-    rad = np.interp(np.linspace(0, 1, 41), [0, 0.15, 0.85, 1], [0.070, 0.085, 0.088, 0.060])
+    rad = np.interp(np.linspace(0, 1, 41), [0, 0.15, 0.85, 1], [0.095, 0.120, 0.125, 0.040])
     for i in range(4):
         a, c = i * 10, i * 10 + 10
         bone(f"Tail{i + 1}", path[a])
-        t = np.linspace(a - (3 if i else 0), min(40, c + 2), 16)
+        t = np.linspace(a - (3 if i else 0), min(40, c + 2), 44)
         p = np.stack([np.interp(t, np.arange(41), path[:, k]) for k in range(3)], 1)
-        fur_shapes[f"Tail{i + 1}"] = outward(tube("tail", O, p, np.interp(t, np.arange(41), rad), None, WHITE_C, nv=14))
-        fur_shapes[f"Tail{i + 1}"]["span"] = (a, c)
+        fur_shapes[f"Tail{i + 1}"] = outward(tube("tail", O, p, np.interp(t, np.arange(41), rad) * (1 - 0.10 * (((t < a) & (i > 0)) | ((t > c) & (i < 3)))), None, WHITE_C, nv=26))  # つなぎ目は、となりの中へ細く入れて かくす
     make_tail.path = path
 
 
@@ -636,104 +617,8 @@ def coat(bone_name, p):
     return ORANGE
 
 
-COUNT = {"Head": 9400, "BrowL": 300, "BrowR": 300, "HandL": 1050, "HandR": 1050, "Tail1": 520, "Tail2": 540, "Tail3": 540, "Tail4": 600}
-LENGTH = {"Head": 0.158, "Brow": 0.092, "Hand": 0.100, "Tail": 0.135}
-WISP = 0.13  # 糸くずの割合
-
-
-def grow(name):
-    o = fur_shapes[name]
-    me = o.data
-    me.calc_loop_triangles()
-    tree = bvh_of([o])
-    want = COUNT[name]
-    p = surface_samples(o, want * 4)
-    if name.startswith("Tail"):
-        a, c = o["span"]
-        i = np.argmin(np.linalg.norm(make_tail.path[None] - p[:, None], axis=2), axis=1)
-        p = p[(i >= a) & ((i < c) | (name == "Tail4"))]
-    p = p[farthest_order(p, min(want, len(p)))]
-    count = len(p)
-    wisp = np.zeros(count, bool)
-    wisp[np.linspace(3, count - 1, int(count * WISP)).astype(int)] = True
-    vn = np.array([g(v.normal) for v in me.vertices])
-    n = np.zeros_like(p)
-    for i, q in enumerate(p):
-        f = tree.find_nearest(b(q))[2]
-        vs = list(me.polygons[f].vertices)
-        w = 1 / (np.linalg.norm(np.array([g(me.vertices[k].co) for k in vs]) - q, axis=1) + 1e-4)
-        n[i] = (vn[vs] * w[:, None]).sum(0)
-    n = unit(n)
-    # 毛並み
-    kind = name.rstrip("LR1234")
-    if kind == "Head":
-        nose = np.array((0, 1.50, 0.62))
-        t = np.where(p[:, 2:3] > -0.1, p - nose, p - np.array((0, 1.85, -0.3)))
-        t[:, 1] -= 0.30
-        ear = p[:, 1] > 1.86
-        t[ear] = np.sign(p[ear, :1]) * np.array(((0.35, 0, 0),)) + np.array((0, 1.0, 0))
-    elif kind == "Tail":
-        i = np.clip(np.argmin(np.linalg.norm(make_tail.path[None] - p[:, None], axis=2), axis=1), 0, 39)
-        t = make_tail.path[i + 1] - make_tail.path[i]
-    elif kind == "Hand":
-        t = np.repeat(unit((WRIST - ELBOW) * (-1 if name.endswith("L") else 1, 1, 1))[None], count, 0)
-    else:
-        t = np.repeat(np.array(((-1.0 if name.endswith("L") else 1.0), 0.15, 0))[None], count, 0)
-    t = unit(t)
-    knot = p[farthest_order(p, max(4, round(count / 5)))]  # 5 束ずつ寄り集まって、丸いふさになる
-    group = np.argmin(np.linalg.norm(p[:, None] - knot[None], axis=2), axis=1)
-    t = t + rng.normal(0, 1, knot.shape)[group] * 0.24 + rng.normal(0, 1, t.shape) * 0.12
-    t = unit(t - (t * n).sum(1, keepdims=True) * n)
-    gather = knot[group] - p
-    gather -= (gather * n).sum(1, keepdims=True) * n
-    rise = (48 if kind == "Head" else 42) + rng.normal(0, 6, len(knot))[group] + rng.normal(0, 4, count)
-    rise[wisp] += rng.uniform(0, 20, wisp.sum())
-    a = np.radians(np.clip(rise, 26, 86))[:, None]
-    up = unit(t * np.cos(a) + n * np.sin(a) + gather * 2.9)
-    face = unit(n - (n * up).sum(1, keepdims=True) * up)
-    puff = np.linalg.norm(gather, axis=1)
-    length = LENGTH[kind] * (1 - 0.16 * np.clip(puff / 0.028, 0, 1.3) ** 2) * (rng.uniform(0.93, 1.09, len(knot))[group] + rng.uniform(-0.05, 0.05, count)) * np.where(wisp, 1.10, 1)
-    width = rng.uniform(0.038, 0.050, count) * (0.82 if kind in ("Hand", "Brow") else 1) * np.where(wisp, 1.25, 1)
-    if kind == "Head":
-        near = np.linalg.norm((p - (0, 1.37, 0.50)) / (0.34, 0.20, 0.25), axis=1)
-        k = np.clip(near - 0.35, 0, 1)
-        length *= 0.46 + 0.54 * k  # 口もとは短くそろえる
-        width *= 0.76 + 0.24 * k
-        ear = np.clip((p[:, 1] - 1.86) / 0.12, 0, 1)
-        length *= 1 - 0.40 * ear
-        width *= 1 - 0.18 * ear
-        ruff = np.clip((np.abs(p[:, 0]) - 0.42) / 0.12, 0, 1) * np.exp(-((p[:, 1] - 1.36) / 0.13) ** 2)
-        length *= 1 + 0.40 * ruff  # ほっぺの長い毛
-    # 部品のそばは短く、部品の中は植えない
-    keep = np.ones(count, bool)
-    near = [q for (bn, _), l in parts.items() if bn in (name, "Jaw", "LidL", "LidR", "Fore" + name[-1:]) for q in l if q.name.split(".")[0] not in ("whisker", "temple")]
-    solid = bvh_of(near + (eyes if kind in ("Head", "Brow") else []))
-    for i in range(count):
-        tip = p[i] + up[i] * length[i] * 0.8
-        hit = min(solid.find_nearest(b(q))[3] for q in (tip, (p[i] + tip) / 2))
-        length[i] *= 0.55 + 0.45 * min(1, hit / 0.05)
-        h = solid.ray_cast(b(p[i]), b(n[i]), 0.30)
-        if h[0] is not None and h[3] < 0.10 and solid.find_nearest(b(p[i]))[3] < 0.045:
-            keep[i] = False
-    # 影: 下へいくほど深く、ふさのすきまも濃く。めがね・まゆ・目の下にも落ちる
-    ao = np.interp(n[:, 1], [-1, -0.5, 0.1, 0.7], [0.26, 0.46, 0.80, 1.0])
-    if kind == "Head":
-        ao *= np.interp(p[:, 1], [1.14, 1.28, 1.52, 1.70], [0.50, 0.74, 0.94, 1.0])
-    ao *= rng.uniform(0.92, 1.05, count) * (1.04 - 0.24 * np.clip(puff / 0.034, 0, 1.2) ** 2)
-    for i in range(count):
-        for q in ((0, 1, 0.35), (0.5, 0.8, 0.1), (-0.5, 0.8, 0.1)):
-            if solid.ray_cast(b(p[i] + n[i] * 0.05), b(q).normalized(), 0.22)[0] is not None:
-                ao[i] *= 0.90
-    pal = np.array([coat(name, q) for q in p], float)
-    seed = np.where(wisp, LOCKS + rng.integers(0, COLS * ROWS - LOCKS, count), rng.integers(0, LOCKS, count)) + rng.uniform(0.02, 0.98, count)
-    rank = (np.arange(count) + 0.5) / count + wisp  # 全部の部位で、均等に間引けるように。糸くずは後ろへ
-    return dict(p=p[keep], rank=rank[keep], _up=up[keep], _face=face[keep], _size=np.stack([width, length, seed], 1)[keep],
-                _look=np.stack([np.clip(ao, 0.12, 1.05), rng.uniform(-1, 1, count), wisp.astype(float)], 1)[keep], _skin=n[keep],
-                _coat=np.stack([pal, np.full(count, FUR_BONES.index(name)), np.zeros(count)], 1)[keep])
-
-
 # 部品ごとの、影を落としてくる骨 (書いていない骨は、自分の部品だけ)
-SHADE = {"Body": ("Body", "Tie", "Head"), "Tie": ("Body", "Tie", "Head"), "Head": ("Head", "BrowL", "BrowR", "LidL", "LidR"), "LidL": ("LidL", "Head"), "LidR": ("LidR", "Head"),
+SHADE = {"Body": ("Body", "Tie", "Head"), "Tie": ("Body", "Tie", "Head"), "Head": ("Head", "BrowL", "BrowR", "LidL", "LidR", "Jaw"), "LidL": ("LidL", "Head"), "LidR": ("LidR", "Head"),
          "FootL": ("FootL", "Body"), "FootR": ("FootR", "Body")}
 
 
@@ -747,7 +632,7 @@ def bake_shade():
     for (bn, _), objs in parts.items():
         group = SHADE.get(bn, (bn,))
         if group not in trees:
-            trees[group] = bvh_of([o for (q, _), l in parts.items() if q in group for o in l] + [fur_shapes[q] for q in group if q in fur_shapes])
+            trees[group] = bvh_of([o for (q, _), l in parts.items() if q in group for o in l])
         tree = trees[group]
         for o in objs:
             layer = o.data.color_attributes["Color"].data
@@ -764,22 +649,31 @@ def bake_shade():
                 c.color = (c.color[0] * f, c.color[1] * f ** 1.06, c.color[2] * f ** 1.03, 1)
 
 
-def make_fur():
-    sets = [grow(n) for n in FUR_BONES]
-    order = np.argsort(np.concatenate([s["rank"] for s in sets]), kind="stable")
-    cat = lambda k: np.concatenate([s[k] for s in sets])[order]
-    return points("Roots", cat("p"), {k: cat(k) for k in ("_up", "_face", "_size", "_look", "_skin", "_coat")})
+BASE = {ORANGE: srgb(0xF08A2C), STRIPE: srgb(0x8A3C10), WHITE: srgb(0xFBF1E2), BROWN: srgb(0x3A1A0C)}
 
 
-# 毛の下地の色 (毛のすきまから見える)
-BASE = {ORANGE: srgb(0xC96A1A), STRIPE: srgb(0x7E3510), WHITE: srgb(0xCFC3B4), BROWN: srgb(0x3A1C0E)}
+def dress(name, o):
+    """毛のある所を、なめらかな短い毛の 1 枚の面にする。しまは、まわりの点とならして、ふちをきれいにする"""
+    limit = {"Head": 22000, "Hand": 2600, "Brow": 900, "Tail": 1600}[name.rstrip("LR1234")]
+    if tris(o) > limit:
+        d = o.modifiers.new("d", "DECIMATE")
+        d.ratio = limit / tris(o)
+        apply_modifiers(o)
+    o.data.shade_smooth()
+    o.data.materials.clear()
+    o.data.materials.append(felt)
+    k = np.arange(14)
+    around = np.stack([np.cos(k * 2.4) * np.sqrt(1 - ((k + 0.5) / 7 - 1) ** 2), np.sin(k * 2.4) * np.sqrt(1 - ((k + 0.5) / 7 - 1) ** 2), (k + 0.5) / 7 - 1], 1) * 0.010
+    paint(o, lambda p: tuple(np.mean([BASE[coat(name, p + q)] for q in around], 0)))
+    box_uv(o, FELT_SIZE)
+    put(name, "Pelt", o)
 
 
 def main():
-    global felt, shiny, knit, gold, leather
+    global felt, shiny, wool, gold, leather
     bpy.ops.wm.read_factory_settings(use_empty=True)
     felt, shiny, gold, leather = (material(n) for n in ("Felt", "Shiny", "Gold", "Leather"))
-    knit = material("Knit", 1.0, *(make_image(n, a) for n, a in zip(("knit", "knit_n"), knit_maps())))
+    wool = material("Cloth", 1.0, *(make_image(n, a) for n, a in zip(("weave", "weave_n"), weave_maps())))
     bone("Body", (0, 0.32, 0))
     make_body()
     make_tie()
@@ -789,23 +683,9 @@ def main():
     make_tail()
     make_goods()
     bpy.context.view_layer.update()
-    roots = make_fur()
-    bake_shade()
-    for o in eyes:
-        bpy.data.objects.remove(o)
     for name, o in fur_shapes.items():
-        limit = {"Head": 5200, "Hand": 700, "Brow": 400, "Tail": 500}[name.rstrip("LR1234")]
-        if tris(o) > limit:
-            d = o.modifiers.new("d", "DECIMATE")
-            d.ratio = limit / tris(o)
-            apply_modifiers(o)
-        for v in o.data.vertices:  # 毛の中に沈める
-            v.co -= v.normal * (0.012 if name.startswith("Head") else 0.006)
-        o.data.materials.clear()
-        o.data.materials.append(felt)
-        paint(o, lambda p, name=name: BASE[coat(name, p)])
-        box_uv(o, FELT_SIZE)
-        put(name, "Felt", o)
+        dress(name, o)
+    bake_shade()
     total = 0
     for (bn, kind), objs in parts.items():
         o = join(f"{bn}_{kind}", objs)
@@ -815,7 +695,7 @@ def main():
         e = bpy.data.objects.new("Pivot_" + name, None)
         e.location = b(p)
         bpy.context.scene.collection.objects.link(e)
-    print("[boss] 合計", total, "三角形、毛", len(roots.data.vertices), "本")
+    print("[boss] 合計", total, "三角形")
     bpy.ops.export_scene.gltf(
         filepath=OUT, export_format="GLB", export_yup=True, export_apply=False, export_attributes=True, use_mesh_vertices=True,
         export_animations=False, export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_image_format="WEBP", export_image_quality=90,

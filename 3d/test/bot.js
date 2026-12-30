@@ -159,7 +159,9 @@ export function createBot({ color = 'pink', greedy = false, reaction = REACTION,
         const { action } = queue.shift();
         if (action) actions.push(action);
       }
-      if (s.phase === 'run' && frame >= nextDecision && !(clumsy && queue.length)) {
+      if (s.phase === 'run' && s.boss?.last && !s.boss.leaving) { // ふらふらのボスは、近づいたら ふんづける
+        if (s.boss.gap < 4 && !queue.length && s.player.mode !== 'air') press('jump');
+      } else if (s.phase === 'run' && frame >= nextDecision && !(clumsy && queue.length)) {
         press(decide(s, actions));
         nextDecision = frame + GAP * FPS;
       }

@@ -141,10 +141,11 @@ export const STAGES = ALL.map(({ id, key, chapter, world, t, name, length, deck,
 /**
  * 章の終わりの、とくべつな 2 面。5 面をクリアするとボス、ボスに勝つとボーナス。
  * ボスは、その世界の仲間の おおきな子。hp 回 けいとだまを当てると勝ち (length は、負けたときの目安だけ)
+ * tricks: 得意技の名前 (patterns.js の部品の段の名前)。当てるたびに技が 1 つ増え、さいごは ふんづけて勝つ。書いていないボスは、その章の部品を使う
  * ボーナスは、ぶつかっても平気。shells = 貝がらだけの道、fever = ずっと大きいまま はじきとばす
  */
 const EXTRAS = {
-  gotanda: { boss: 'おおきな スーツねこ', hp: 3, bonus: 'shells', name: 'さくらの 貝がらロード' },
+  gotanda: { boss: 'ネコ ぶちょう', hp: 3, tricks: 'neko', bonus: 'shells', name: 'さくらの 貝がらロード' },
   beach: { boss: 'おおきな ヤドカリ', hp: 3, bonus: 'fever', name: 'なみうち だいばくそう' },
   town: { boss: 'おおきな おそうじロボ', hp: 3, bonus: 'shells', name: 'しょうてんがい 貝がらまつり' },
   kyoto: { boss: 'おおきな こぎつね', hp: 3, bonus: 'fever', name: 'もみじ だいばくそう' },
@@ -158,14 +159,14 @@ const EXTRAS = {
 const lastOf = (chapter) => STAGES.findLast((s) => s.chapter === chapter);
 const starsFor = (first, rows) => [{ text: first, stat: null, goal: 1, icon: 'home' }, ...rows.map(target)];
 const extrasOf = (chapter) => {
-  const { boss, hp, bonus, name } = EXTRAS[chapter];
+  const { boss, hp, tricks = null, bonus, name } = EXTRAS[chapter];
   const last = lastOf(chapter);
   const base = { index: last.index, key: last.key, chapter, world: last.world, seed: last.seed };
   return [
     {
-      ...base, id: `boss-${chapter}`, label: 'ボス', name: boss, boss: { hp }, dusk: false, length: 90 + hp * 90,
+      ...base, id: `boss-${chapter}`, label: 'ボス', name: boss, boss: { hp, tricks }, dusk: false, length: 90 + hp * 90,
       stars: starsFor('ボスに かつ', [['gathered', 10 + hp * 5], ['nearMiss', hp - 1]]),
-      difficulty: { ...last.difficulty, charms: 2, focus: '' },
+      difficulty: { ...last.difficulty, charms: 2, focus: '', ...(tricks ? { tiers: [tricks] } : {}) },
     },
     {
       ...base, id: `bonus-${chapter}`, label: 'ボーナス', name, bonus, dusk: false, length: 420,
