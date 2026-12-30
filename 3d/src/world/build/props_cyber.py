@@ -786,6 +786,661 @@ tail = [(0, 0.86, 0.5), (0, 1.02, 0.72), (0.05, 1.04, 1.0), (0.2, 0.98, 1.22), (
 p.add(tube([v for v in tail], 0.045, 7).mat("plain", "#6a5cd8", 0.4), lit(box(0.24, 0.14, 0.13, 0.03).at(0.5, 0.95, 1.235), LM, 0.8))
 
 
+# ===== 2 つ目の町なみ ===========================================================
+CREAMY, DARK, SLATE, RED_ = "#eef0ff", "#161c4c", "#39459c", "#ff3a5c"
+
+
+def edge(p, w, d, z, c, e=0.9, t=0.1, y=None):
+    """箱のまわりをひと回りする、光の帯。y = 前の面"""
+    p.add(lit(box(w + 0.06, d + 0.06, t).at(0, (y or 0) + d / 2, z), c, e))
+
+
+def plinth(p, w=10, d=8, c=STEEL):
+    p.add(box(w, d, 0.4, 0.05).at(0, d / 2, 0).mat("plain", c, 0.5, 0.2))
+
+
+def side_lines(p, w, d, h, hue, hue2, y0=0.0):
+    """横の面の、たての光とまど"""
+    for s in (-1, 1):
+        p.add(pan(0.12, h - 1.6, hue, 0.8).rz(90 * s).at(s * (w / 2 + 0.012), y0 + 0.7, 0.9), pan(0.12, h - 1.6, hue2, 0.8).rz(90 * s).at(s * (w / 2 + 0.012), y0 + d - 0.7, 0.9))
+        for k in range(int((h - 2.4) / 1.7)):
+            p.add(pan(d * 0.52, 0.5, (hue, hue2, "#2a3478", "#2a3478")[(k * 3 + (s > 0)) % 4], 0.5).rz(90 * s).at(s * (w / 2 + 0.012), y0 + d / 2, 1.7 + k * 1.7))
+
+
+# --- サーバー街: 丸いデータの炉と、大きなテープの機械 ----------------------------------------
+p = Prop("cy_core", ao=1.6, fine=0)
+plinth(p)
+p.add(cyl(4.3, 1.5, 28, bevel=0.12).at(0, 4.4, 0.3).mat("plain", NAVY, 0.4, 0.3), cyl(2.5, 12.2, 24).at(0, 4.4, 1.6).mat("plain", "#2446c8", 0.25, 0.1, 0.32))
+for k in range(12):
+    a = k * PI / 6
+    x, y = math.sin(a) * 3.55, 4.4 - math.cos(a) * 3.55
+    p.add(box(0.42, 0.42, 12.0, 0.05).rz(math.degrees(a)).at(x, y, 1.7).mat("plain", STEEL, 0.35, 0.4))
+    p.add(lit(box(0.1, 0.06, 11.0).at(0, -0.24, 0).rz(math.degrees(a)).at(x, y, 2.2), (CY, PK)[k % 2]))
+for z in (4.4, 7.4, 10.4):
+    p.add(lathe([(3.3, 0), (4.0, 0.1), (4.0, 0.42), (3.3, 0.52)], 28, False).at(0, 4.4, z).mat("plain", NAVY, 0.35, 0.3), lit(lathe([(4.03, 0.18), (4.03, 0.34)], 28, False).at(0, 4.4, z), CY))
+r = random.Random(71)
+for k in range(46):  # 炉の中をのぼる、データのつぶ
+    a = r.uniform(-1.6, 1.6)
+    a_, z_ = math.degrees(a), r.uniform(2.0, 12.6)
+    p.add(pan(0.34, r.choice((0.2, 0.2, 0.5, 0.9)), r.choice((CY, CY, WHITE, PK, LM)), 0.95).at(0, -2.54, 0).rz(a_).at(0, 4.4, z_))
+p.add(cyl(4.1, 0.9, 28, bevel=0.15).at(0, 4.4, 13.6).mat("plain", NAVY, 0.4, 0.3), lit(cyl(4.14, 0.12, 28).at(0, 4.4, 13.95), PK), lathe([(3.2, 14.5), (2.6, 15.5), (1.2, 16.2), (0, 16.4)], 20, False).at(0, 4.4, 0).mat("plain", STEEL, 0.35, 0.3), cyl(0.1, 3.2, 6).at(0, 4.4, 16.3).mat("plain", STEEL, 0.4, 0.3), lit(ball(0.34, 9, 7).at(0, 4.4, 19.6), PK, 1.0))
+p.glow((0, 4.4, 19.6), PK, 1.8)
+p.add(box(4.2, 0.5, 1.3, 0.08).at(0, 0.02, 0.3).mat("plain", INK, 0.4), text("CORE", 0.85, 0.06, CY, 1.0).at(0, -0.27, 0.5))
+p.light((-2.8, -0.6, 2.4), CY, 3.0).light((2.8, -0.6, 2.4), PK, 3.0)
+
+p = Prop("cy_tape", ao=1.6, fine=0)  # 昔の計算機。大きなテープの輪が 2 つ
+W, D, H = 9.6, 7.0, 11.6
+plinth(p)
+p.add(box(W, D, H, 0.18, 2).at(0, D / 2 + 0.3, 0.3).mat("plain", "#c9d2f8", 0.35, 0.1), box(W - 0.9, 0.2, 5.4, 0.08).at(0, 0.26, 5.6).mat("plain", DARK, 0.35, 0.1))
+for x, hue in ((-2.15, CY), (2.15, PK)):
+    z = 8.7
+    p.add(lit(arc(1.95, 0.09, 0, 360, 30, 5), hue).at(x, 0.12, z), cyl(1.86, 0.2, 28).rx(90).at(x, 0.2, z).mat("plain", "#6f7ed8", 0.3, 0.3), cyl(1.35, 0.24, 24).rx(90).at(x, 0.18, z).mat("plain", "#3b2a86", 0.4), cyl(0.62, 0.34, 18).rx(90).at(x, 0.2, z).mat("plain", CREAMY, 0.35, 0.1))
+    for k in range(3):
+        a = k * 2 * PI / 3 + 0.4 * (x > 0)
+        p.add(cyl(0.3, 0.02, 12).rx(90).at(x + math.sin(a) * 1.6, -0.02, z + math.cos(a) * 1.6 * 0.98).mat("plain", DARK, 0.4), lit(disc(0.13, 10).at(x + math.sin(a) * 0.36, -0.16, z + math.cos(a) * 0.36), hue))
+p.add(tube([(-4.0, 0.08, 8.4), (-3.3, 0.02, 6.3), (-0.6, 0.0, 6.0), (0.6, 0.0, 6.0), (3.3, 0.02, 6.3), (4.0, 0.08, 8.4)], 0.07, 5).mat("plain", GOLD, 0.35, 0, 0.5), box(1.3, 0.35, 0.7, 0.05).at(0, 0.1, 5.75).mat("plain", STEEL, 0.35, 0.3))
+r = random.Random(72)
+for j in range(4):  # 点滅するランプの板
+    for k in range(14):
+        p.add(pan(0.3, 0.24, r.choice((RED_, GOLD, LM, CY, "#4a55a8", "#4a55a8")), 0.9).at(-3.9 + k * 0.6, 0.28, 3.7 + j * 0.42))
+p.add(box(8.4, 1.1, 0.9, 0.1).at(0, -0.05, 1.7).mat("plain", "#8f9cf0", 0.35, 0.1), box(8.2, 0.08, 0.5).at(0, -0.62, 1.86).mat("plain", DARK, 0.4))
+for k in range(9):
+    p.add(box(0.5, 0.2, 0.3, 0.05).at(-3.5 + k * 0.875, -0.66, 1.96).mat("plain", (PK, GOLD, CY)[k % 3], 0.35, 0, 0.5))
+p.add(box(W + 0.3, D + 0.3, 0.5, 0.08).at(0, D / 2 + 0.3, H + 0.3).mat("plain", "#6f7ed8", 0.35, 0.2))
+edge(p, W, D, H - 0.2, CY, y=0.3)
+side_lines(p, W, D, H, PK, CY, 0.3)
+p.add(box(5.0, 0.3, 1.5, 0.08).at(0, 0.7, H + 0.8).mat("plain", INK, 0.4), text("TAPE", 1.05, 0.08, GOLD, 1.0).at(0, 0.5, H + 1.02))
+p.light((-2.6, -1.0, 3.4), CY, 3.0).light((2.6, -1.0, 3.4), GOLD, 3.0)
+
+# --- レトロゲームの街 -------------------------------------------------------------
+ALIEN = ["....XXX....", "..XXXXXXX..", ".XXWWWWWXX.", ".XXWWoWWXX.", ".XXWWWWWXX.", "..XXXXXXX..", ".X.X.X.X.X.", "X..X...X..X"]  # 一つ目の、まるいおばけ
+CRABB = ["X..........X", "XX.XX..XX.XX", "XX.Xo..Xo.XX", ".XXXXXXXXXX.", "..XXXXXXXX..", ".XX.XXXX.XX.", "X...X..X...X"]
+SHIP = [".....W.....", "....WWW....", "....WCW....", "..R.WWW.R..", "..WWWWWWW..", ".WWWWWWWWW.", ".WW.RRR.WW."]
+
+p = Prop("cy_arcade", ao=1.8, fine=0)  # ビルの大きさの、ゲームの機械
+W = 9.4
+prof = [(0.4, 0.3), (0.4, 3.6), (-0.9, 4.2), (-0.9, 4.8), (1.6, 5.6), (2.3, 11.2), (0.2, 12.0), (0.2, 14.6), (7.6, 14.6), (7.6, 0.3)]
+plinth(p)
+p.add(slab(prof, W - 0.5).rx(90).rz(90).at(-(W - 0.5) / 2, 0, 0).mat("plain", "#5a34c8", 0.35, 0.1, 0.08))
+for s in (-1, 1):  # 横の板と、ふちの光
+    grow_ = [(a - 0.35 if a < 5 else a, b + (0.25 if b > 14 else 0)) for a, b in prof]
+    p.add(slab(grow_, 0.34).rx(90).rz(90).at(s * (W / 2 - 0.17) - 0.17, 0, 0).mat("plain", "#ff4fae", 0.35, 0.05, 0.22))
+    p.add(lit(tube([(s * W / 2, a - 0.02, b) for a, b in grow_[:8]], 0.07, 5), CY))
+scr = lambda q: q.rx(-7.1)
+p.add(scr(pan(7.4, 5.3, "#0c1246", 0.35, 0.1)).at(0, 1.62, 5.75), scr(box(7.9, 0.25, 0.3).at(0, 0, 0)).at(0, 1.62, 5.5).mat("plain", DARK, 0.4))
+for q in pixels(ALIEN, {"X": LM, "W": WHITE, "o": INK}, 0.2, 0.14, 0.8):
+    p.add(scr(q.at(-1.9, -0.08, 3.1)).at(0, 1.62, 5.75))
+for q in pixels(ALIEN, {"X": PK, "W": WHITE, "o": INK}, 0.2, 0.14, 0.8):
+    p.add(scr(q.at(1.5, -0.08, 2.6)).at(0, 1.62, 5.75))
+for q in pixels(SHIP, {"W": WHITE, "C": CY, "R": RED_}, 0.17, 0.14, 0.8):
+    p.add(scr(q.at(0.2, -0.08, 0.3)).at(0, 1.62, 5.75))
+for x, z, c in ((0.2, 1.75, GOLD), (0.2, 2.2, GOLD), (-2.9, 1.2, CY), (3.0, 4.3, CY), (-0.4, 4.6, WHITE), (2.7, 0.8, WHITE)):
+    p.add(scr(lit(box(0.13, 0.12, 0.3).at(x, -0.08, z), c)).at(0, 1.62, 5.75))
+p.add(box(8.3, 0.24, 1.9, 0.06).at(0, 0.12, 12.35).mat("plain", "#ffd23a", 0.35, 0, 0.6), text("GAME", 1.5, 0.1, "#7a1f9a", 0.3).at(0, -0.06, 12.5))
+top = lambda x, y, z=0: (x, 0.35 - 1.25 + y * 0.98, 4.62 + y * 0.32 + z)
+p.add(cyl(0.12, 1.1, 8).at(*top(-2.6, 0.75)).mat("plain", "#dfe6ff", 0.3, 0.5), ball(0.44, 14, 10).at(*top(-2.6, 0.75, 1.3)).mat("plain", RED_, 0.2, 0, 0.35), cyl(0.6, 0.12, 16).at(*top(-2.6, 0.75, -0.02)).mat("plain", DARK, 0.4))
+for k, (x, y, c) in enumerate(((0.3, 0.6, GOLD), (1.4, 1.0, LM), (2.5, 1.1, CY), (0.7, 1.5, PK))):
+    p.add(cyl(0.42, 0.26, 16, bevel=0.06).at(*top(x, y, -0.05)).mat("plain", c, 0.25, 0, 0.6))
+p.add(box(2.6, 0.2, 2.0, 0.06).at(0, 0.32, 0.9).mat("plain", DARK, 0.4, 0.2))
+for s in (-1, 1):
+    p.add(lit(box(0.16, 0.12, 0.7).at(s * 0.55, 0.2, 1.7), GOLD), lit(box(0.7, 0.12, 0.1).at(s * 0.55, 0.2, 1.3), RED_))
+p.light((0, -1.4, 5.0), LM, 3.4).light((-3, -1, 2), PK, 2.6).light((3, -1, 2), CY, 2.6)
+
+p = Prop("cy_handheld", ao=1.6, fine=0)  # 立てて置いた、手のひらのゲーム機のビル
+W, H = 8.4, 13.2
+plinth(p)
+p.add(box(W, 3.4, H, 0.5, 3).at(0, 2.2, 0.3).mat("plain", "#e9e4ff", 0.35, 0.05), box(W - 1.0, 0.12, 5.7, 0.1).at(0, 0.5, 6.9).mat("plain", "#4a52a4", 0.35, 0.1), pan(5.8, 4.7, "#ffb46a", 0.6, 0.12).at(0, 0.42, 7.4))
+scene = ["....................", "........yyyy........", ".......yyyyyy.......", ".......yyyyyy.......", "..p...yyyyyyyy...p..", ".ppp..........pppp..", "pppppp..r..r.pppppp.", "ppppppp.rrrr.ppppppp", "bbbbbbbrrrrrrbbbbbbb", "bbwwbbbbrbbrbbbwwbbb", "bbbbbbbbbbbbbbbbbbbb"]  # 夕日の海と、カニ
+p.add(*[q.at(0, 0.34, 7.6) for q in pixels(scene, {"w": "#d8f4ff", "y": "#fff0a0", "p": "#8a4ad0", "r": RED_, "b": "#2f6cf0"}, 0.28, 0.12, 0.5)])
+p.add(box(0.75, 0.4, 2.3, 0.08).at(-2.3, 0.4, 2.5).mat("plain", DARK, 0.35, 0.1), box(2.3, 0.42, 0.75, 0.08).at(-2.3, 0.4, 3.27).mat("plain", DARK, 0.35, 0.1))
+for x, z, c in ((1.3, 2.7, GOLD), (2.9, 2.7, CY), (2.1, 4.1, LM)):
+    p.add(cyl(0.6, 0.42, 20, bevel=0.08).rx(90).at(x, 0.6, z).mat("plain", c, 0.25, 0, 0.45))
+for k in range(7):
+    p.add(lit(disc(0.13, 8).at(-1.5 + k * 0.5, 0.48, 1.25), (PK, VI)[k % 2], 0.7))
+p.add(lit(disc(0.12, 10).at(-3.3, 0.42, 10.6), RED_), box(7.0, 5.0, 8).at(0, 6.2, 0).mat("plain", NAVY, 0.45, 0.2), box(1.6, 0.6, 0.5).at(2.0, 2.2, H + 0.2).mat("plain", "#8a90c8", 0.4))
+edge(p, W, 3.4, H - 1.0, CY, 0.8, 0.09, 0.5)
+p.light((0, -1.0, 7.4), "#ffb46a", 3.4).light((2, -0.8, 3), PK, 2.6)
+
+p = Prop("cy_claw", ao=1.4, fine=0)  # 大きなクレーンの箱。中に、色の立方体と ハート
+W, D = 9.2, 6.4
+plinth(p)
+p.add(box(W, D, 2.4, 0.1).at(0, D / 2 + 0.2, 0.3).mat("plain", "#ff6fc0", 0.35, 0, 0.25), box(W, D, 1.4, 0.1).at(0, D / 2 + 0.2, 8.4).mat("plain", "#7a4cf0", 0.35, 0, 0.25), pan(W - 0.3, 5.8, "#30389a", 0.32).at(0, D, 2.7), box(W - 0.4, D - 0.4, 0.1).at(0, D / 2 + 0.2, 2.7).mat("plain", "#8ff0ff", 0.4, 0, 0.45))
+for sx in (-1, 1):
+    for y in (0.35, D + 0.05):
+        p.add(box(0.3, 0.3, 5.8).at(sx * (W / 2 - 0.15), y, 2.6).mat("plain", CREAMY, 0.35, 0, 0.2))
+r = random.Random(73)
+for k in range(26):
+    s_, x, y = r.uniform(0.7, 1.05), r.uniform(-3.7, 3.7), r.uniform(1.0, D - 0.8)
+    p.add(box(s_, s_, s_, 0.09).rz(r.uniform(0, 90)).ry(r.uniform(-25, 25)).at(x, y, 2.75 + (0.75 if k > 15 else 0)).mat("plain", r.choice((GOLD, CY, LM, PK, VI, "#ff8a4a")), 0.35, 0, 0.42))
+p.add(*[q.rx(-20).at(-1.4, 1.1, 3.7) for q in pixels(HEART, {"X": RED_, "o": WHITE}, 0.2, 0.5, 0.55)])
+p.add(cyl(0.09, 2.2, 7).at(1.2, 1.9, 6.2).mat("plain", "#dfe6ff", 0.3, 0.5), cyl(0.55, 0.4, 14, bevel=0.08).at(1.2, 1.9, 5.9).mat("plain", "#dfe6ff", 0.3, 0.4), box(W - 0.6, 0.24, 0.24).at(0, 1.9, 8.1).mat("plain", STEEL, 0.4, 0.3))
+for k in range(3):
+    a = k * 120
+    p.add(tube([(0, 0.35, 0), (0, 0.85, -0.5), (0, 0.62, -1.15), (0, 0.25, -1.4)], 0.09, 5).rz(a + 20).at(1.2, 1.9, 5.95).mat("plain", "#dfe6ff", 0.3, 0.5))
+for k in range(12):
+    p.add(lit(ball(0.16, 7, 5).at(-4.1 + k * 0.745, 0.16, 8.55), (GOLD, WHITE)[k % 2], 1.0))
+p.add(text("CATCH!", 0.9, 0.08, WHITE, 1.0).at(0, 0.1, 8.78), box(3.2, 0.3, 1.2, 0.08).at(2.4, 0.1, 0.8).mat("plain", DARK, 0.4), cyl(0.09, 0.6, 7).at(-2.6, -0.1, 2.5).mat("plain", "#dfe6ff", 0.3, 0.5), ball(0.28, 11, 8).at(-2.6, -0.1, 3.2).mat("plain", RED_, 0.2, 0, 0.35), box(2.2, 0.8, 0.25, 0.05).at(-2.4, 0.0, 2.35).mat("plain", DARK, 0.4), lit(cyl(0.26, 0.16, 12).at(-1.8, -0.1, 2.58), LM))
+edge(p, W, D, 2.5, CY, y=0.2)
+side_lines(p, W, D, 2.4, CY, PK, 0.2)
+p.light((-2.4, -0.8, 4), PK, 3.2).light((2.4, -0.8, 4), CY, 3.2)
+
+p = Prop("cy_coin", ao=0.7, fine=0)  # 台の上で光る、大きなコイン
+p.add(cyl(0.85, 0.35, 20, bevel=0.06).mat("plain", STEEL, 0.4, 0.3), lit(cyl(0.7, 0.05, 20).at(0, 0, 0.35), GOLD), cyl(0.92, 0.24, 26, bevel=0.05).rx(90).at(0, 0.12, 1.75).mat("plain", GOLD, 0.22, 0.4, 0.42), arc(0.72, 0.05, 0, 360, 24, 4).at(0, -0.13, 1.75).mat("plain", "#fff0a8", 0.3, 0.2, 0.6), box(0.24, 0.1, 0.8, 0.03).at(0, -0.14, 1.35).mat("plain", "#fff0a8", 0.3, 0.2, 0.7))
+p.glow((0, 0, 1.75), GOLD, 1.3)
+for i, (art_, c, s_) in enumerate(((CRABB, "#ff7a4a", 0.2), (ALIEN, LM, 0.2))):  # 台の上のドット絵
+    p = Prop(f"cy_pix{i + 1}", ao=0.6, fine=0)
+    p.add(box(2.2, 0.9, 0.5, 0.06).mat("plain", NAVY, 0.4, 0.3), lit(box(2.24, 0.94, 0.07).at(0, 0, 0.36), (CY, PK)[i]), *[q.at(0, 0, 0.5) for q in pixels(art_, {"X": c, "W": WHITE, "o": WHITE if art_ is CRABB else INK}, s_, 0.42, 0.45)])
+
+# --- メモリの谷 -----------------------------------------------------------------
+def stack(name, tiers, seed, hues):
+    """うすい板を何枚も重ねた、高いメモリの塔。段ごとに引っこむ"""
+    p = Prop(name, ao=1.4, fine=0)
+    r = random.Random(seed)
+    plinth(p, 10, 8, DARK)
+    z = 0.4
+    for t, (w, n, back) in enumerate(tiers):
+        for k in range(n):
+            hue = hues[(k + t) % len(hues)]
+            p.add(box(w, 7.4 - back, 0.86, 0.05).at(0, 4.0 + back / 2, z).mat("plain", ("#3a47a8", "#4453bc", "#333f96")[k % 3], 0.35, 0.15, 0.08))
+            p.add(lit(box(w - 0.3, 7.1 - back, 0.24).at(0, 4.0 + back / 2, z + 0.86), hue, 0.7))
+            y = 0.3 + back - 0.015
+            for m in range(int(w / 1.2)):
+                if r.random() < 0.7:
+                    p.add(pan(0.62, 0.3, r.choice((hue, WHITE, GOLD, hue)), 0.85).at(-w / 2 + 0.75 + m * 1.2, y, z + 0.28))
+            if k % 3 == 1:
+                for s in (-1, 1):
+                    p.add(box(0.5, 0.8, 0.5, 0.05).at(s * (w / 2 + 0.05), 2.2 + back, z + 0.15).mat("plain", GOLD, 0.3, 0.5, 0.25), pan(4.0, 0.3, hue, 0.6).rz(90 * s).at(s * (w / 2 + 0.012), 4.6, z + 0.28))
+            z += 1.1
+        if t < len(tiers) - 1:  # 段の上の、小さな庭
+            for m in range(4):
+                p.add(box(0.6, 0.6, r.uniform(0.5, 1.1)).at(-w / 2 + 1.2 + m * (w - 2.4) / 3, 0.8 + back, z).mat("plain", r.choice(("#2fe0a0", "#4ff0a8", PK)), 0.5, 0, 0.25))
+    p.add(box(tiers[-1][0] - 1.4, 3.5, 0.8, 0.08).at(0, 4.6, z).mat("plain", STEEL, 0.4, 0.3))
+    for k in range(4):
+        p.add(lit(box(0.18, 0.18, 1.6 + 0.7 * (k % 2)).at(-2.4 + k * 1.6, 4.6, z + 0.7), hues[k % len(hues)]))
+    for x in (-3, 3):
+        p.light((x, -0.8, 2.2), hues[0 if x < 0 else 1], 3.2)
+    return p
+
+
+q_ = stack("cy_stack1", ((10, 6, 0), (8.4, 6, 1.6), (6.4, 6, 3.0)), 81, (CY, VI))
+q_.add(box(4.4, 0.2, 1.2, 0.05).at(0, 0.24, 2.5).mat("plain", INK, 0.4), text("64 GB", 0.8, 0.06, WHITE, 1.0).at(0, 0.1, 2.68))
+q_ = stack("cy_stack2", ((10, 9, 0), (7.6, 4, 2.0)), 82, (PK, GOLD))
+q_.add(box(4.4, 0.2, 1.2, 0.05).at(0, 0.24, 3.6).mat("plain", INK, 0.4), text("RAM", 0.85, 0.06, PK, 1.0).at(0, 0.1, 3.76))
+stack("cy_stack3", ((10, 3, 0), (9.0, 3, 1.2), (7.8, 3, 2.4), (6.4, 3, 3.6)), 83, (LM, CY))
+
+p = Prop("cy_flow", ao=0.4, ground=False, fine=0)  # 谷の上をわたる、光の流れ。いちばん低い所で 9 m
+for k, c in enumerate((CY, WHITE, VI, PK, CY)):
+    y = -1.6 + k * 0.8
+    pts = [(-7.8 + 15.6 * t / 14, y, 12.4 - (2.8 + 0.25 * (k % 2)) * 4 * (t / 14) * (1 - t / 14)) for t in range(15)]
+    p.add(lit(tube(pts, 0.07, 4, False), c, 0.8))
+    for t in range(k % 3, 15, 3):
+        p.add(lit(box(0.34, 0.34, 0.34, 0.04).rz(t * 20).at(*pts[t]), c, 0.8))
+
+# --- ドローンの港 ----------------------------------------------------------------
+def drone(p, x, y, z, k=1.0, c=CREAMY, hue=CY, load=True, rot=0):
+    q = [ball(0.62, 14, 9).scale(1, 1.25, 0.55).at(0, 0, 0.62).mat("plain", c, 0.3, 0.05, 0.1), lit(disc(0.17, 12).rx(-14).at(0, -0.74, 0.62), hue), ball(0.2, 9, 6).scale(1.6, 0.5, 0.8).at(0, -0.62, 0.66).mat("plain", INK, 0.15)]
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            q += [tube([(sx * 0.35, sy * 0.4, 0.66), (sx * 1.15, sy * 1.05, 0.86)], 0.075, 5).mat("plain", STEEL, 0.4, 0.3), cyl(0.13, 0.3, 9).at(sx * 1.15, sy * 1.05, 0.74).mat("plain", NAVY, 0.4, 0.3),
+                  lit(tube([(sx * 1.15 + math.sin(a * PI / 6) * 0.72, sy * 1.05 + math.cos(a * PI / 6) * 0.72, 1.02) for a in range(13)], 0.05, 3, False), hue), box(1.3, 0.12, 0.03).rz(35 * sx * sy).at(sx * 1.15, sy * 1.05, 1.04).mat("plain", "#dfe6ff", 0.3)]
+        q.append(tube([(sx * 0.45, -0.7, 0.05), (sx * 0.45, 0.7, 0.05)], 0.05, 5).mat("plain", STEEL, 0.4, 0.3))
+        q.append(cyl(0.035, 0.4, 5).at(sx * 0.45, 0, 0.06).mat("plain", STEEL, 0.4, 0.3))
+    if load:
+        q += [box(0.85, 0.85, 0.7, 0.05).at(0, 0, -0.42).mat("plain", "#ffb45a", 0.5, 0, 0.12), box(0.14, 0.87, 0.71).at(0, 0, -0.42).mat("plain", hue, 0.4, 0, 0.5)]
+    p.add(*[e.scale(k).rz(rot).at(x, y, z) for e in q])
+
+
+p = Prop("cy_drone", ao=0.6, ground=False, fine=0)
+drone(p, 0, 0, 0, 1.0, CREAMY, CY, False)
+p = Prop("cy_fly", ao=0.5, ground=False, fine=0)  # 荷物を運ぶ 3 台 (x の向きに飛ぶ。world.js)
+drone(p, 0, 0, 0, 1.35, CREAMY, CY, True, 90)
+drone(p, -5.2, 1.4, 1.2, 1.1, "#ffd0ea", PK, True, 90)
+drone(p, 4.6, 1.8, 1.7, 1.0, "#d8ffd0", LM, True, 90)
+
+p = Prop("cy_port", ao=1.8, fine=0)  # 発着の台。2 階建て。上に荷物と、とまったドローン
+plinth(p, 10, 8.4)
+for x in (-4.2, 0, 4.2):
+    for y in (1.2, 6.8):
+        p.add(box(0.6, 0.6, 4.2, 0.05).at(x, y, 0.4).mat("plain", STEEL, 0.4, 0.3), lit(box(0.1, 0.04, 3.4).at(x, y - 0.32, 0.8), CY))
+p.add(box(9.4, 0.3, 3.6).at(0, 7.4, 0.4).mat("plain", NAVY, 0.45, 0.2), box(10.4, 8.6, 0.6, 0.1).at(0, 4.2, 4.6).mat("plain", NAVY, 0.4, 0.3), lit(box(10.46, 8.66, 0.1).at(0, 4.2, 4.86), CY))
+for k in range(16):  # 前のふちの、しま模様
+    p.add(box(0.6, 0.06, 0.3).at(-4.8 + k * 0.64, -0.13, 4.64).mat("plain", (GOLD, INK)[k % 2], 0.4, 0, 0.5 if k % 2 == 0 else 0))
+for x, hue in ((-2.4, CY), (2.4, PK)):
+    p.add(cyl(2.1, 0.14, 28).at(x, 3.6, 5.2).mat("plain", SLATE, 0.4, 0.2), lit(arc(1.75, 0.07, 0, 360, 28, 4).rx(90), hue).at(x, 3.6, 5.36), *[lit(q, WHITE, 0.9) for q in (box(0.22, 1.7, 0.05).at(x - 0.55, 3.6, 5.34), box(0.22, 1.7, 0.05).at(x + 0.55, 3.6, 5.34), box(1.0, 0.22, 0.05).at(x, 3.6, 5.34))])
+drone(p, -2.4, 3.5, 5.42, 1.2, CREAMY, CY, False, 20)
+drone(p, 2.4, 3.6, 7.4, 1.2, "#ffd0ea", PK, True, -25)
+r = random.Random(74)
+for x, y, z, k in ((-3.2, 3.2, 0.4, 1.3), (-1.7, 3.8, 0.4, 1.1), (-3.0, 3.4, 1.7, 1.0), (1.4, 3.0, 0.4, 1.2), (3.0, 3.4, 0.4, 1.4), (2.9, 3.4, 1.8, 1.1), (1.5, 3.2, 1.6, 0.9)):  # 下は荷物おきば
+    c = r.choice(("#ffb45a", "#ff9ac8", "#8fe0ff", "#c8ff9a"))
+    p.add(box(k, k, k, 0.05).at(x, y, z).mat("plain", c, 0.5, 0, 0.14), box(k * 0.16, k * 1.02, k * 1.01).at(x, y, z).mat("plain", WHITE, 0.4, 0, 0.4), pan(k * 0.4, k * 0.3, INK, 0).at(x + k * 0.26, y - k * 0.52, z + k * 0.5))
+p.add(box(5.4, 0.24, 1.3, 0.06).at(0, 0.5, 3.1).mat("plain", INK, 0.4), text("DRONE PORT", 0.66, 0.05, CY, 1.0).at(0, 0.34, 3.42))
+p.light((-2.6, 0.4, 3), CY, 3.2).light((2.6, 0.4, 3), GOLD, 3.2)
+
+p = Prop("cy_control", ao=1.4, fine=0)  # 管制の塔
+plinth(p, 9.6, 8)
+p.add(box(8.8, 6.4, 3.6, 0.1).at(0, 3.8, 0.4).mat("plain", NAVY, 0.4, 0.2), lathe([(1.9, 4.0), (1.35, 6.0), (1.25, 11.5), (2.4, 13.0)], 16).at(0, 3.8, 0).mat("plain", "#6f7ed8", 0.35, 0.2), lathe([(2.7, 13.0), (3.5, 15.2)], 12).at(0, 3.8, 0).mat("plain", "#8fe8ff", 0.12, 0.1, 0.55), lathe([(2.5, 12.7), (2.9, 13.05)], 16).at(0, 3.8, 0).mat("plain", NAVY, 0.4, 0.3), lathe([(3.8, 15.2), (3.8, 15.6), (2.2, 16.3), (0.6, 16.5)], 16).at(0, 3.8, 0).mat("plain", CREAMY, 0.35, 0.1))
+for k in range(12):
+    a = k * PI / 6
+    p.add(tube([(math.sin(a) * 2.75, 3.8 - math.cos(a) * 2.75, 13.0), (math.sin(a) * 3.55, 3.8 - math.cos(a) * 3.55, 15.2)], 0.07, 4).mat("plain", NAVY, 0.4, 0.3))
+for z in (6.2, 8.0, 9.8):
+    p.add(lit(lathe([(1.42, 0), (1.42, 0.2)], 16, False).at(0, 3.8, z), PK))
+p.add(lit(lathe([(3.84, 15.3), (3.84, 15.46)], 16, False).at(0, 3.8, 0), CY), cyl(0.08, 3.0, 6).at(0.8, 3.8, 16.3).mat("plain", STEEL, 0.4, 0.3), lit(ball(0.26, 8, 6).at(0.8, 3.8, 19.4), RED_, 1.0), box(2.6, 0.2, 0.7).rz(24).at(-0.4, 3.8, 17.2).mat("plain", "#dfe6ff", 0.35, 0.3), cyl(0.12, 1.0, 6).at(-0.4, 3.8, 16.4).mat("plain", STEEL, 0.4, 0.3))
+p.glow((0.8, 3.8, 19.4), RED_, 1.5)
+for k in range(4):
+    p.add(pan(1.5, 1.4, (CY, "#ffe08a", CY, CY)[k], 0.65).at(-3.15 + k * 2.1, 0.585, 1.5))
+edge(p, 8.8, 6.4, 3.7, CY, y=0.6)
+side_lines(p, 8.8, 6.4, 3.6, CY, PK, 0.6)
+p.light((-2.6, -0.4, 2.4), CY, 3.0).light((2.6, -0.4, 2.4), PK, 2.6)
+
+p = Prop("cy_charge", ao=0.9, fine=0)  # 充電スタンド。電池の柱と、つないだ線
+p.add(box(2.6, 1.2, 0.2, 0.05).mat("plain", STEEL, 0.4, 0.3), box(1.1, 0.8, 2.5, 0.16, 2).at(-0.5, 0, 0.2).mat("plain", CREAMY, 0.35, 0.05, 0.1), box(0.8, 0.06, 1.1, 0.03).at(-0.5, -0.41, 1.3).mat("plain", INK, 0.2), *[lit(box(0.5, 0.06, 0.2).at(-0.5, -0.45, 1.4 + k * 0.28), (LM, LM, GOLD)[k]) for k in range(3)], lit(box(1.14, 0.84, 0.08).at(-0.5, 0, 0.42), LM))
+bolt = [(0.12, 0.6), (-0.2, 0.22), (-0.02, 0.22), (-0.12, -0.12), (0.22, 0.32), (0.03, 0.32)][::-1]
+p.add(lit(upright([(a * 1.5, b * 1.5) for a, b in bolt], 0.1).at(-0.5, 0, 3.0), LM), tube([(-0.02, -0.2, 1.1), (0.35, -0.5, 0.45), (0.8, -0.4, 0.35), (1.0, 0, 1.0)], 0.06, 6).mat("plain", "#ff8a3c", 0.4, 0, 0.25), cyl(0.36, 1.1, 14, bevel=0.06).at(1.0, 0, 0.2).mat("plain", NAVY, 0.4, 0.2), lit(cyl(0.38, 0.5, 14).at(1.0, 0, 0.35), LM, 0.7), cyl(0.15, 0.14, 10).at(1.0, 0, 1.3).mat("plain", "#dfe6ff", 0.3, 0.5))
+p.glow((-0.5, 0, 3.4), LM, 1.0).light((0, -0.8, 1.6), LM, 2.2)
+
+# --- 光ファイバーの森 --------------------------------------------------------------
+def fiber(name, h, n, spread_, hues, seed, base_c=NAVY):
+    """根元の束から、光の糸が噴水のように開く木"""
+    p = Prop(name, ao=0.8, fine=0)
+    r = random.Random(seed)
+    p.add(lathe([(0.75, 0), (0.7, 0.4), (0.36, 0.7), (0.3, h * 0.42), (0.42, h * 0.5)], 12).mat("plain", base_c, 0.4, 0.2), lit(lathe([(0.76, 0.12), (0.75, 0.24)], 12, False), hues[0]), lit(lathe([(0.35, h * 0.30), (0.36, h * 0.34)], 12, False), hues[1 % len(hues)]))
+    for k in range(n):
+        a = k * 2.4 + r.uniform(-0.2, 0.2)
+        R_ = spread_ * (0.25 + 0.75 * ((k + 0.5) / n) ** 0.6)
+        top_ = h * (1.0 - 0.25 * R_ / spread_) + r.uniform(-0.3, 0.3)
+        pts = []
+        for t in range(5):
+            u = t / 4
+            pts.append((math.sin(a) * (0.2 + R_ * u ** 1.5), -math.cos(a) * (0.2 + R_ * u ** 1.5), h * 0.45 + (top_ - h * 0.45) * math.sin(PI * 0.72 * u) / math.sin(PI * 0.5) - 0.0))
+        c = hues[k % len(hues)]
+        p.add(lit(tube(pts, [0.065, 0.055, 0.048, 0.04, 0.03], 3, False), c, 0.5))
+        e = lit(box(0.2, 0.2, 0.2).rx(40).rz(k * 25).at(*pts[-1]), WHITE if k % 3 == 0 else c, 1.0)
+        p.add(e)
+    for k in range(5):
+        a = k * 2 * PI / 5
+        p.glow((math.sin(a) * spread_ * 0.6, -math.cos(a) * spread_ * 0.6, h * 0.82), hues[k % len(hues)], 1.5)
+    p.light((0, -1.0, h * 0.55), hues[0], 3.4)
+    return p
+
+
+fiber("cy_fiber1", 7.6, 38, 3.0, (CY, "#7fb8ff", WHITE), 91)
+fiber("cy_fiber2", 5.6, 32, 2.5, (PK, VI, "#ffb8ec"), 92)
+fiber("cy_fiber3", 10.5, 44, 4.2, (LM, "#4ff0c8", CY), 93)
+p = Prop("cy_shroom", ao=0.7, fine=0)  # 光るきのこ
+for x, y, k, c in ((0, 0, 1.0, PK), (0.95, 0.25, 0.62, CY), (-0.8, 0.35, 0.72, VI), (0.45, -0.5, 0.4, LM)):
+    p.add(lathe([(0.2 * k, 0), (0.13 * k, 0.3 * k), (0.15 * k, 1.1 * k)], 8, False).at(x, y, 0).mat("plain", CREAMY, 0.5, 0, 0.3), lathe([(0.16 * k, 1.0 * k), (0.78 * k, 1.0 * k), (0.74 * k, 1.25 * k), (0.45 * k, 1.55 * k), (0, 1.66 * k)], 12, False).at(x, y, 0).mat("plain", c, 0.3, 0, 0.55))
+    for j in range(4):
+        a = j * 1.7 + x
+        p.add(lit(ball(0.09 * k, 6, 4).at(x + math.sin(a) * 0.5 * k, y - math.cos(a) * 0.5 * k, 1.5 * k), WHITE))
+p.glow((0, -0.2, 1.3), PK, 1.2)
+p = Prop("cy_bank", ao=0.8, fine=0)  # 森の床の、段々の土手 (10 m)
+r = random.Random(94)
+for k in range(10):
+    for j in range(3):
+        h_ = 0.3 + j * 0.45 + r.choice((0, 0.15, 0.3))
+        p.add(box(0.98, 1.4, h_).at(-4.5 + k, 0.7 + j * 1.45, 0).mat("plain", r.choice(("#1c6e78", "#1a5a80", "#237a6e")), 0.55, 0, 0.12))
+        if r.random() < 0.55:
+            p.add(lit(box(0.9, 0.06, 0.06).at(-4.5 + k, 0.02 + j * 1.45, h_), r.choice((LM, CY, CY, PK)), 0.8))
+        if r.random() < 0.45:
+            b_ = r.uniform(0.3, 0.5)
+            p.add(box(b_, b_, b_ * 1.6).at(-4.5 + k + r.uniform(-0.2, 0.2), 0.7 + j * 1.45, h_).mat("plain", r.choice(("#2fe0a0", "#4ff0a8", "#23bf94")), 0.5, 0, 0.3))
+
+# --- エラー画面の一角 --------------------------------------------------------------
+def crack(p, y, pts, c=INK):
+    for a, b in zip(pts, pts[1:]):
+        p.add(tube([(a[0], y, a[1]), (b[0], y, b[1])], 0.05, 3).mat("plain", c, 0.5))
+
+
+p = Prop("cy_error", ao=1.6, fine=0)  # こわれた大画面。ERROR 404
+plinth(p)
+p.add(box(9.6, 5.6, 2.2, 0.1).at(0, 4.4, 0.3).mat("plain", NAVY, 0.45, 0.2))
+q = Prop("_e")
+q.add(box(9.6, 1.2, 8.6, 0.16, 2).at(0, 0.6, 0).mat("plain", "#5b3a78", 0.35, 0.1), pan(9.0, 7.6, "#2436e8", 0.7, 0.12).at(0, -0.02, 0.6))
+q.add(text("ERROR", 1.8, 0.1, WHITE, 1.0).at(-0.4, -0.1, 5.4), text("404", 2.4, 0.12, "#ffe14a", 1.0).at(-1.4, -0.1, 2.1))
+q.add(*[e.at(2.7, -0.12, 1.9) for e in pixels(["..XXXXXX..", ".XXXXXXXX.", "XXXXXXXXXX", "XX#XXXX#XX", "XXXXXXXXXX", "XXX####XXX", "XX#XXXX#XX", ".XXXXXXXX."], {"X": WHITE, "#": "#2436e8"}, 0.28, 0.12, 0.7)])
+for k in range(5):
+    q.add(pan(6.6 - 1.1 * (k % 3), 0.14, WHITE, 0.7).at(-0.7 - 0.55 * (k % 3), -0.05, 0.85 + k * 0.24))
+crack(q, -0.12, [(4.4, 8.0), (3.2, 7.1), (3.7, 6.3), (2.5, 5.2), (2.9, 4.5)])
+crack(q, -0.12, [(3.2, 7.1), (2.0, 7.5), (1.3, 7.0)])
+q.add(lit(box(9.66, 1.24, 0.1).at(0, 0.6, 8.3), RED_))
+p.add(*[e.ry(4.5).at(0, 1.4, 2.7) for e in q.parts])
+del REGISTRY["_e"]
+r = random.Random(95)
+for k in range(12):  # はがれ落ちた、画素
+    s_ = r.uniform(0.3, 0.7)
+    p.add(box(s_, s_, s_).at(r.uniform(-4.2, 4.6), r.uniform(-0.3, 1.0), 0.4).mat("plain", r.choice(("#2436e8", WHITE, "#5a6cff", PK)), 0.4, 0, 0.45))
+p.light((0, -0.6, 5), "#6f80ff", 4.4).light((-3, -0.6, 2), RED_, 2.8)
+
+p = Prop("cy_popups", ao=1.4, fine=0)  # 警告のまどが、ビルのように積みあがる
+plinth(p)
+p.add(box(9.0, 5.0, 9.5).at(0, 5.0, 0.3).mat("plain", "#3a2a78", 0.45, 0.2, 0.05))
+for x, z, w, h, y, hue, body in ((-2.0, 0.5, 5.6, 3.6, 1.6, PK, "#fff0fa"), (2.2, 1.4, 4.8, 3.4, 0.8, RED_, "#fff4e8"), (-1.2, 4.3, 5.8, 3.4, 1.3, GOLD, "#fff8e0"), (2.6, 5.2, 4.2, 3.0, 0.9, VI, "#f4f0ff"), (-2.4, 7.9, 4.6, 3.0, 1.7, CY, "#eafcff"), (1.6, 8.6, 5.0, 3.4, 1.1, RED_, "#fff0f0")):
+    frame_ui(p, x, y, z, w, h, hue, body, 0.5)
+    tri_ = [(-0.62, 0), (0.62, 0), (0, 1.08)]
+    p.add(upright(tri_, 0.12).at(x - w * 0.28, y - 0.12, z + h * 0.32).mat("plain", GOLD, 0.35, 0, 0.6), box(0.14, 0.1, 0.42).at(x - w * 0.28, y - 0.2, z + h * 0.32 + 0.36).mat("plain", INK, 0.5), box(0.14, 0.1, 0.13).at(x - w * 0.28, y - 0.2, z + h * 0.32 + 0.14).mat("plain", INK, 0.5))
+    for k in range(3):
+        p.add(pan(w * (0.44 - 0.1 * (k == 2)), 0.17, "#6a5aa8", 0.25).at(x + w * 0.16 - (w * 0.05 if k == 2 else 0), y - 0.1, z + h * 0.62 - k * 0.36))
+    button(p, x + w * 0.22, y - 0.12, z + 0.26, 1.2, 0.56, ("NO", "OK")[int(x > 0)], hue)
+p.light((-2.6, -0.4, 3), PK, 3.2).light((2.6, -0.4, 4), GOLD, 3.2)
+
+p = Prop("cy_bin", ao=1.4, fine=0)  # ビルの大きさの、ごみ箱
+plinth(p, 9, 8)
+p.add(lathe([(2.9, 0.4), (3.0, 0.7), (3.7, 7.6), (3.95, 7.8), (3.95, 8.3), (3.5, 8.3)], 24).at(0, 4.2, 0).mat("plain", "#6f8af0", 0.3, 0.1, 0.14))
+for k in range(16):
+    a = k * PI / 8
+    p.add(tube([(math.sin(a) * 3.12, 4.2 - math.cos(a) * 3.12, 1.3), (math.sin(a) * 3.68, 4.2 - math.cos(a) * 3.68, 7.0)], 0.13, 5).mat("plain", "#c4d2ff", 0.3, 0.1, 0.25))
+for k in range(3):  # ぐるりと回る矢印
+    a0 = k * 120 - 48
+    p.add(lit(arc(1.25, 0.17, a0, a0 + 76, 8, 6), LM).at(0, 0.45, 4.3))
+    a = math.radians(a0 + 88)
+    p.add(lit(upright([(-0.4, 0), (0.4, 0), (0, 0.62)][::1], 0.3).ry(a0 + 88 + 90).at(math.sin(a) * 1.25 - 0.12 * math.cos(a), 0.45, 4.3 + math.cos(a) * 1.25), LM))
+sheet_file(p, -1.6, 3.6, 7.7, 1.25, PK)
+sheet_file(p, 1.5, 4.4, 7.9, 1.35, CY)
+folder(p, 0.2, 5.0, 7.9, 1.0, GOLD, "#ff9a3c")
+p.add(text("ごみばこ", 0.85, 0.06, WHITE, 1.0).at(0, 0.02, 0.62), box(4.4, 0.3, 1.2, 0.06).at(0, 0.25, 0.42).mat("plain", INK, 0.4))
+p.light((0, -0.6, 3), LM, 3.4)
+
+p = Prop("cy_cone", ao=0.6, fine=0)  # 工事中の柵。黄色と黒
+for s in (-1, 1):
+    p.add(box(0.12, 0.6, 0.1).at(s * 1.1, 0, 0).mat("plain", STEEL, 0.4, 0.3), box(0.12, 0.12, 1.2).at(s * 1.1, 0, 0).mat("plain", STEEL, 0.4, 0.3), lit(ball(0.17, 8, 6).at(s * 1.1, 0, 1.32), "#ff8a2a", 1.0)).glow((s * 1.1, 0, 1.32), "#ff8a2a", 0.8)
+for z in (0.45, 0.85):
+    for k in range(6):
+        p.add(box(0.41, 0.09, 0.26).at(-1.02 + k * 0.41, -0.05, z).mat("plain", (GOLD, INK)[(k + (z > 0.6)) % 2], 0.4, 0, 0.45 if (k + (z > 0.6)) % 2 == 0 else 0))
+p = Prop("cy_glitch", ao=0.6, fine=0)  # ずれた色の立方体
+r = random.Random(96)
+for k in range(9):
+    s_ = r.uniform(0.3, 0.75)
+    x, z = r.uniform(-0.9, 0.9), r.uniform(0, 1.7)
+    p.add(box(s_ * 1.3, s_, s_ * 0.7).at(x, r.uniform(-0.3, 0.3), z).mat("plain", ("#ff2ad0", INK, CY, "#ff2ad0", LM)[k % 5], 0.45, 0, 0.5 if k % 5 != 1 else 0), pan(s_ * 1.5, 0.07, (CY, RED_)[k % 2], 0.9).at(x + 0.15, -0.72, z + s_ * 0.4))
+
+# --- データの滝 ------------------------------------------------------------------
+p = Prop("cy_fall", ao=1.0, fine=0)  # 間口 26 m のがけを落ちる、光の滝
+r = random.Random(97)
+for k in range(13):
+    x, h_ = -12 + k * 2.0, 13.5 + 2.2 * math.sin(k * 1.3) + (2.5 if k in (0, 12) else 0)
+    p.add(box(2.0, 6.0, h_).at(x, 5.0 + 0.4 * (k % 2), 0).mat("plain", ("#26317c", "#2c3a8e", "#222c70")[k % 3], 0.5, 0.2), lit(box(1.9, 0.12, 0.12).at(x, 2.0 + 0.4 * (k % 2), h_ - 0.06), CY, 0.7))
+for k in range(54):  # 落ちてくるデータ
+    x = -10.8 + 21.6 * (k + 0.5) / 54
+    top_ = 12.6 + 2.0 * math.sin((x + 12) / 2 * 1.3)
+    c = r.choice((CY, CY, "#4f8cff", WHITE, VI))
+    z = top_
+    y = 1.75 + 0.5 * math.sin(k * 0.9)
+    while z > 1.2:
+        ln = r.uniform(0.8, 3.4)
+        z0 = max(0.9, z - ln)
+        p.add(lit(pan(0.24, z - z0, c).at(x, y, z0), c, r.choice((0.45, 0.6, 0.85))))
+        z = z0 - r.uniform(0.15, 0.7)
+p.add(pan(22.4, 12.6, "#1c4ad0", 0.42).at(0, 1.98, 0.9))
+p.add(box(24, 3.2, 0.7, 0.08).at(0, 0.7, 0).mat("plain", NAVY, 0.4, 0.3), box(23.2, 2.5, 0.06).at(0, 0.75, 0.68).mat("plain", "#3ab8ff", 0.2, 0, 0.6), lit(box(24.06, 0.06, 0.1).at(0, -0.92, 0.5), CY))
+for k in range(24):  # しぶき
+    s_ = r.uniform(0.16, 0.5)
+    p.add(lit(box(s_, s_, s_).rz(r.uniform(0, 90)).at(r.uniform(-11, 11), r.uniform(-0.3, 1.5), 0.7 + r.uniform(0, 1.2) ** 2 * 0.8), r.choice((WHITE, CY, CY, "#8fd8ff")), 0.8))
+for x in (-8, -2.7, 2.7, 8):
+    p.light((x, -0.6, 2.2), CY, 4.0)
+    p.glow((x, 0.4, 1.4), CY, 2.4)
+
+p = Prop("cy_spout", ao=0.4, ground=False, fine=0)  # 道の上をこえて、左右の滝をつなぐ光の弧。いちばん低い所 6.8 m
+for k in range(9):
+    y = -4 + k
+    c = (CY, WHITE, "#4f8cff", VI)[k % 4]
+    pts = [(-9.6 + 19.2 * t / 18, y + 0.3 * math.sin(t), 6.4 + 5.4 * math.sin(PI * t / 18) + 0.3 * math.sin(k * 2.1)) for t in range(19)]
+    p.add(lit(tube(pts, 0.07 if k % 2 else 0.1, 4, False), c, 0.7))
+    for t in range(2 + k % 3, 18, 4):
+        p.add(lit(box(0.3, 0.3, 0.3).rz(20 * t).at(*pts[t]), WHITE, 0.9))
+
+# --- ホログラムのクジラの広場 ---------------------------------------------------------
+p = Prop("cy_whale", ao=0, ground=False, fine=0)  # x の向きに泳ぐ (world.js)。頭が +X。体の長さ 15 m
+BODY = [(-7.6, 0.10, 0.9), (-6.2, 0.38, 0.75), (-4.4, 0.85, 0.5), (-2.2, 1.5, 0.25), (0.2, 2.05, 0.05), (2.6, 2.3, 0.0), (4.8, 2.15, 0.05), (6.4, 1.6, 0.2), (7.3, 0.85, 0.35), (7.6, 0.0, 0.4)]
+
+
+def wpt(j, a, k=1.0):
+    x, r_, z = BODY[j]
+    low_ = 0.92 if math.cos(a) < 0 else 1.0
+    return Vector((x, math.sin(a) * r_ * 1.02 * k, z + math.cos(a) * r_ * 0.9 * low_ * k))
+
+
+n = 20
+vs = [wpt(j, 2 * PI * k / n) for j in range(len(BODY)) for k in range(n)]
+fs = [(j * n + k, j * n + (k + 1) % n, (j + 1) * n + (k + 1) % n, (j + 1) * n + k) for j in range(len(BODY) - 1) for k in range(n)]
+w_ = Part(vs, fs, None, 180)
+mid = newell([w_.v[i] for i in w_.f[4 * n]])
+if mid.z < 0:
+    w_.f = [tuple(reversed(q)) for q in w_.f]
+w_.mat("plain", (1, 1, 1), 0.2, 0.1, 0.45).grade(lambda v: tuple(a + (b - a) * min(1, max(0, (v.z + 1.6) / 2.6)) for a, b in zip(srgb("#bff6ff"), srgb("#2f6cf0"))))
+p.add(w_)
+for j in range(1, len(BODY) - 1):  # 体をまわる光の輪
+    p.add(lit(tube([wpt(j, 2 * PI * k / n, 1.012) for k in range(n + 1)], 0.035, 3, False), CY, 0.95))
+for k in range(0, n, 2):
+    p.add(lit(tube([wpt(j, 2 * PI * k / n, 1.012) for j in range(1, len(BODY) - 1)], 0.03, 3, False), "#8fd8ff", 0.8))
+for k in range(6):  # のどの、みぞ
+    a = PI + (k - 2.5) * 0.2
+    p.add(lit(tube([wpt(j, a, 1.025) for j in range(4, 9)], 0.05, 4, False), WHITE, 0.8))
+for s in (-1, 1):
+    p.add(ball(0.2, 10, 7).at(5.7, s * 1.72, -0.1).mat("plain", INK, 0.1), lit(ball(0.075, 6, 4).at(5.82, s * 1.88, 0.0), WHITE))
+    fin = [(2.6, s * 1.9, -0.9), (3.6, s * 2.1, -1.0), (2.0, s * 4.4, -2.0), (0.9, s * 4.9, -2.2), (1.2, s * 3.4, -1.6)]
+    f_ = Part(fin + [(a, b, c - 0.16) for a, b, c in fin], [(0, 1, 2, 3, 4), (9, 8, 7, 6, 5)] + [((i + 1) % 5, i, i + 5, (i + 1) % 5 + 5) for i in range(5)])
+    if newell([f_.v[i] for i in f_.f[0]]).z < 0:
+        f_.f = [tuple(reversed(q)) for q in f_.f]
+    p.add(f_.mat("plain", "#3f86ff", 0.25, 0, 0.5), lit(tube([fin[1], fin[2], fin[3]], 0.05, 4), CY))
+    tl = [(-7.2, s * 0.05, 0.95), (-8.0, s * 1.2, 1.35), (-9.6, s * 2.6, 1.7), (-9.0, s * 1.2, 1.35), (-8.6, s * 0.05, 1.1)]
+    f_ = Part(tl + [(a, b, c - 0.14) for a, b, c in tl], [(0, 1, 2, 3, 4), (9, 8, 7, 6, 5)] + [((i + 1) % 5, i, i + 5, (i + 1) % 5 + 5) for i in range(5)])
+    if newell([f_.v[i] for i in f_.f[0]]).z < 0:
+        f_.f = [tuple(reversed(q)) for q in f_.f]
+    p.add(f_.mat("plain", "#3f86ff", 0.25, 0, 0.5), lit(tube([tl[0], tl[1], tl[2]], 0.05, 4), CY))
+for k in range(9):  # 潮ふき
+    a = k * 0.7
+    p.add(lit(box(0.18, 0.18, 0.18).at(4.4 + math.cos(a) * 0.13 * k, math.sin(a) * 0.12 * k, 2.3 + 0.32 * k), (WHITE, CY)[k % 2], 0.9))
+
+p = Prop("cy_stage", ao=1.2, fine=0)  # クジラを映す、丸い広場と投影の塔 (間口 14 m)
+p.add(cyl(6.2, 0.3, 36, bevel=0.06).at(0, 6.4, 0).mat("plain", SLATE, 0.4, 0.2), cyl(4.6, 0.3, 32, bevel=0.06).at(0, 6.4, 0.3).mat("plain", NAVY, 0.4, 0.2))
+for r_, z, c in ((6.0, 0.31, CY), (4.4, 0.61, PK), (3.0, 0.61, CY)):
+    p.add(lit(tube([(math.sin(k * PI / 18) * r_, 6.4 + math.cos(k * PI / 18) * r_, z) for k in range(37)], 0.07, 4, False), c))
+p.add(lathe([(1.7, 0.6), (1.5, 1.3), (0.9, 1.8), (0.8, 3.0), (1.5, 3.7), (1.6, 4.1), (1.2, 4.1)], 20).at(0, 6.4, 0).mat("plain", STEEL, 0.35, 0.3), lit(cyl(1.15, 0.1, 20).at(0, 6.4, 4.05), CY, 1.0))
+for k in range(5):  # 上へのびる、光の輪
+    p.add(lit(tube([(math.sin(a * PI / 12) * (1.3 + 0.55 * k), 6.4 + math.cos(a * PI / 12) * (1.3 + 0.55 * k), 5.0 + k * 1.1) for a in range(25)], 0.045, 3, False), (CY, VI)[k % 2], 0.75))
+for k in range(8):
+    a = k * PI / 4 + PI / 8
+    x, y = math.sin(a) * 5.3, 6.4 - math.cos(a) * 5.3
+    p.add(box(0.5, 0.5, 1.0, 0.06).at(x, y, 0.3).mat("plain", STEEL, 0.4, 0.3), lit(box(0.54, 0.54, 0.09).at(x, y, 1.05), (CY, PK)[k % 2]))
+for k in range(3):  # 見物の ベンチ
+    p.add(box(2.6, 0.6, 0.14, 0.04).at(-3.6 + k * 3.6, 0.1 - 0.4 * (k == 1), 0.5).mat("plain", CREAMY, 0.4, 0, 0.15), lit(box(2.4, 0.4, 0.4).at(-3.6 + k * 3.6, 0.1 - 0.4 * (k == 1), 0.08), VI, 0.5))
+p.glow((0, 6.4, 4.4), CY, 3.4).light((0, 4.6, 4.4), CY, 4.6)
+p = Prop("cy_aqua", ao=1.4, fine=0)  # 水族館のビル。大きな窓の中に、ドットの魚
+FISH = ["...XXX...X", "..XXXXX.XX", ".XoXXXXXXX", "..XXXXX.XX", "...XXX...X"]
+W, D, H = 9.8, 7.2, 10.6
+plinth(p)
+p.add(box(W, D, H, 0.12).at(0, D / 2 + 0.5, 0.3).mat("plain", "#2c3a94", 0.4, 0.2), box(W - 1.2, 0.2, 6.2, 0.1).at(0, 0.44, 2.6).mat("plain", STEEL, 0.35, 0.3), pan(W - 1.8, 5.6, "#1466d8", 0.55, 0.1).at(0, 0.32, 2.9))
+for x, z, c, k in ((-2.4, 6.6, "#ff9a4a", 0.2), (1.6, 5.4, PK, 0.24), (-1.9, 4.0, LM, 0.16), (2.7, 7.3, GOLD, 0.15), (0.2, 7.3, CY, 0.13)):
+    p.add(*[q.at(x, 0.2, z) for q in pixels(FISH, {"X": c, "o": INK}, k, 0.12, 0.65)])
+for k in range(9):
+    h_ = 0.7 + 0.5 * ((k * 7) % 4)
+    for j in range(int(h_ / 0.3)):
+        p.add(pan(0.26, 0.3, ("#2fe0a0", "#ff6fc8")[k % 3 == 0], 0.45).at(-3.7 + k * 0.92 + 0.12 * (j % 2), 0.24, 2.92 + j * 0.3))
+for k in range(12):
+    p.add(lit(disc(0.08 + 0.05 * (k % 3), 8).at(-3.6 + (k * 2.7) % 7.4, 0.28, 3.6 + (k * 1.7) % 4.6), "#c8f4ff", 0.8))
+p.add(box(6.2, 0.3, 1.4, 0.08).at(0, 0.4, 9.2).mat("plain", INK, 0.4), text("AQUARIUM", 0.88, 0.06, CY, 1.0).at(0, 0.2, 9.46), box(3.0, 0.2, 2.0, 0.05).at(0, 0.44, 0.4).mat("plain", "#8fe8ff", 0.2, 0, 0.5))
+edge(p, W, D, H - 0.1, CY, y=0.5)
+side_lines(p, W, D, H, CY, PK, 0.5)
+p.light((-2.4, -0.7, 4.6), "#4fb0ff", 4.0).light((2.4, -0.7, 4.6), CY, 4.0)
+
+# --- 街をつなぐ、4 つの店と倉庫 --------------------------------------------------------
+p = Prop("cy_cloudhub", ao=1.6, fine=0)  # 雲の形の屋根をのせた、荷物の倉庫。まん中に、上へ送る矢印
+W, D, H = 9.8, 7.4, 7.6
+plinth(p)
+p.add(box(W, D, H, 0.12).at(0, D / 2 + 0.4, 0.3).mat("plain", "#3450c0", 0.4, 0.15, 0.05))
+for x, y, z, k in ((0, 3.6, 9.6, 3.0), (-3.0, 3.8, 8.7, 2.2), (3.1, 3.8, 8.9, 2.3), (-1.4, 2.0, 8.4, 1.9), (1.7, 2.0, 8.4, 1.8)):
+    p.add(ball(k, 14, 9).scale(1.05, 0.9, 0.82).at(x, y, z).mat("plain", "#dff2ff", 0.55, 0, 0.42))
+p.add(box(W + 0.2, 0.3, 0.4).at(0, 0.3, 7.3).mat("plain", NAVY, 0.4, 0.2), lit(box(W + 0.24, 0.1, 0.12).at(0, 0.12, 7.4), CY))
+arrow = [(-1.35, 1.9), (-0.55, 1.9), (-0.55, 0), (0.55, 0), (0.55, 1.9), (1.35, 1.9), (0, 3.5)]
+p.add(pan(4.4, 4.8, "#142a8c", 0.4, 0.2).at(0, 0.38, 1.9), lit(upright(arrow, 0.24).at(0, 0.3, 2.5), LM))
+for s in (-1, 1):  # 両わきの、荷物の出入り口
+    p.add(box(2.2, 0.16, 2.9, 0.05).at(s * 3.65, 0.36, 0.4).mat("plain", INK, 0.4), *[pan(1.9, 0.36, ("#5a6cd8", CY)[k == 2], 0.4).at(s * 3.65, 0.26, 0.6 + k * 0.52) for k in range(5)], pan(1.8, 1.5, "#ffe08a", 0.6, 0.08).at(s * 3.65, 0.38, 4.5), box(0.1, 0.08, 1.5).at(s * 3.65, 0.34, 4.5).mat("plain", NAVY, 0.4))
+folder(p, -2.6, -0.2, 0.42, 1.1, GOLD, "#ff9a3c")
+mail(p, 2.6, -0.1, 0.42, 1.0)
+p.add(box(4.6, 0.28, 1.15, 0.06).at(0, 0.0, 5.9 + 0.95).mat("plain", INK, 0.4), text("CLOUD", 0.82, 0.06, WHITE, 1.0).at(0, -0.16, 7.0))
+side_lines(p, W, D, H, CY, PK, 0.4)
+p.light((0, -1.0, 4.4), CY, 4.4)
+
+p = Prop("cy_vault", ao=1.6, fine=0)  # 金庫の銀行。丸い扉の差しわたし 6.4 m
+W, D, H = 9.8, 7.4, 10.4
+plinth(p)
+p.add(box(W, D, H, 0.12).at(0, D / 2 + 0.6, 0.3).mat("plain", "#46509c", 0.4, 0.2, 0.04), box(W + 0.3, D + 0.3, 0.7, 0.1).at(0, D / 2 + 0.5, H).mat("plain", GOLD, 0.35, 0.3, 0.18))
+for s in (-1, 1):  # 柱
+    for k in range(2):
+        x = s * (4.45 - k * 0.7)
+        p.add(cyl(0.26, 8.0, 10).at(x, 0.4, 0.8).mat("plain", CREAMY, 0.35, 0.1, 0.15), box(0.7, 0.7, 0.4, 0.04).at(x, 0.4, 0.4).mat("plain", GOLD, 0.35, 0.3, 0.2), box(0.7, 0.7, 0.4, 0.04).at(x, 0.4, 8.7).mat("plain", GOLD, 0.35, 0.3, 0.2))
+p.add(cyl(3.2, 0.5, 32, bevel=0.1).rx(90).at(0, 0.62, 4.6).mat("plain", "#8f9cd8", 0.3, 0.4, 0.1), cyl(2.6, 0.7, 30, bevel=0.12).rx(90).at(0, 0.6, 4.6).mat("plain", "#5a68b8", 0.3, 0.4, 0.06), lit(arc(2.9, 0.08, 0, 360, 32, 4).at(0, 0.08, 4.6), CY), lit(arc(1.75, 0.06, 0, 360, 24, 4).at(0, -0.14, 4.6), GOLD))
+for k in range(12):
+    a = k * PI / 6
+    p.add(cyl(0.17, 0.12, 8).rx(90).at(math.sin(a) * 2.22, -0.08, 4.6 + math.cos(a) * 2.22).mat("plain", CREAMY, 0.3, 0.3, 0.15))
+for k in range(3):  # 回すハンドル
+    p.add(tube([(-1.35, 0, 0), (1.35, 0, 0)], 0.12, 6).ry(k * 60 + 15).at(0, -0.45, 4.6).mat("plain", GOLD, 0.3, 0.4, 0.3))
+    for s in (-1, 1):
+        a = math.radians(k * 60 + 15)
+        p.add(ball(0.22, 9, 6).at(s * 1.35 * math.cos(a), -0.45, 4.6 - s * 1.35 * math.sin(a)).mat("plain", RED_, 0.25, 0, 0.4))
+p.add(cyl(0.45, 0.6, 14, bevel=0.08).rx(90).at(0, -0.1, 4.6).mat("plain", GOLD, 0.3, 0.4, 0.3), box(4.4, 0.26, 1.3, 0.06).at(0, 0.4, 8.6).mat("plain", INK, 0.4), text("BANK", 0.95, 0.07, GOLD, 1.0).at(0, 0.24, 8.8))
+for k in range(5):  # 扉の下の、金の延べ棒のかわりの 0 と 1
+    p.add(box(0.9, 0.5, 0.36, 0.05).at(-1.0 + k * 1.0 if k < 3 else -0.5 + (k - 3) * 1.0, -0.2, 0.4 + (0.38 if k > 2 else 0)).mat("plain", GOLD, 0.25, 0.4, 0.4))
+side_lines(p, W, D, H, GOLD, CY, 0.6)
+p.light((0, -1.2, 4.0), GOLD, 4.2)
+
+p = Prop("cy_battery", ao=1.6, fine=0)  # 電池の発電所。高さのちがう 3 本
+plinth(p, 10, 8)
+p.add(box(9.8, 7.4, 1.6, 0.1).at(0, 4.1, 0.3).mat("plain", NAVY, 0.4, 0.3), lit(box(9.86, 7.46, 0.12).at(0, 4.1, 1.5), LM))
+for x, y, h, r_, hue, n in ((-3.1, 3.4, 8.6, 1.65, LM, 4), (0.4, 4.4, 11.6, 1.8, GOLD, 3), (3.55, 3.2, 7.0, 1.4, CY, 5)):
+    p.add(cyl(r_, h, 22, bevel=0.14).at(x, y, 1.9).mat("plain", "#33409c", 0.3, 0.2, 0.06), cyl(r_ + 0.05, h * 0.2, 22).at(x, y, 1.9 + h * 0.79).mat("plain", hue, 0.3, 0.1, 0.4), cyl(r_ * 0.42, 0.6, 14, bevel=0.06).at(x, y, 1.9 + h).mat("plain", "#dfe6ff", 0.3, 0.5), lit(lathe([(r_ + 0.04, 0), (r_ + 0.04, 0.12)], 22, False).at(x, y, 2.3), hue))
+    for k in range(5):
+        z = 2.7 + k * h * 0.145
+        p.add(box(r_ * 1.1, 0.14, h * 0.115, 0.05).at(x, y - r_ - 0.0, z).mat("plain", hue if k < n else "#232c78", 0.3, 0, 0.75 if k < n else 0))
+    p.add(box(r_ * 0.5, 0.1, 0.13).at(x, y - r_ - 0.06, 1.9 + h * 0.88).mat("plain", INK, 0.4), box(0.13, 0.1, r_ * 0.5).at(x, y - r_ - 0.06, 1.9 + h * 0.88 + 0.065 - r_ * 0.25).mat("plain", INK, 0.4))
+p.add(tube([(-3.1, 3.4, 11.0), (-2.6, 3.6, 12.6), (-0.6, 4.2, 14.6), (0.4, 4.4, 14.0)], 0.12, 6).mat("plain", "#ff8a3c", 0.4, 0, 0.3), tube([(3.55, 3.2, 9.4), (3.4, 3.4, 11.4), (1.6, 4.2, 14.4), (0.4, 4.4, 14.0)], 0.12, 6).mat("plain", PK, 0.4, 0, 0.3))
+p.add(box(4.8, 0.3, 1.2, 0.06).at(0, 0.24, 0.42).mat("plain", INK, 0.4), text("POWER", 0.85, 0.06, LM, 1.0).at(0, 0.06, 0.6), lit(upright([(a * 1.4, b * 1.4) for a, b in bolt], 0.12).at(-3.2, 0.25, 0.65), GOLD), lit(upright([(a * 1.4, b * 1.4) for a, b in bolt], 0.12).at(3.2, 0.25, 0.65), GOLD))
+p.light((0, -0.8, 4.4), LM, 4.4)
+
+p = Prop("cy_apps", ao=1.6, fine=0)  # 絵のボタンが並ぶ、アプリの店
+W, D, H = 9.8, 7.4, 12.4
+plinth(p)
+p.add(box(W, D, H, 0.4, 3).at(0, D / 2 + 0.5, 0.3).mat("plain", "#4a3cb8", 0.35, 0.1, 0.06), pan(W - 0.9, H - 4.1, "#1b2470", 0.3, 0.3).at(0, 0.48, 3.6))
+ICON = {
+    "note": (["...XX", "...X.", "...X.", ".XXX.", ".XX.."], PK), "star": (["..X..", "XXXXX", ".XXX.", ".X.X.", "X...X"], GOLD), "chat": (["XXXXX", "X.X.X", "XXXXX", ".X...", "....."], LM),
+    "home": (["..X..", ".XXX.", "XXXXX", ".X.X.", ".X.X."], "#ff8a4a"), "sun": (["X.X.X", ".XXX.", "XXXXX", ".XXX.", "X.X.X"], CY), "up": (["..X..", ".XXX.", "X.X.X", "..X..", "..X.."], VI),
+    "key": (["XXX..", "X.X..", "XXXXX", "...X.", "....."], RED_), "crab": (["X...X", "X.X.X", ".XXX.", "XXXXX", ".X.X."], "#ff5a6a"), "leaf": (["...XX", ".XXXX", ".XXX.", ".XX..", "X...."], "#2fe0a0")}
+for k, (art_, hue) in enumerate(ICON.values()):
+    x, z = -2.75 + (k % 3) * 2.75, 9.3 - (k // 3) * 2.65
+    p.add(box(2.1, 0.3, 2.1, 0.12, 2).at(x, 0.42, z).mat("plain", hue, 0.3, 0, 0.42), *[q.at(x, 0.24, z + 0.42) for q in pixels(art_, {"X": WHITE}, 0.25, 0.1, 0.8)])
+p.add(box(W - 0.6, 1.6, 0.3, 0.08).at(0, -0.1, 3.0).mat("plain", PK, 0.35, 0, 0.35), lit(box(W - 0.56, 0.08, 0.1).at(0, -0.92, 3.1), WHITE), pan(6.6, 2.2, "#ffe6b0", 0.6, 0.08).at(-1.2, 0.48, 0.6), box(1.7, 0.12, 2.4, 0.06).at(3.3, 0.45, 0.4).mat("plain", CY, 0.2, 0, 0.5))
+for k in range(4):  # 店先の台と品物
+    x = -3.7 + k * 1.65
+    p.add(box(1.3, 0.8, 0.7, 0.05).at(x, 0.05, 0.4).mat("plain", CREAMY, 0.4, 0, 0.1), box(0.6, 0.12, 0.8, 0.05).rx(-14).at(x, 0.05, 1.1).mat("plain", (CY, GOLD, LM, PK)[k], 0.3, 0, 0.6))
+p.add(box(4.6, 0.3, 1.3, 0.08).at(0, 0.7, H + 0.5).mat("plain", INK, 0.4), text("APPS", 0.95, 0.07, WHITE, 1.0).at(0, 0.52, H + 0.68))
+side_lines(p, W, D, H, PK, CY, 0.5)
+p.light((0, -1.2, 3.6), PK, 4.4)
+
+# --- 仮想の月面 ------------------------------------------------------------------
+def crater(x, y):
+    """月の地面の高さ。へこみと、ふち"""
+    h_ = 0.55 + 0.35 * noise.noise(Vector((x * 0.16, y * 0.16, 3.3))) + 0.12 * noise.noise(Vector((x * 0.6, y * 0.6, 1.3)))
+    for cx, cy, r_ in ((-7.5, 6.5, 2.6), (2.5, 3.6, 1.7), (8.6, 8.4, 3.0), (-1.5, 11.5, 2.4), (-11, 2.6, 1.3), (11.8, 2.4, 1.2)):
+        q = math.hypot(x - cx, y - cy) / r_
+        h_ += (-0.85 * (1 - q * q) if q < 1 else 0) + 0.42 * math.exp(-((q - 1.05) / 0.22) ** 2)
+    return h_
+
+
+p = Prop("cy_moon", ao=1.0, fine=0)  # 間口 28 m、奥行き 16 m の月の地面
+g_ = sheet(lambda u, v: Vector(((u - 0.5) * 28, v * 16, (crater((u - 0.5) * 28, v * 16) if 0 < v else 0.0) * min(1, (0.5 - abs(u - 0.5)) * 14) + 0.02)), 42, 22, w=28, h=16)
+p.add(fit_normals(g_, (0, 0, 1)).mat("plain", "#aeb6e8", 0.9, 0, 0.12).grade(lambda v: tuple(c * (0.55 + 0.4 * max(0, min(1, v.z))) for c in srgb("#c8cef8"))))
+for k in range(1, 8, 2):  # 格子の線 (仮想の世界のしるし)
+    y = 1 + k * 2
+    p.add(lit(tube([(-13.4 + t * 1.34, y, crater(-13.4 + t * 1.34, y) * min(1, (0.5 - abs((-13.4 + t * 1.34) / 28)) * 14) + 0.05) for t in range(21)], 0.03, 3, False), CY, 0.7))
+r = random.Random(98)
+for k in range(9):
+    x, y = r.uniform(-12, 12), r.uniform(1, 14)
+    p.add(blob(r.uniform(0.3, 0.8), k + 200, 0.3, 1.3, 1, (1.2, 1, 0.8)).at(x, y, crater(x, y)).mat("plain", "#9aa2d8", 0.9, 0, 0.06))
+
+p = Prop("cy_rocket", ao=1.4, fine=0)  # 発射台のロケット
+p.add(cyl(3.0, 0.6, 24, bevel=0.08).at(0, 0, 0).mat("plain", NAVY, 0.4, 0.3), lit(lathe([(3.04, 0.3), (3.04, 0.44)], 24, False), GOLD))
+p.add(lathe([(0.8, 1.9), (1.45, 2.4), (1.75, 5.0), (1.75, 8.8), (1.45, 11.0), (0.8, 12.9), (0.0, 13.9)], 20, True, sharp=60).mat("plain", CREAMY, 0.3, 0.05, 0.12))
+for z0, z1, r0, r1, c in ((11.0, 13.9, 1.47, 0.0, RED_),):
+    p.add(lathe([(1.475, 11.0), (0.825, 12.9), (0.03, 13.94)], 20, False).mat("plain", c, 0.3, 0, 0.3))
+p.add(lathe([(1.77, 5.4), (1.77, 5.9)], 20, False).mat("plain", RED_, 0.3, 0, 0.3), lathe([(1.0, 1.2), (0.65, 1.9)], 14).mat("plain", STEEL, 0.4, 0.4))
+for z in (7.2, 9.4):
+    p.add(cyl(0.58, 0.2, 18).rx(90).at(0, -1.62, z).mat("plain", STEEL, 0.3, 0.4), lit(disc(0.44, 16).at(0, -1.84, z), CY, 0.8))
+for k in range(4):
+    fin = upright([(1.4, 1.9), (3.0, 0.6), (3.0, 2.4), (1.7, 5.0)], 0.22).rz(45 + k * 90)
+    p.add(fin.mat("plain", RED_, 0.3, 0, 0.25))
+for k in range(9):  # 整備のやぐら
+    p.add(box(1.3, 1.3, 0.14).at(-3.4, 1.0, 0.6 + k * 1.35).mat("plain", STEEL, 0.4, 0.3))
+for sx in (-1, 1):
+    for sy in (-1, 1):
+        p.add(box(0.14, 0.14, 12.2).at(-3.4 + sx * 0.6, 1.0 + sy * 0.6, 0.4).mat("plain", RED_, 0.4, 0.1, 0.2))
+for z in (6.0, 9.9):
+    p.add(box(1.8, 0.4, 0.24).at(-2.3, 0.7, z).mat("plain", STEEL, 0.4, 0.3))
+p.glow((0, 0, 1.0), GOLD, 2.2).light((0, -2.4, 2.0), GOLD, 3.6)
+
+p = Prop("cy_dome", ao=1.4, fine=0)  # 月の基地。ガラスの丸屋根の中に、ドットの木
+p.add(cyl(4.0, 1.0, 28, bevel=0.1).mat("plain", CREAMY, 0.35, 0.1, 0.1), lit(lathe([(4.04, 0.6), (4.04, 0.76)], 28, False), CY))
+for k in range(8):
+    a = k * PI / 4
+    p.add(tube([(math.sin(a) * 3.6 * math.cos(t * PI / 12), -math.cos(a) * 3.6 * math.cos(t * PI / 12), 1.0 + 3.4 * math.sin(t * PI / 12)) for t in range(7)], 0.07, 4).mat("plain", "#c8f4ff", 0.2, 0.1, 0.5))
+for z, r_ in ((2.3, 3.33), (3.5, 2.42)):
+    p.add(tube([(math.sin(k * PI / 12) * r_, math.cos(k * PI / 12) * r_, z) for k in range(25)], 0.06, 4, False).mat("plain", "#c8f4ff", 0.2, 0.1, 0.5))
+p.add(lit(cyl(3.4, 0.06, 24).at(0, 0, 1.0), "#4fd89a", 0.35))
+for x, y, k in ((-1.2, 0.2, 1.0), (1.1, 0.6, 0.8), (0.2, -1.4, 0.65)):
+    p.add(box(0.26 * k, 0.26 * k, 1.0 * k).at(x, y, 1.0).mat("plain", "#8a5ad0", 0.5, 0, 0.15))
+    for z, w in ((0.9, 1.1), (1.35, 0.8), (1.75, 0.42)):
+        p.add(box(w * k, w * k, 0.45 * k).at(x, y, 1.0 + z * k).mat("plain", ("#2fe0a0", "#9cff5a")[int(z > 1.3)], 0.5, 0, 0.3))
+p.add(box(1.8, 2.2, 1.9, 0.2, 2).at(0, -4.0, 0).mat("plain", CREAMY, 0.35, 0.1, 0.1), box(1.1, 0.1, 1.4, 0.05).at(0, -5.1, 0.1).mat("plain", NAVY, 0.3, 0.2), lit(box(1.3, 0.08, 0.1).at(0, -5.12, 1.6), GOLD), text("BASE 1", 0.4, 0.04, PK, 0.9).at(0, -5.14, 1.95).at(0, 0.9, 0.1))
+p.light((0, -0.6, 3), CY, 3.6)
+
+p = Prop("cy_rover", ao=0.8, fine=0)  # 月を走る車と、旗
+p.add(box(1.5, 2.6, 0.4, 0.08).at(0, 0, 0.62).mat("plain", CREAMY, 0.35, 0.1), box(1.2, 0.9, 0.5, 0.06).at(0, 0.6, 1.02).mat("plain", GOLD, 0.35, 0.2, 0.15), box(1.3, 0.8, 0.06).rx(22).at(0, -0.4, 1.35).mat("plain", "#3a55d8", 0.2, 0.3, 0.25), cyl(0.05, 1.3, 6).at(0.5, -1.0, 1.0).mat("plain", STEEL, 0.4, 0.3), box(0.5, 0.3, 0.3, 0.04).at(0.5, -1.05, 2.3).mat("plain", CREAMY, 0.35, 0.1), lit(disc(0.11, 10).at(0.38, -1.21, 2.45), CY), lit(disc(0.11, 10).at(0.62, -1.21, 2.45), CY))
+for s in (-1, 1):
+    for y in (-1.0, 0, 1.0):
+        p.add(cyl(0.38, 0.26, 12, bevel=0.05).ry(90).at(s * 0.95 - 0.13, y, 0.4).mat("plain", NAVY, 0.5, 0.2), lit(cyl(0.17, 0.28, 10).ry(90).at(s * 0.95 - 0.14, y, 0.4), PK, 0.7))
+p = Prop("cy_flag", ao=0.5, fine=0)
+p.add(cyl(0.05, 3.4, 6).mat("plain", "#dfe6ff", 0.3, 0.4), box(1.9, 0.05, 1.2).at(0.98, 0, 2.1).mat("plain", VI, 0.5, 0, 0.35), *[q.at(0.98, -0.02, 2.3) for q in pixels(CRABB, {"X": "#ff8a9a", "o": WHITE}, 0.12, 0.1, 0.6)], cyl(0.4, 0.2, 12, bevel=0.05).mat("plain", STEEL, 0.4, 0.3))
+
+# --- データの列車 -----------------------------------------------------------------
+TRACK = 7.4  # レールの上の高さ。けたの下は 6.1 m
+p = Prop("cy_track", ao=1.2, ground=False, fine=0)
+for y in (-2.0, 2.0):
+    p.add(box(190, 1.9, 0.7, 0.06).at(0, y, TRACK - 1.0).mat("plain", NAVY, 0.4, 0.3), box(190, 0.5, 0.3).at(0, y, TRACK - 0.3).mat("plain", STEEL, 0.35, 0.4))
+    for s in (-1, 1):
+        p.add(lit(box(190, 0.05, 0.12).at(0, y + s * 0.97, TRACK - 0.7), (CY, PK)[y > 0]))
+for x in (-66, -48, -30, -16, -6.4, 6.4, 16, 30, 48, 66):
+    p.add(box(1.0, 5.6, 0.7, 0.08).at(x, 0, TRACK - 1.7).mat("plain", STEEL, 0.4, 0.3), box(0.9, 1.3, TRACK - 1.6, 0.08).at(x, 0, 0).mat("plain", NAVY, 0.4, 0.3), lit(box(0.94, 1.34, 0.1).at(x, 0, 1.4), CY), lit(box(0.1, 0.04, 3.4).at(x, -0.67, 1.8), PK))
+for s in (0, 180):
+    q = [box(5.4, 0.2, 1.3, 0.06).at(0, -3.15, TRACK - 1.1).mat("plain", INK, 0.4), lit(box(5.5, 0.16, 0.08).at(0, -3.17, TRACK - 1.12), GOLD), lit(box(5.5, 0.16, 0.08).at(0, -3.17, TRACK + 0.18), GOLD), text("DATA LINE", 0.7, 0.05, WHITE, 1.0).at(0.35, -3.28, TRACK - 0.75), lit(cyl(0.36, 0.08, 16).rx(90).at(-2.2, -3.24, TRACK - 0.46), PK)]
+    p.add(*[e.rz(s) for e in q])
+
+p = Prop("cy_station", ao=1.6, fine=0)  # 高いホームの駅。間口 12 m。ホームは正面 (道) と平行ではなく、線路ぞい
+p.add(box(12, 3.4, 0.6, 0.08).at(0, 0, TRACK - 0.1).mat("plain", SLATE, 0.4, 0.2), lit(box(12.06, 0.08, 0.1).at(0, -1.7, TRACK + 0.34), GOLD))
+for x in (-5, 0, 5):
+    p.add(box(0.3, 0.3, 4.2).at(x, 1.0, TRACK + 0.5).mat("plain", CREAMY, 0.35, 0.1, 0.1), box(1.2, 1.2, TRACK - 0.1, 0.06).at(x, 0.4, 0).mat("plain", NAVY, 0.4, 0.3))
+p.add(box(13, 4.4, 0.36, 0.12).rx(-6).at(0, 0, TRACK + 4.7).mat("plain", "#7f6cf0", 0.35, 0.1, 0.2), lit(box(13.04, 0.08, 0.14).at(0, -2.2, TRACK + 5.05), CY), box(12, 0.14, 2.2).at(0, 1.5, TRACK + 0.5).mat("plain", "#3a55c8", 0.2, 0.1, 0.25))
+for k in range(4):
+    p.add(box(1.6, 0.5, 0.12, 0.03).at(-4.2 + k * 2.8, 0.9, TRACK + 0.95).mat("plain", PK, 0.4, 0, 0.35), box(1.2, 0.3, 0.45).at(-4.2 + k * 2.8, 0.9, TRACK + 0.5).mat("plain", STEEL, 0.4, 0.3))
+for k in range(14):  # 下から上がる、光の階段
+    p.add(box(0.52, 1.8, 0.2).at(-5.8 + k * 0.54, 2.75, 0.4 + k * 0.52).mat("plain", STEEL, 0.4, 0.2), lit(box(0.06, 1.8, 0.08).at(-6.07 + k * 0.54, 2.75, 0.52 + k * 0.52), CY))
+p.light((-3, -1.6, 3.4), CY, 3.4).light((3, -1.6, 3.4), PK, 3.4)
+
+p = Prop("cy_train", ao=0.6, ground=False, fine=0)  # 3 両。レールの上が原点。x の向きに走る
+for c in range(3):
+    x = (c - 1) * 9.4
+    p.add(box(9.0, 2.3, 2.7, 0.35, 3).at(x, 0, 0.35).mat("plain", CREAMY, 0.25, 0.1, 0.14), box(8.4, 1.6, 0.4).at(x, 0, 0.0).mat("plain", NAVY, 0.4, 0.3))
+    for s in (-1, 1):
+        p.add(pan(8.0, 1.0, "#143a8c", 0.4, 0.1).rz(0 if s < 0 else 180).at(x, s * 1.165, 1.55), lit(box(8.8, 0.05, 0.14).at(x, s * 1.16, 1.15), PK), lit(box(8.8, 0.05, 0.1).at(x, s * 1.16, 0.86), CY))
+        for k in range(6):  # まどから見える、運んでいるデータ
+            p.add(pan(0.72, 0.62, (GOLD, CY, LM, PK, VI, WHITE)[(k + c * 2) % 6], 0.7).rz(0 if s < 0 else 180).at(x - 3.2 + k * 1.28, s * 1.19, 1.72))
+    if c < 2:
+        p.add(box(0.6, 1.7, 2.0).at(x + 4.7, 0, 0.6).mat("plain", NAVY, 0.4, 0.2))
+for s in (-1, 1):
+    x = s * 13.9
+    p.add(ball(1.0, 14, 10).scale(1.5, 1.14, 1.3).at(x, 0, 1.62).mat("plain", CREAMY, 0.25, 0.1, 0.14), ball(0.92, 12, 8).scale(1.35, 0.98, 0.62).at(x + s * 0.42, 0, 2.15).mat("plain", "#143a8c", 0.1, 0.1, 0.3))
+    for y in (-0.6, 0.6):
+        p.add(lit(ball(0.17, 8, 6).at(x + s * 1.22, y, 1.15), WHITE, 1.0)).glow((x + s * 1.4, y, 1.15), CY, 0.8)
+
+
 # 見えない面 (建物の後ろと、小さな物の底) をはぶいて、軽くする
 def shave(p, back):
     for q in p.parts:
@@ -800,7 +1455,22 @@ def shave(p, back):
     p.parts = [q for q in p.parts if q.f]
 
 
-BACKLESS = {"cy_caps", "cy_coil", "cy_fan", "cy_mails", "cy_folders", "cy_folder2", "cy_windows", "cy_stairs", "cy_heart", "cy_cursor", "cy_cloud1", "cy_cloud2"}
+BACKLESS = {"cy_cloudhub", "cy_vault", "cy_battery", "cy_apps", "cy_core", "cy_tape", "cy_arcade", "cy_handheld", "cy_claw", "cy_stack1", "cy_stack2", "cy_stack3", "cy_port", "cy_control", "cy_error", "cy_popups", "cy_bin", "cy_fall", "cy_aqua",
+            "cy_caps", "cy_coil", "cy_fan", "cy_mails", "cy_folders", "cy_folder2", "cy_windows", "cy_stairs", "cy_heart", "cy_cursor", "cy_cloud1", "cy_cloud2"}
 for name, p in REGISTRY.items():
-    if name.startswith("cy_") and name not in ("cy_cables", "cy_frame", "cy_lamp"):
+    if name.startswith("cy_") and name not in ("cy_cables", "cy_frame", "cy_lamp", "cy_whale", "cy_track", "cy_train", "cy_fly", "cy_drone", "cy_moon"):
         shave(p, name[3:-1] in ("server", "chip", "ram", "screen", "tall") or name in BACKLESS)
+
+# 無地の面の、絵の座標をそろえて、頂点を減らす
+for name, p in REGISTRY.items():
+    if name.startswith("cy_"):
+        for q in p.parts:
+            if q.layer == "plain" and not q.sign:
+                q.uv = [[(0.5, 0.5)] * len(f_) for f_ in q.f]
+
+# 1 つの物の明かりは 1 つにまとめる (1 チャンクの明かりは 14 個まで)
+for name, p in REGISTRY.items():
+    if name.startswith("cy_") and name != "cy_fall" and len(p.lights) > 1:
+        k = len(p.lights)
+        p.lights = [(sum((q[0] for q in p.lights), Vector((0, 0, 0))) / k, tuple(sum(q[1][c] for q in p.lights) / k * 1.35 for c in range(3)), max(q[2] for q in p.lights) * 1.3)]
+REGISTRY["cy_charge"].lights = []
