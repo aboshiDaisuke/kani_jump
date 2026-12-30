@@ -782,7 +782,8 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
           if (v.landed !== beat) {
             const first = !v.landed;
             v.landed = beat;
-            fx.burst(o.x, 0.15, z + 0.5, ['#ffe9b8', '#f2d08c', '#fff6dc'], first ? 16 : 2, first ? 6 : 2.6);
+            const grit = worldId === 'beach' ? ['#ffe9b8', '#f2d08c', '#fff6dc'] : ['#ffffff', '#d8eeff', '#a9d6f5']; // 砂か、雪
+            if (first || o.kind !== 'low') fx.burst(o.x, 0.15, z + 0.5, grit, first ? 16 : 2, first ? 6 : 2.6);
             if (first) fx.ring(o.x, 0.08, z, { size: 4, flat: true, color: dust[worldId] });
           }
         } else if (k < 1) { // 手もとから、弧をかいて飛んでくる
