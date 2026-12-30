@@ -55,7 +55,11 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,png,jpg,webp,woff2,glb,json,wasm,ktx2,hdr,exr,mp3}'], // 一度開けば、通信なしで遊べるように全部入れる
+        clientsClaim: true, // はじめて開いたときから、読んだ曲を残せるように
+        globPatterns: ['**/*.{js,css,html,png,jpg,webp,woff2,glb,json,wasm,ktx2,hdr,exr,mp3}'], // 一度開けば、通信なしで遊べるように入れておく
+        // 曲は大きいので、はじめに使う物 (タイトル・五反田・ボス) と効果音だけ。ほかは、その世界に近づいて読んだときに残す
+        globIgnores: ['assets/!(title|gotanda|boss|effects)*.mp3'],
+        runtimeCaching: [{ urlPattern: /\.mp3$/, handler: 'CacheFirst', options: { cacheName: 'songs', expiration: { maxEntries: 24 } } }],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
       },
     }),
