@@ -49,7 +49,7 @@ export function createPacer({ period = FRAME, every = 1 } = {}) {
         return null;
       }
       const raw = now - shown;
-      if (raw < (every - 0.5) * period) return null;
+      if (every > 1 && raw < (every - 0.5) * period) return null; // 毎回描くときは飛ばさない (WebKit の時計は、半分より短くゆれることがある)
       shown = now;
       this.raw = raw;
       if (raw > LONG) {
