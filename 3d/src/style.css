@@ -832,7 +832,7 @@ h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-heigh
 .target.done .icon { color: #d3262b; }
 .sea { margin: 0; padding-inline: 10px; }
 .sea[hidden], .boss-bar[hidden], .charms[hidden] { display: none; }
-.boss-bar { gap: 7px; }
+.boss-bar { gap: 7px; margin-left: -110px; } /* 名前の長いボスでも、となりの「やすむ」を外へ押し出さない */
 .boss-bar span { display: inline-flex; }
 .boss-bar .icon { width: 22px; height: 22px; }
 .boss-bar #boss-hp > span:not(.on) { opacity: 0.28; filter: grayscale(1); }
@@ -949,10 +949,15 @@ h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-heigh
   .panel .look { gap: 7px; }
   .pill { padding-right: 10px; }
 }
+@container frame (max-width: 480px) {
+  .boss-bar { flex-direction: column; align-items: flex-end; gap: 1px; border-radius: 16px; } /* 名前と体力を 2 段にして、左のアイテムの輪に重ねない */
+}
 @container frame (max-width: 355px) {
   .nametag { --slot: 27px; padding-inline: 6px; gap: 3px; }
   .caption { padding-inline: 26px; font-size: 19px; }
   .hud { --letters: 137px; padding-inline: 10px; }
+  .boss-bar { padding-inline: 8px; }
+  .boss-bar b { font-size: 16px; }
   .letters { gap: 3px; }
   .letters span { width: 25px; }
   .score-card { grid-template-columns: auto; padding-inline: 10px; }

@@ -87,7 +87,7 @@ const fill = () => {
 const hud = ({ score = BIG, combo = 5, buttons = false, rings = true, dist = 12345, shells = 12345, stage = null, stats = {} } = {}) => {
   ui.show('run');
   ui.startHud(buttons, stage);
-  ui.hud({ score, dist: stage ? 0 : dist, stage, stats: { ...stats, shells }, letters: 2, combo: { multiplier: combo, left: 1 }, powers: rings ? Object.fromEntries(['magnet', 'bubble', 'double', 'fever'].map((k) => [k, { left: 6, total: 9 }])) : {} });
+  ui.hud({ score, dist: stage ? 0 : dist, goal: Infinity, arrive: Infinity, boss: stage?.boss ? { hp: stage.boss.hp } : null, charms: stage ? 2 : null, stage, stats: { ...stats, shells }, letters: 2, combo: { multiplier: combo, left: 1 }, powers: rings ? Object.fromEntries(['magnet', 'bubble', 'double', 'fever'].map((k) => [k, { left: 6, total: 9 }])) : {} });
 };
 // いちばん長い名前と めあての面
 const longStage = [...STAGES].sort((a, b) => b.name.length + b.stars[1].text.length + b.stars[2].text.length - a.name.length - a.stars[1].text.length - a.stars[2].text.length)[0];
@@ -133,6 +133,7 @@ const STATES = {
   'clear-ok': () => { ui.show('clear'); ui.clear({ stage: longStage, records: { [longStage.id]: 7 }, stats: FULL, got: 7, left: 0, meters: 0, shells: 12345, main: 'ステージを えらぶ' }); ui.toast('ぜんぶ クリアしたよ！'); },
   'clear-miss': () => { ui.show('clear'); ui.clear({ stage: longStage, records: {}, stats: FULL, got: 0, left: 0, meters: 780, shells: 999, main: 'もう一回！' }); ui.toast('つぎは あわ つき！'); },
   'run-stage': () => { hud({ score: 98765, stage: longStage, stats: FULL }); ui.word('ゴール！', 'gold'); ui.tag('ゴール！', center()); },
+  ...Object.fromEntries(['town', 'newyork', 'home'].map((c) => [`run-boss-${c}`, () => { hud({ score: 98765, stage: STAGES.findLast((s) => s.chapter === c), stats: FULL }); }])),
   'pause-stage': () => { hud({ stage: longStage, stats: FULL }); ui.show('pause'); ui.stageGoals(longStage, {}, FULL); },
   run: () => hud(),
   'run-buttons': () => { hud({ score: 12345, buttons: true }); ui.count('ゴー！', true); },
