@@ -1264,6 +1264,39 @@ h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-heigh
   .side .toast { top: 118px; }
 }
 
+/*
+ * スマホ縦のタイトル: 3 段にまとめて、みくちゃんを広く見せる。
+ * 上 = いろ と むずかしさ、中 = ステージ と スタート、下 = ほかの画面へ行く 1 枚の札
+ */
+@container frame (max-width: 629px) and (min-height: 521px) {
+  .dock .tile[data-count]:not([data-count=''])::after { top: -7px; } /* 上の段に かさねない */
+  .dock .tile::before { display: none; } /* 字が ぬい目に かさなる */
+}
+@container frame (min-width: 370px) and (max-width: 629px) and (min-height: 521px) {
+  .dock { grid-template: 'look modes' auto 'start start' auto 'tiles tiles' auto / auto minmax(0, 1fr); gap: 12px 8px; }
+  .dock .look { --round: 25px; --lift: 3px; align-self: stretch; padding: 0 5px; }
+  .dock .look::before, .dock .look-name { display: none; } /* とくい技は、上のヒントと きせかえにも出る */
+  .dock .colors { gap: 0; }
+  .dock .color { width: clamp(38px, calc(33cqw - 86px), 48px); height: clamp(38px, calc(33cqw - 86px), 48px); }
+  .dock .color::after { inset: -6px 0; }
+  .dock .color[aria-checked='true'] { transform: scale(0.86); }
+  .dock .color[aria-checked='false'] { transform: scale(0.72); }
+  .dock .mark { right: -5px; bottom: -4px; width: 20px; height: 20px; }
+  .dock .modes button { padding: 0 1px; letter-spacing: -0.06em; }
+  .dock .modes [aria-checked='true']::before { display: none; }
+  .dock .tiles {
+    gap: 0;
+    border-radius: 22px;
+    background: url('./img/felt.webp') 0 0 / 160px, linear-gradient(var(--cream-hi), var(--cream));
+    box-shadow: 0 4px 0 var(--cream-side), 0 9px 10px rgba(58, 24, 14, 0.34), inset 0 2px 2px rgba(255, 255, 255, 0.42);
+  }
+  .dock .tile { min-height: 60px; padding: 4px 2px 5px; border-radius: 18px; background: none; box-shadow: none; gap: 0; }
+  .dock .tile::before { display: none; }
+  .dock .tile i { width: 30px; height: 30px; }
+  .dock .tile + .tile { border-left: 2px dashed rgba(150, 100, 60, 0.28); border-radius: 0; }
+  .dock .tile[data-count]:not([data-count=''])::after, .dock .tile.new::after { top: 1px; right: 4px; }
+  .dock .tile[data-count]:not([data-count='']) i { translate: -15px 0; } /* 数の札と ならべる */
+}
 @media (prefers-reduced-motion: reduce) {
   .panel, .letter, .gleam, .ribbon, .btn.primary, .badge, .coach-card, .toast, .combo.bump, .letters .got, .target.done, .big-stars .icon, .leaving *, .nametag .fresh, .torn, .next-line { animation: none !important; }
   .leaving { opacity: 0; transition: opacity 0.25s; }
