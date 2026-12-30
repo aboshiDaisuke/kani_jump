@@ -145,6 +145,21 @@ export const ITEMS = {
 export const CHARM = { max: 3, first: 260, every: 520, shells: 10 }; // もてる数、道に出る間隔 (m)、もう もてないときに かわりにもらう貝がら
 /** ボス。lead: 何秒先を走るか (落としてきた物を見てから、よけられる長さ)、first・every: けいとだまの出る間隔 (m)、fly: なげて とどくまでの秒数 */
 export const BOSS = { lead: 1.6, first: 45, every: 78, fly: 0.5, dizzy: 1.3, stagger: 2.6, stomp: 6, leap: 0.3, aim: [0.28, 1], call: 12, high: 4.3 }; // さいごの 1 回。stagger: 立ちどまったボスに、何秒で走りつくか。stomp: この近さ (m) で とべば、leap 秒で頭に とびのる。aim: 道に出た足まで この秒数のあいだに とべば、ちょうど ふめる。call: 走りだして何 m で、戦い方の ひとことを出すか。high: 2 段ジャンプでだけ とどく けいとだまの高さ
+/**
+ * ボスへの当て方。
+ * item: 道に出る物を取ると 1 回 (y: その高さ、throws: なげて とどいてから)。それ以外は、kind の障害物を on のやり方で切りぬけると 1 回 (kind がなければ何でも)。横に並んだ物は、まとめて 1 回
+ * icon: 体力の印。daze: 当たったとき、目を回す秒数
+ */
+export const BOSS_WAYS = {
+  yarn: { item: true, throws: true, icon: 'yarn', daze: 1.3 }, // けいとだまを取って なげかえす
+  high: { item: true, throws: true, y: BOSS.high, icon: 'yarn', daze: 1.3 }, // 2 段ジャンプで とどく高さの けいとだまを取る
+  light: { item: true, icon: 'lantern', daze: 0.6 }, // 消えた ちょうちんを ともす
+  treasure: { item: true, icon: 'gem', daze: 0.6 }, // 落とした宝を ひろう
+  stomp: { kind: 'critter', on: 'stomp', icon: 'foot', daze: 0.6 }, // 道に出てくる物を ふんづける (にせものは数えない)
+  jump: { kind: 'mover', on: 'jump', icon: 'snowball', daze: 0.4 }, // ころがってくる物を とびこえる
+  slide: { kind: 'bar', on: 'slide', icon: 'plug', daze: 0.6 }, // 下を すべりぬける
+  dodge: { on: 'dodge', icon: 'bread', daze: 0 }, // なんでも よけきる
+};
 export const TREAT = { seconds: 8, min: 110, max: 190 }; // 区切りの門の手前の、ボーナスタイムの長さ
 export const UPGRADE_PRICES = [200, 500, 1000, 2000]; // レベル 1→2, 2→3, …
 export const LETTERS = ['み', 'く', 'ち', 'ゃ', 'ん'];

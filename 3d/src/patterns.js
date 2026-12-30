@@ -5,6 +5,7 @@
 //   L  低い物   l  低い物 + 飛びこえる弧の貝がら
 //   B  くぐる物 b  くぐる物 + 下をくぐる貝がら
 //   W  大きな壁             M  迫ってくる物  m  迫ってくる物 + 弧の貝がら
+//   D  ちびキャラの にせもの (ボスだけ)
 //   C  ちびキャラ           c  ちびキャラ + 踏んだあとの弧の貝がら
 //   F  鳥の群れ (跳ばなければ当たらない)      f  鳥の群れ + 下を走りぬける貝がら
 //   P  ごほうびの場所       H  ジャンプで届く高さの ごほうびの場所
@@ -131,6 +132,83 @@ export const PATTERNS = [
   { id: 'roboHigh', robo: 0, rest: true, rows: ['.o.', '.o.', '.P.', '...', '...', '...'] },
   { id: 'roboHighSide', robo: 0, rest: true, rows: ['.o.', 'o..', 'P..', '...', '...', '...'] },
   { id: 'roboHighWait', robo: 0, rest: true, rows: ['...', '.o.', '.P.', '...', '...', '...'] },
+
+  // ---- きゅうびの キツネ だけ (C = しっぽの動く本物、D = にせもの、W = きつね火)。本物に貝がらは付けない (しっぽで見わける) ----
+  { id: 'foxPair', kitsune: 0, rows: ['.o.', '...', 'DC.', '...', '...', '...'] },
+  { id: 'foxApart', kitsune: 0, rows: ['.o.', '...', 'C.D', '...', '...', '...'] },
+  { id: 'foxFire', kitsune: 0, rows: ['o..', 'oWW', 'o..', '...', '.DC', '...', '...', '...'] },
+  { id: 'foxMiddle', kitsune: 1, rows: ['.o.', '...', 'DCD', '...', '...', '...'] },
+  { id: 'foxEdge', kitsune: 1, rows: ['.o.', '...', 'CDD', '...', '...', '...'] },
+  { id: 'foxTwice', kitsune: 2, rows: ['.o.', '...', 'DCD', '...', '...', '...', '...', 'DDC', '...', '...', '...'] },
+  { id: 'foxGate', kitsune: 2, rows: ['.o.', 'WoW', '.o.', '...', '...', 'CDD', '...', '...', '...'] },
+  { id: 'foxRest', kitsune: 0, rest: true, rows: ['.o.', '.o.', '.P.', '.o.'] },
+  { id: 'foxRestSide', kitsune: 0, rest: true, rows: ['o..', '.o.', '..o', '..P', '...'] },
+  { id: 'foxRestHop', kitsune: 0, rest: true, rows: ['.o.', '...', '.j.', '...', '.P.'] },
+
+  // ---- おばけ ちょうちん だけ (L = 地面の火、W = ぬりかべ、M = 火の玉)。P に 消えた ちょうちんが出る ----
+  { id: 'lampRow', chochin: 0, rows: ['.o.', '...', 'LlL', '...', '...', '.P.', '...'] },
+  { id: 'lampPair', chochin: 0, rows: ['.o.', '...', 'Ll.', '...', '...', '..P', '...'] },
+  { id: 'lampWalls', chochin: 1, rows: ['.o.', 'o..', 'oWW', 'o..', 'P..', '...'] },
+  { id: 'lampGate', chochin: 1, rows: ['.o.', 'WoW', '.o.', '.P.', '...'] },
+  { id: 'lampFires', chochin: 2, rows: ['.o.', 'MoM', '.o.', '.P.', '...', '...'] },
+  { id: 'lampBoth', chochin: 2, rows: ['LlL', '...', '...', '...', '...', 'oWW', 'o..', 'P..', '...'] },
+  { id: 'lampRest', chochin: 0, rest: true, rows: ['.o.', '.o.', '.P.', '.o.'] },
+  { id: 'lampRestSide', chochin: 0, rest: true, rows: ['o..', '.o.', '..o', '..P', '...'] },
+  { id: 'lampRestTurn', chochin: 0, rest: true, rows: ['..o', '.o.', 'o..', 'P..', '...'] },
+
+  // ---- ゆきだるま だいおう だけ (M = ころがる雪玉、L = 雪のかべ、B = つらら) ----
+  { id: 'snowRoll', yuki: 0, rows: ['...', '...', 'MmM', '...', '...', '...'] },
+  { id: 'snowRollShells', yuki: 0, rows: ['.o.', '.o.', '...', 'MmM', '...', '...', '...'] },
+  { id: 'snowThenLow', yuki: 1, rows: ['...', '...', 'MmM', '...', '...', '...', '...', 'LlL', '...', '...'] },
+  { id: 'snowTwice', yuki: 1, rows: ['...', '...', 'MmM', '...', '...', '...', '...', '...', 'MmM', '...', '...', '...'] },
+  { id: 'snowIcicle', yuki: 2, rows: ['...', '...', 'MmM', '...', '...', '...', '...', 'BbB', '...', '...'] },
+  { id: 'snowRest', yuki: 0, rest: true, rows: ['.o.', '.o.', '.P.', '.o.'] },
+  { id: 'snowRestSide', yuki: 0, rest: true, rows: ['o..', '.o.', '..o', '..P', '...'] },
+  { id: 'snowRestTurn', yuki: 0, rest: true, rows: ['..o', '.o.', 'o..', 'P..', '...'] },
+
+  // ---- パンやの クマ だけ (L = ころがる長いパン、B = 高い所の長いパン、W = 立てたパン) ----
+  { id: 'breadRow', pan: 0, rows: ['.o.', '...', 'LlL', '...', '...', '...'] },
+  { id: 'breadHigh', pan: 0, rows: ['.o.', '...', 'BbB', '...', '...', '...'] },
+  { id: 'breadWalls', pan: 1, rows: ['.o.', 'o..', 'oWW', 'o..', '...', '...'] },
+  { id: 'breadGate', pan: 1, rows: ['.o.', '.o.', 'WoW', '.o.', '...', '...'] },
+  { id: 'breadUpDown', pan: 2, rows: ['LlL', '...', '...', '...', '...', 'BbB', '...', '...'] },
+  { id: 'breadDownUp', pan: 2, rows: ['BbB', '...', '...', '...', '...', 'LlL', '...', '...'] },
+  { id: 'breadRest', pan: 0, rest: true, rows: ['.o.', '.o.', '.P.', '.o.'] },
+  { id: 'breadRestSide', pan: 0, rest: true, rows: ['o..', '.o.', '..o', '..P', '...'] },
+  { id: 'breadRestTurn', pan: 0, rest: true, rows: ['..o', '.o.', 'o..', 'P..', '...'] },
+
+  // ---- かいとう アライグマ だけ (L = ゴミばこ、W = つんだ木ばこ、M = ころがる ふた)。P に 宝が落ちている ----
+  { id: 'taxiPair', kaitou: 0, rows: ['.o.', '...', 'Ll.', '...', '...', 'P..', '...'] },
+  { id: 'taxiRow', kaitou: 0, rows: ['.o.', '...', 'LlL', '...', '...', '.P.', '...'] },
+  { id: 'taxiBoxes', kaitou: 1, rows: ['.o.', 'o..', 'oWW', 'o..', 'P..', '...'] },
+  { id: 'taxiGate', kaitou: 1, rows: ['.o.', 'WoW', '.o.', '.P.', '...'] },
+  { id: 'taxiLids', kaitou: 2, rows: ['.o.', 'MoM', '.o.', '.P.', '...', '...'] },
+  { id: 'taxiZigzag', kaitou: 2, rows: ['oWW', 'o..', '.o.', '..o', 'WWo', '..P', '...'] },
+  { id: 'taxiRest', kaitou: 0, rest: true, rows: ['.o.', '.o.', '.P.', '.o.'] },
+  { id: 'taxiRestSide', kaitou: 0, rest: true, rows: ['o..', '.o.', '..o', '..P', '...'] },
+  { id: 'taxiRestTurn', kaitou: 0, rest: true, rows: ['..o', '.o.', 'o..', 'P..', '...'] },
+
+  // ---- バグの おうさま だけ (B = コンセントのささったケーブル、L = 床のレーザー、W = エラーの窓) ----
+  { id: 'plugRow', bagu: 0, rows: ['.o.', '...', 'BbB', '...', '...', '...'] },
+  { id: 'plugRowShells', bagu: 0, rows: ['.o.', '.o.', '...', 'BbB', '...', '...', '...'] },
+  { id: 'plugLaser', bagu: 1, rows: ['LlL', '...', '...', '...', '...', 'BbB', '...', '...'] },
+  { id: 'plugTwice', bagu: 1, rows: ['BbB', '...', '...', '...', 'BbB', '...', '...'] },
+  { id: 'plugDoor', bagu: 2, rows: ['.o.', '...', 'WbW', '...', '...', '...'] },
+  { id: 'plugMaze', bagu: 2, rows: ['oWW', 'o..', '...', '...', 'BbB', '...', '...', '...'] },
+  { id: 'plugRest', bagu: 0, rest: true, rows: ['.o.', '.o.', '.P.', '.o.'] },
+  { id: 'plugRestSide', bagu: 0, rest: true, rows: ['o..', '.o.', '..o', '..P', '...'] },
+  { id: 'plugRestTurn', bagu: 0, rest: true, rows: ['..o', '.o.', 'o..', 'P..', '...'] },
+
+  // ---- ヤドカリの おうさま だけ。段ごとに勝ち方が変わる: 0 = 高い けいとだま (L = 貝のトゲ)、1 = ハサミを ふむ (C、W = サンゴ)、2 = ころがる貝を とびこえる (M) ----
+  { id: 'kingRow', yado: 0, rows: ['.o.', '...', 'LlL', '...', '...', '...'] },
+  { id: 'kingPair', yado: 0, rows: ['.o.', '...', 'Ll.', '...', '...', '...'] },
+  { id: 'kingClaw', yado: 1, rows: ['.o.', '...', '.c.', '...', '...', '...'] },
+  { id: 'kingGuard', yado: 1, rows: ['.o.', '...', 'WcW', '...', '...', '...'] },
+  { id: 'kingRoll', yado: 2, rows: ['...', '...', 'MmM', '...', '...', '...'] },
+  { id: 'kingRollShells', yado: 2, rows: ['.o.', '.o.', '...', 'MmM', '...', '...', '...'] },
+  { id: 'kingHigh', yado: 0, rest: true, rows: ['.o.', '.o.', '.P.', '...', '...', '...'] },
+  { id: 'kingHighSide', yado: 0, rest: true, rows: ['.o.', 'o..', 'P..', '...', '...', '...'] },
+  { id: 'kingHighWait', yado: 0, rest: true, rows: ['...', '.o.', '.P.', '...', '...', '...'] },
 
   // ---- ひとやすみ (障害物なし) ----
   { id: 'restLine', tier: 0, easy: 0, rest: true, rows: ['.o.', '.o.', '.o.', '.o.', '.P.', '.o.', '.o.'] },

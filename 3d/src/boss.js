@@ -5,22 +5,25 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { toyKit } from './mikuchan.js';
-import gotanda from './bosses/gotanda.js';
-import beach from './bosses/beach.js';
-import town from './bosses/town.js';
 
-const BOSSES = { gotanda, beach, town };
+// 章の名前 → その章のボスの作り方。その章に来たときだけ読む
+const FILES = import.meta.glob(['./bosses/*.js', '!./bosses/ease.js', '!./bosses/limb.js']);
+const fileOf = (id) => FILES[`./bosses/${id}.js`];
+const BOSSES = {}; // 読みおわった物
 
 const loaded = {};
 const loading = {};
 let shared = null; // 全部のボスで使い回す材質
 
-export const hasBoss = (id) => id in BOSSES;
+export const hasBoss = (id) => Boolean(fileOf(id));
 export const bossReady = (id) => id in loaded;
 /** loadMikuchan() のあとで呼ぶ。姿のないボスなら、何もしない */
 export function loadBoss(id) {
   if (!hasBoss(id)) return Promise.resolve();
-  loading[id] ??= new GLTFLoader().loadAsync(BOSSES[id].url).then(({ scene }) => {
+  loading[id] ??= fileOf(id)().then((file) => {
+    BOSSES[id] = file.default;
+    return new GLTFLoader().loadAsync(BOSSES[id].url);
+  }).then(({ scene }) => {
     const parts = [];
     const pivots = {};
     let cloth;
@@ -42,8 +45,8 @@ export function loadBoss(id) {
 /** そのボスが道に出す物の種類 */
 export const dropsOf = (id) => Object.keys(BOSSES[id]?.drops ?? {});
 export const dropStyle = (id, kind) => BOSSES[id].drops[kind];
-/** 左右に ゆれる広さ (m) */
-export const swayOf = (id) => BOSSES[id].sway ?? 0;
+/** sway: 左右に ゆれる広さ (m)。shrink: 体力がなくなるころの大きさ。dim: はじめの暗さ (1 = ふつう)。当てるたびに明るくなる */
+export const bossStyle = (id) => ({ sway: 0, shrink: 1, dim: 1, ...BOSSES[id] });
 const geoOf = (id) => (bone) => loaded[id].parts.find((p) => p.bone === bone).geo;
 const material = (kind) => shared[kind];
 export const hasDrop = (id, kind) => bossReady(id) && Boolean(BOSSES[id].drops[kind]);
@@ -64,6 +67,15 @@ export function createDrop(id, kind) {
     ball.position.y = roll;
     root.add(ball);
     return { root, update(dt) { ball.rotation.x += dt * 9; } };
+  }
+  if (kind === 'token') { // 取る物。まん中を軸に まわる
+    const spin = new THREE.Group().add(...root.children);
+    for (const m of spin.children) {
+      m.scale.setScalar(size);
+      m.position.copy(box.getCenter(new THREE.Vector3())).multiplyScalar(-size);
+    }
+    root.add(spin);
+    return { root, update(dt) { spin.rotation.y += dt * 2.6; } };
   }
   for (const m of root.children) {
     m.scale.setScalar(size);

@@ -131,7 +131,7 @@ export function createBot({ color = 'pink', greedy = false, reaction = REACTION,
     if (!advance(sim, null, ability, reaction - (now - frame) / FPS, false)) return null;
     const near = (from, to) => (i) => i.d - s.travel > from && i.d - s.travel < to;
     // ふんで勝つボスは、足のレーンへ寄って、上に落ちるように とぶ
-    const foot = s.boss?.by === 'stomp' && s.boss.hp ? s.obstacles.find((o) => o.kind === 'critter' && o.state === 'on' && near(3, 40)({ d: o.d })) : null;
+    const foot = s.boss?.by === 'stomp' && s.boss.hp ? s.obstacles.find((o) => o.kind === 'critter' && !o.decoy && o.state === 'on' && near(3, 40)({ d: o.d })) : null;
     if (foot && foot.lane === sim.p.lane && sim.p.mode !== 'air') {
       const t = (foot.d - sim.travel) / s.speed;
       return t > 0.35 && t < 0.9 ? 'jump' : firstPlan(sim, ability, (a) => (a === null ? 0 : 1), false)?.[0] ?? null;

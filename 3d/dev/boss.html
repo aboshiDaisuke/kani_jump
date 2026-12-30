@@ -8,6 +8,7 @@
 <!--
   例: ?boss=gotanda&yaw=30&quality=high
   yaw: 向き (度)。el: 見下ろす角度。zoom・y: 寄りと、見る高さ。light: studio / day / night
+  drops: ボスのかわりに、道に出す物を横に並べて見る (赤い線は当たりの大きさ)
   t: その秒数で止める (撮影用)。省くと動き続け、ドラッグで回せる
 -->
 <style>html, body { margin: 0; height: 100%; overflow: hidden; } canvas { display: block; }</style>
@@ -18,7 +19,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { loadMikuchan, createMikuchan } from '/src/mikuchan.js';
-import { loadBoss, createBoss } from '/src/boss.js';
+import { loadBoss, createBoss, createDrop, dropsOf } from '/src/boss.js';
 
 const q = new URLSearchParams(location.search);
 const get = (k, d) => q.get(k) ?? d;
@@ -56,6 +57,25 @@ await loadMikuchan();
 await loadBoss(id);
 const boss = createBoss(id);
 scene.add(boss.root);
+const drops = [];
+if (q.has('drops')) {
+  const { OBSTACLES } = await import('/src/config.js');
+  boss.root.visible = false;
+  dropsOf(id).forEach((kind, i, all) => {
+    const v = createDrop(id, kind);
+    const g = new THREE.Group().add(v.root);
+    g.position.x = (i - (all.length - 1) / 2) * 3;
+    const o = OBSTACLES[kind === 'decoy' ? 'critter' : kind];
+    if (o) {
+      const [low, top] = [o.bottom ?? 0, o.top];
+      const box = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(o.halfX * 2, top - low, o.halfZ * 2)), new THREE.LineBasicMaterial({ color: 0xff2020 }));
+      box.position.y = (low + top) / 2;
+      g.add(box);
+    } else v.root.position.y = 0.75;
+    scene.add(g);
+    drops.push(v);
+  });
+}
 if (q.has('miku')) { // 材料がそろっているか、並べて見る
   const m = createMikuchan();
   m.root.position.set(-1.75, 0, 0.3);
@@ -83,13 +103,14 @@ window.lab = {
   boss, renderer,
   shot(view = {}, pose = {}) {
     place(view.yaw ?? 0, view.el ?? 6, view.zoom ?? 1, view.y ?? 1.08);
+    for (let i = 0; i < 40; i++) drops.forEach((v) => v.update(1 / 60, i / 60));
     for (let i = 0; i < 40; i++) boss.update(1 / 60, pose); // 姿勢が落ちつくまで
     renderer.render(scene, camera);
     return renderer.info.render;
   },
 };
 if (q.has('t')) lab.shot({ yaw: num('yaw', 0), el: num('el', 6), zoom: num('zoom', 1), y: num('y', 1.08) });
-else renderer.setAnimationLoop(() => { boss.update(1 / 60, {}); controls.update(); renderer.render(scene, camera); });
+else renderer.setAnimationLoop(() => { boss.update(1 / 60, {}); drops.forEach((v) => v.update(1 / 60, performance.now() / 1000)); controls.update(); renderer.render(scene, camera); });
 window.ready = true;
 </script>
 </body>

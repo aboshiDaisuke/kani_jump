@@ -491,11 +491,11 @@ function nextLeg() {
 const tuneOf = (s) => (s.stage?.boss ? 'boss' : s.world);
 
 /** 世界を先に用意しておく。返り値は「用意が終わったか」をたずねる関数 (読めなかったときも、終わりにする) */
-function prepare(world, boss = false) {
+function prepare(world, boss = null) {
   let left = 0;
   const load = (what) => { left += 1; what.catch((err) => console.warn('読めませんでした', world, err)).finally(() => { left -= 1; }); };
   if (!view.ready(world)) load(view.need(world));
-  if (boss && !view.bossReady(world)) load(view.needBoss(world));
+  if (boss && !view.bossReady(boss)) load(view.needBoss(boss));
   return () => !left;
 }
 /** 読めなかった世界は、いつでも出せる五反田の景色で走る */
@@ -513,14 +513,14 @@ function startRun({ tutorial = !save.data.tutorialDone, startDist = 0, seed = Da
   announced = called = 0;
   const { world } = run.state;
   const dusk = Boolean(stage?.dusk);
-  const boss = Boolean(stage?.boss?.tricks);
+  const boss = stage?.boss?.tricks ? stage.chapter : null;
   if (fromTitle) {
     // カメラが後ろへ回りこむ間に走りだす。ちがう世界にいたときは、布の裏で替える
     view.enter('run', { startDist });
-    if (view.worldId !== world || view.dusk !== dusk || (boss && !view.bossReady(world))) wipe.start(world, () => showWorld(world, dusk), { until: prepare(world, boss) });
+    if (view.worldId !== world || view.dusk !== dusk || (boss && !view.bossReady(boss))) wipe.start(world, () => showWorld(world, dusk), { until: prepare(world, boss) });
   } else {
     view.enter('run', { cut: true, startDist });
-    if (view.ready(world) && !(boss && !view.bossReady(world))) {
+    if (view.ready(world) && !(boss && !view.bossReady(boss))) {
       wipe.start(world, null, { covered: true });
       showWorld(world, dusk);
     } else wipe.start(world, () => showWorld(world, dusk), { covered: true, until: prepare(world, boss) });
@@ -779,6 +779,14 @@ const onRunEvent = {
     sfx.ball(6, 3);
     buzz(15);
     ui.pop('えいっ！', at({}, me().y + 2.2), 'gold big');
+  },
+  /** ともした ちょうちん・ひろった宝 */
+  bossToken({ x, y, d }) {
+    sfx.good();
+    view.sparkle(x, y, d);
+  },
+  decoy({ x, d }) {
+    ui.pop('にせもの！', at({ x, d }, 1.8), 'big');
   },
   bossHit({ hp }) {
     sfx.smash('critter');

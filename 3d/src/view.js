@@ -6,7 +6,7 @@
 
 import * as THREE from 'three';
 import { loadMikuchan, createMikuchan, stageLight } from './mikuchan.js';
-import { hasBoss, bossReady, loadBoss, createBoss, hasDrop, createDrop, dropsOf, dropStyle, swayOf } from './boss.js';
+import { hasBoss, bossReady, loadBoss, createBoss, hasDrop, createDrop, dropsOf, dropStyle, bossStyle } from './boss.js';
 import { loadKouhou, createKouhou } from './kouhou.js';
 import { loadWorld, createWorld, createObstacle, createItem } from './world.js';
 import { FILM } from './world/looks.js';
@@ -752,14 +752,16 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
     const s = run.state;
     const travel = s.travel + s.speed * run.lead;
     const fallen = s.phase === 'down' || s.phase === 'offer';
+    const styleOf = (o) => dropStyle(s.stage.chapter, o.decoy ? 'decoy' : o.kind);
     for (const o of s.obstacles) {
       if (o.d - travel > VIEW_AHEAD) continue;
       if (s.boss && !s.boss.leaving && current === 'run' && o.d - travel > s.boss.gap) continue; // ボスが まだ落としていない
       if (fallen && travel - o.d > -0.4) continue; // 倒れたみくちゃんの手前に立つ物は片づける
       let v = live.get(o.id);
       if (!v) {
-        const own = s.boss?.tricks && hasDrop(o.world, o.kind);
-        live.set(o.id, (v = own ? acquire(`drop:${o.world}:${o.kind}`, () => createDrop(o.world, o.kind)) : obstacleView(o.kind, skinOf(o.kind, o.world))));
+        const kind = o.decoy ? 'decoy' : o.kind;
+        const own = s.boss?.tricks && hasDrop(s.stage.chapter, kind);
+        live.set(o.id, (v = own ? acquire(`drop:${s.stage.chapter}:${kind}`, () => createDrop(s.stage.chapter, kind)) : obstacleView(o.kind, skinOf(o.kind, o.world))));
         if (chief && s.boss) chief.dropped = o.kind;
       }
       const d = o.state === 'on' && !o.prop && !fallen ? moverPosition(o, travel, s.speed) : o.d; // 迫ってくる物も、半端な時間のぶん先へ
@@ -773,9 +775,9 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
         const k = clamp(age / (chief ? 0.42 : 0.32), 0, 1);
         v.root.scale.setScalar(lerp(0.3, 1, k));
         if (!chief) v.root.position.y += 2.2 * (1 - k * k);
-        else if (dropStyle(o.world, o.kind).rise) { // 砂から つき出て、砂をかきわけながら追ってくる
+        else if (styleOf(o)?.rise) { // 砂から つき出て、砂をかきわけながら追ってくる
           v.root.scale.setScalar(1);
-          v.root.position.y -= dropStyle(o.world, o.kind).rise * Math.max((1 - k) ** 2, smoothstep(z, 0.4, 3.2) * 1.15); // 通りすぎたら もぐって、画面をふさがない
+          v.root.position.y -= styleOf(o).rise * Math.max((1 - k) ** 2, smoothstep(z, 0.4, 3.2) * 1.15); // 通りすぎたら もぐって、画面をふさがない
           const beat = Math.floor(age / 0.13) + 1;
           if (v.landed !== beat) {
             const first = !v.landed;
@@ -784,7 +786,7 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
             if (first) fx.ring(o.x, 0.08, z, { size: 4, flat: true, color: dust[worldId] });
           }
         } else if (k < 1) { // 手もとから、弧をかいて飛んでくる
-          const [side, tall] = dropStyle(o.world, o.kind).from;
+          const [side, tall] = styleOf(o)?.from ?? [0, 2];
           v.root.position.x = lerp(chief.boss.root.position.x + side, o.x, k);
           v.root.position.y += lerp(tall, 0, k * k) + Math.sin(k * Math.PI) * 1.2;
           v.root.position.z = lerp(1.6 + chief.boss.root.position.z, z, k);
@@ -806,7 +808,10 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
     for (const it of s.items) {
       if (it.d - travel > VIEW_AHEAD || (fallen && travel - it.d > -0.4)) continue;
       let v = live.get(it.id);
-      if (!v) live.set(it.id, (v = itemView(it.kind, it.letter)));
+      if (!v) {
+        const own = it.kind === 'yarn' && s.boss?.tricks && hasDrop(s.stage.chapter, 'token') && it.y < 3; // 取る物の姿も、ボスによって変わる
+        live.set(it.id, (v = own ? acquire(`drop:${s.stage.chapter}:token`, () => createDrop(s.stage.chapter, 'token')) : itemView(it.kind, it.letter)));
+      }
       v.root.position.set(it.x, it.y, dir * (travel - it.d));
       // ボスのときは、通りすぎた貝がらで画面をふさがない。ボスの体に めりこむ物も出さない
       const behind = chief && !s.boss?.leaving ? smoothstep(it.d - travel, -2.4, -0.6) * smoothstep(giant.gap - (it.d - travel), 0.6, 2.4) : 1;
@@ -827,7 +832,7 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
       flag.wave(clock);
     }
     // 姿を作ったボスは こちらへ走ってくるので、みくちゃんは うしろへ下がりながら戦う。ふらふらになったら、立ちどまって待ちかまえる
-    const facing = Boolean(chief && s.boss && !s.boss.leaving);
+    const facing = Boolean(chief && s.boss && !s.boss.leaving && !s.stage.boss.chase);
     const want = facing ? (s.boss.last ? 0 : -RETREAT) : 1;
     pace = walked.run !== run ? want : Math.abs(want - pace) < 0.01 ? want : damp(pace, want, 7, dt);
     if (walked.run === run) {
@@ -875,6 +880,9 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
     const g = giant;
     g.gap ??= b.gap;
     const old = g.gap;
+    const { chapter, boss: { chase } } = s.stage;
+    const style = bossStyle(chapter);
+    const left = b.hp / b.max;
     const on = s.obstacles.filter((o) => o.state === 'on');
     const next = on.find((o) => o.home - travel > b.gap);
     const wait = next && !b.last ? (next.home - travel - b.gap) / speed : 9; // つぎの物を出すまでの秒数
@@ -883,22 +891,26 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
     if (b.last || beaten || !moving) {
       g.gap = b.gap;
       if (b.last && b.dizzy && !beaten) up = Math.abs(Math.sin(clock * 9)) * 0.5;
+    } else if (chase) { // にげるボスは、同じ間をあけて前を走る
+      g.gap = b.gap - 1;
     } else {
       const slip = RETREAT * speed - 1.5; // はなされる速さ。下がる速さより おそいので、足は いつも前へ出る
       const goal = b.dizzy ? b.gap : clamp(Math.max(thrown + 3.4, NEAR, b.gap - Math.max(0, wait - 0.2) * slip), 0, b.gap);
       g.gap = goal > g.gap ? Math.min(goal, g.gap + slip * dt) : Math.max(goal, g.gap - 4.5 * dt);
     }
     const ground = dt > 0 && moving && !beaten && !(b.last && b.dizzy) ? clamp((old - g.gap) / dt - s.speed * pace, 0, 16) : 0; // 道に対する、前へ進む速さ
-    g.ground = damp(g.ground ?? 0, ground, 10, dt);
+    g.ground = damp(g.ground ?? 0, chase && moving && !b.last && !beaten ? s.speed : ground, 10, dt);
     g.aside = beaten && !b.dizzy ? Math.min(1, g.aside + dt * 1.6) : 0;
     if (beaten && b.dizzy) up = Math.sin(clamp(1 - b.dizzy, 0, 1) * Math.PI) * 2.2; // ふんづけられて、ぽーんと とぶ
-    g.x = damp(g.x ?? 0, b.last ? 0 : b.x * 0.4 + Math.sin(clock * 1.5) * swayOf(s.stage.world), 4, dt);
+    g.x = damp(g.x ?? 0, b.last ? 0 : b.x * 0.4 + Math.sin(clock * 1.5) * style.sway, 4, dt);
     root.position.set(lerp(g.x, camera.aspect < 1 ? -3.5 : -4.3, g.aside), up, -g.gap - (b.last ? 1.2 : 0));
     root.rotation.set(0, beaten && b.dizzy ? (1 - b.dizzy) * Math.PI * 4 : g.aside * 0.5, 0); // とばされているあいだは、こまのように回る
     // つぶれ・のび: 当たった所と、頭に とびのられる所
     const bow = b.last && !beaten ? smoothstep(BOSS.stomp + 4 - g.gap, 0, 5) * 0.16 : 0;
     const k = Math.sin(g.hit * Math.PI) * 0.16 + bow;
-    const size = CHIEF_SIZE * lerp(1, 0.72, g.aside);
+    g.size = damp(g.size ?? 1, lerp(style.shrink, 1, left), 5, dt);
+    const size = CHIEF_SIZE * g.size * lerp(1, 0.72, g.aside);
+    g.lit = damp(g.lit ?? 1, beaten ? 1 : lerp(style.dim, 1, 1 - left), 3, dt);
     root.scale.set(size * (1 + k * 0.8), size * (1 - k), size * (1 + k * 0.8));
     shade.visible = true;
     shade.position.set(root.position.x, 0.03, root.position.z);
@@ -907,16 +919,17 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
     chief.boss.update(dt, {
       walk: g.ground,
       roar: b.last || beaten || b.dizzy ? 0 : close,
-      raise: next && wait < 0.75 && (next.kind === 'wall' || dropStyle(s.stage.world, next.kind)?.rise) ? 1 : 0,
+      raise: next && wait < 0.75 && (next.kind === 'wall' || dropStyle(chapter, next.kind)?.rise) ? 1 : 0,
       slam: Boolean(chief.dropped) && chief.dropped !== 'low',
-      stuck: b.by === 'high' ? 1 - b.hp / b.max : 0,
+      stuck: 1 - left,
+      level: Math.floor(((b.max - Math.max(1, b.hp)) * 3) / b.max),
       throwing: chief.dropped === 'low',
       hurt: g.hit,
       dizzy: b.dizzy > 0 || b.last,
       kind: beaten && !b.dizzy,
     });
     chief.dropped = null;
-    if ((b.dizzy || b.last) && !beaten) fx.dizzyStars(root.position.x, up + CHIEF_SIZE * 2.15 * (1 - k), root.position.z + 0.8, clock);
+    if ((b.dizzy || b.last) && !beaten) fx.dizzyStars(root.position.x, up + size * 2.15 * (1 - k), root.position.z + 0.8, clock);
   }
 
   function dropBoss() {
@@ -934,9 +947,9 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
       dropBoss();
       return;
     }
-    if (giant && !chief && b.tricks && chiefs.has(s.stage.world)) dropBoss(); // 用意が間に合ったら、本当の姿に替える
+    if (giant && !chief && b.tricks && chiefs.has(s.stage.chapter)) dropBoss(); // 用意が間に合ったら、本当の姿に替える
     if (!giant) {
-      chief = b.tricks ? chiefs.get(s.stage.world) ?? null : null;
+      chief = b.tricks ? chiefs.get(s.stage.chapter) ?? null : null;
       giant = { v: chief ? { root: chief.boss.root } : obstacleView('critter', s.stage.world), thrown: [], hit: 0, lift: 0, aside: 0 };
     }
     giant.hit = Math.max(0, giant.hit - dt * 2.2);
@@ -1110,6 +1123,12 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
     /** けいとだまを、ボスへ なげる */
     throwYarn(x, y) {
       if (giant) giant.thrown.push({ v: itemView('yarn'), x, y, t: 0 });
+    },
+    /** 取った物から、光のつぶが飛ぶ */
+    sparkle(x, y, d) {
+      const z = dir * (walked.travel - d);
+      fx.burst(x, y, z, ['#ffd45a', '#fff3c0', '#ff9a3c'], 22, 6);
+      fx.ring(x, y, z, { size: 4 });
     },
     /** ボスに あたった。いる所 { x, y, z } を返す */
     bossHit() {
@@ -1332,6 +1351,7 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
       mark(road, body.x, me && Math.abs(flow) > 0.5 && me.mode !== 'air' ? (me.mode === 'slide' ? 2 : 1) : 0);
       if (me && me.mode !== 'air' && Math.abs(flow) > 0.5) fx.kick(dt, body.x, Math.sign(flow), worldId, me.mode === 'slide');
       world.update(dt, road, clock);
+      if (chief && giant?.lit) renderer.toneMappingExposure *= giant.lit; // 明かりを消すボス
       lightMiku(shot);
       draw();
     },
