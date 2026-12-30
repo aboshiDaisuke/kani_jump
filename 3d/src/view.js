@@ -25,7 +25,7 @@ const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const VIEW_AHEAD = 118;
 export const KNOCK_BACK = 1.15; // ぶつかったあと、物にめりこんで見えないよう手前へはね返る (m)。きょりは変わらない
 const FEVER_SCALE = 1.85;
-const ROAD_START = 900; // 景色の道のりの、はじめの値 (逆向きに流しても 0 より下がらないように)
+const ROAD_START = 6300; // 景色の道のりの、はじめの値 (逆向きに流しても 0 より下がらないように)
 const YARN = { pink: ['#ffc2cf', '#f58ea5', '#ffffff'], yellow: ['#ffe98f', '#f6c62f', '#ffffff'], red: ['#f0554e', '#b51519', '#ffd9d0'] };
 const CHUNK = 30; // 景色の 1 区切り (m)。世界の門は、この境目に立つ
 const GLIDE = 0.95; // 場面が変わったとき、カメラが次の場所へ着くまでの秒数
@@ -633,6 +633,8 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
   const EARLY = 0.13; // なめらかにすると遅れるぶん、早く動き始める (秒)
   let lagged = 0; // いま、ルールの上の場所から どれだけおくれているか (m)
   const walked = { run: null, travel: 0 };
+  const RETREAT = 0.7; // ボスから下がる速さ (走る速さの何倍か)
+  let pace = 1; // 景色の流れる速さ (走る速さの何倍か)。マイナスは うしろへ
   let coast = 0; // ムービーを止めたあと、景色が流れて止まるまでの速さ
   const carry = { x: 0, y: 0 }; // 場面が変わったときの位置のずれ。すぐ 0 になる
 
@@ -676,7 +678,7 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
 
     miku.update(dt, {
       vx: vx * Math.cos(facing), vy, airborne: mode === 'air' && !gliding, running: running && mode === 'run', squash: calm ? body.squash * 0.7 : body.squash,
-      gait: 0.75 + speed / 22, cheer: gliding ? 1 : body.cheer,
+      gait: speed < 0 ? -0.75 + speed / 22 : 0.75 + speed / 22, // うしろへ下がるときは、足も逆に回す cheer: gliding ? 1 : body.cheer,
     });
 
     const s = (2.1 * body.scale) / (1 + y * 0.28);
@@ -814,7 +816,15 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
       flag.group.position.z = -best;
       flag.wave(clock);
     }
-    if (walked.run === run) road += dir * (travel - walked.travel);
+    // 姿を作ったボスは こちらへ走ってくるので、みくちゃんは うしろへ下がりながら戦う。ふらふらになったら、立ちどまって待ちかまえる
+    const facing = Boolean(chief && s.boss && !s.boss.leaving);
+    const want = facing ? (s.boss.last ? 0 : -RETREAT) : 1;
+    pace = walked.run !== run ? want : Math.abs(want - pace) < 0.01 ? want : damp(pace, want, 7, dt);
+    if (walked.run === run) {
+      const gone = dir * (travel - walked.travel);
+      road += gone * pace;
+      if (!facing) drift += gone * (1 - pace); // 前へ走りだすまでの遅れは、あとで取りもどす (ゴールの門が、本当の場所に立つように)
+    }
     Object.assign(walked, { run, travel });
   }
 
@@ -838,11 +848,9 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
   }
 
   const NEAR = 8; // いちばん近づいてくる所 (m)
-  const LEAP = 0.55; // とびのく秒数
-  const HOP = 3.2; // うしろへ はねる 1 歩 (m)
   /**
-   * ネコ部長の足どり。投げた物を追って こちらへ踏みこみ、つぎを投げる前に大きく とびのく。
-   * 道は手前へ流れているので、道に対する速さ (ground。+ = うしろへ) で、歩くか はねるかを決める
+   * ネコ部長の足どり。いつも こちらへ走ってくる。うしろへは下がらない。
+   * すきがあれば ぐっと追いつき、つぎを投げるころには、下がる みくちゃんに少し はなされている
    */
   function syncChief(b, s, travel, dt) {
     const { root } = chief.boss;
@@ -860,44 +868,27 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
     let up = 0;
     if (b.last || beaten || !moving) {
       g.gap = b.gap;
-      g.leap = null;
       if (b.last && b.dizzy && !beaten) up = Math.abs(Math.sin(clock * 9)) * 0.5;
-    } else if (g.leap) {
-      g.leap.t = Math.min(1, g.leap.t + dt / LEAP);
-      g.gap = lerp(g.leap.from, b.gap, easeInOut(g.leap.t));
-      up = Math.sin(g.leap.t * Math.PI) * 1.9;
-      if (g.leap.t >= 1) g.leap = null;
-    } else if ((wait < LEAP + 0.1 || b.dizzy) && b.gap - g.gap > 1.5) {
-      g.leap = { from: g.gap, t: 0 };
     } else {
-      const goal = wait < LEAP + 0.5 || b.dizzy ? g.gap : clamp(thrown + 3.4, NEAR, b.gap);
-      g.gap = Math.max(goal, g.gap - (speed + 3.5) * dt);
-      if (goal > g.gap) g.gap = Math.min(goal, g.gap + 6 * dt);
+      const slip = RETREAT * speed - 1.5; // はなされる速さ。下がる速さより おそいので、足は いつも前へ出る
+      const goal = b.dizzy ? b.gap : clamp(Math.max(thrown + 3.4, NEAR, b.gap - Math.max(0, wait - 0.2) * slip), 0, b.gap);
+      g.gap = goal > g.gap ? Math.min(goal, g.gap + slip * dt) : Math.max(goal, g.gap - 4.5 * dt);
     }
-    const ground = dt > 0 && moving && !beaten ? clamp((g.gap - old) / dt + s.speed, -6, 40) : 0;
-    g.ground = damp(g.ground ?? 0, ground, 12, dt);
-    const back = !g.leap && !b.last && g.ground > 3.5; // はねて下がる
-    const was = g.hop ?? 0;
-    g.hop = back ? was + (g.ground / HOP) * dt : 0;
-    if (back) {
-      up = Math.abs(Math.sin(g.hop * Math.PI)) * 0.75;
-      if (Math.floor(g.hop) > Math.floor(was)) fx.ring(root.position.x, 0.06, 0.6 - g.gap, { color: dust[worldId], size: 2.4 });
-    }
+    const ground = dt > 0 && moving && !beaten && !(b.last && b.dizzy) ? clamp((old - g.gap) / dt - s.speed * pace, 0, 16) : 0; // 道に対する、前へ進む速さ
+    g.ground = damp(g.ground ?? 0, ground, 10, dt);
     g.aside = beaten && !b.dizzy ? Math.min(1, g.aside + dt * 1.6) : 0;
     if (beaten && b.dizzy) up = Math.sin(clamp(1 - b.dizzy, 0, 1) * Math.PI) * 2.2; // ふんづけられて、ぽーんと とぶ
     g.x = damp(g.x ?? 0, b.last ? 0 : b.x * 0.4, 4, dt);
     root.position.set(lerp(g.x, camera.aspect < 1 ? -3.5 : -4.3, g.aside), up, -g.gap - (b.last ? 1.2 : 0));
     root.rotation.set(0, beaten && b.dizzy ? (1 - b.dizzy) * Math.PI * 4 : g.aside * 0.5, 0); // とばされているあいだは、こまのように回る
-    // つぶれ・のび: 着地と、当たった所と、頭に とびのられる所
-    const land = back ? Math.max(0, 0.22 - up) * 0.32 : 0;
+    // つぶれ・のび: 当たった所と、頭に とびのられる所
     const bow = b.last && !beaten ? smoothstep(BOSS.stomp + 4 - g.gap, 0, 5) * 0.16 : 0;
-    const k = Math.sin(g.hit * Math.PI) * 0.16 + land + bow;
+    const k = Math.sin(g.hit * Math.PI) * 0.16 + bow;
     const size = CHIEF_SIZE * lerp(1, 0.72, g.aside);
     root.scale.set(size * (1 + k * 0.8), size * (1 - k), size * (1 + k * 0.8));
     const close = 1 - smoothstep(g.gap, NEAR, NEAR + 4);
     chief.boss.update(dt, {
-      walk: !back && !g.leap && !b.last && moving && !beaten ? -g.ground : 0,
-      air: clamp(up / 0.75, 0, 1) * (beaten ? 0 : 1),
+      walk: g.ground,
       roar: b.last || beaten || b.dizzy ? 0 : close,
       raise: next?.kind === 'wall' && wait < 0.75 ? 1 : 0,
       slam: chief.dropped === 'wall',
@@ -1273,11 +1264,11 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
         const s = run.state;
         const down = s.phase === 'down' || s.phase === 'offer';
         const p = ahead(s.player, moving && !down ? run.lead : 0);
-        speed = s.speed * moving;
-        flow = speed;
         syncRun(run, dt);
+        speed = s.speed * moving * pace;
+        flow = speed;
         poseMiku(dt, {
-          x: p.x, y: p.y, mode: p.mode, yaw: down ? Math.PI * 2 : Math.PI, running: speed > 0.5, speed, gliding: p.gliding,
+          x: p.x, y: p.y, mode: p.mode, yaw: down ? Math.PI * 2 : Math.PI, running: Math.abs(speed) > 0.5, speed, gliding: p.gliding,
           scale: p.scale > 1 ? FEVER_SCALE : 1, cheer, down: s.phase === 'down', back: down ? KNOCK_BACK : 0, blink: s.safe > 0 && !down && !calm && Math.sin(clock * 42) > 0.45,
         });
         bubble.visible = Boolean(s.powers.bubble) && !down;
@@ -1287,7 +1278,7 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
         magnet.update(clock);
         if (s.powers.fever && !calm) fx.trail(p.x, p.y + 1, 0.4, clock);
         if (s.powers.double && !down) fx.orbit(p.x, p.y + 0.75 * body.scale, 0, clock, body.scale, s.powers.double.left);
-        moveCamera(down ? { ...frameSubject({ x: p.x, w: 4.2, h: 3.4, y: -0.5, lift: 0.7, fov: 40 }) } : runCamera(p, speed), dt, down ? 5 : 11);
+        moveCamera(down ? { ...frameSubject({ x: p.x, w: 4.2, h: 3.4, y: -0.5, lift: 0.7, fov: 40 }) } : runCamera(p, s.speed * moving), dt, down ? 5 : 11);
       } else {
         // きせかえ・結果: こちらを向いて立つ
         const shop = current === 'shop';
