@@ -853,7 +853,7 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
     const b = s.boss;
     if (!b) return undefined;
     b.dizzy = Math.max(0, b.dizzy - dt);
-    if (!b.called && s.dist > BOSS.call) {
+    if (!b.called && s.phase === 'run' && s.phaseTime > BOSS.call) {
       b.called = true;
       if (stage.boss.calls[0]) emit('bossCall', { text: stage.boss.calls[0] });
     }
