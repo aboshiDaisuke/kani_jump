@@ -24,6 +24,8 @@ const COATS = {
 };
 /** 目玉の場所と大きさ (Blender の側の EYE_AT・EYE_R と同じ) */
 const EYES = { gotanda: { x: 0.205, y: 1.585, z: 0.395, r: 0.155, tilt: 0.087 } };
+/** いつもの顔。敵なので、どの子も悪そうな目つきにする。lid: まぶたの [開き, つり上がり]、brow: まゆの [つり上がり, 下げる高さ]、pupil: 黒目の小ささ (0〜1) */
+const FACES = { gotanda: { lid: [-0.44, 0.36], brow: [0.40, 0.030], pupil: 0.30 } };
 const QUALITY = {
   high: { tuft: 'high', tufts: 1, wisps: 1, width: 1 },
   low: { tuft: 'low', tufts: 0.36, wisps: 0.3, width: 1.6 },
@@ -163,6 +165,14 @@ export function createBoss(id, { quality = 'high' } = {}) {
       uniforms.uBones.value[i].multiplyMatrices(inverse, bones[name].matrixWorld).multiply(back.makeTranslation(-p.x, -p.y, -p.z));
     });
   }
+
+  const face = FACES[id];
+  for (const [side, s] of [['L', -1], ['R', 1]]) {
+    bones[`Lid${side}`].rotation.set(face.lid[0], 0, s * face.lid[1]);
+    bones[`Brow${side}`].rotation.z = s * face.brow[0];
+    bones[`Brow${side}`].position.y -= face.brow[1];
+  }
+  eyeUniforms.uEyeMood.value.y = face.pupil;
 
   setQuality(quality);
   comb();
