@@ -780,7 +780,7 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
     if (s.phase !== 'run' || s.powers.fever) return;
     let best = null;
     for (const o of s.obstacles) {
-      if (o.passed || s.known.includes(o.kind)) continue;
+      if (o.passed || o.decoy || s.known.includes(o.kind)) continue;
       const gap = o.d - s.travel;
       if (gap < 0 || gap > s.speed * HINT_TIME) continue;
       const off = Math.abs(o.x - player.x);
