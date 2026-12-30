@@ -863,3 +863,743 @@ for k in range(4):  # たたんだ ほろ
     p.add(tube([(math.cos(t) * 0.53, AX + 0.33 + math.sin(t) * 0.10 * math.cos(a) + k * 0.055, 0.98 + math.sin(t) * (0.34 - k * 0.055)) for t in [i * PI / 8 for i in range(9)]], 0.055, 7).mat("fabric", "#3a2f56" if k % 2 else "#4c3d70", 0.8))
 q = slab([(a * 0.42, b * 0.42) for a, b in leaf], 0.02).rx(90).at(0, -0.05, 0.46)
 p.add(q.mat("plain", "#ffb52e", 0.4, 0, 0.2))
+
+
+# ============================================================================
+# 場所ごとの、新しい主役と小物
+# ============================================================================
+
+BENGARA, OUDO, MOSS = "#8a3426", (0.95, 0.76, 0.50), (0.42, 0.62, 0.22)
+WHITEWALL = ("stucco", (1.0, 0.98, 0.93), 0.9)
+
+
+def paper(r, h, color="#ff6a34", emit=0.85, n=6, band=False):
+    """遠くや、たくさん並べる所の軽いちょうちん。上の端が原点"""
+    q = lathe([(r * 0.62, 0), (r, h * 0.5), (r * 0.62, h)], n, False, sharp=180).at(0, 0, -h - 0.03).mat("washi", color, 0.7, 0, emit)
+    q.keep = q.slim = True
+    out = [q]
+    if band:
+        out.append(cyl(r * 0.66, 0.05, 5).at(0, 0, -h - 0.05).mat("plain", INK, 0.5))
+    return out
+
+
+def stripes(p, x0, x1, y, z, h, n, c1="#e0261a", c2="#fff6ea", emit=0.2, sag=0.0):
+    """紅白の幕。1 面だけ (こちら向き)"""
+    w = (x1 - x0) / n
+    for k in range(n):
+        fn = lambda u, v, k=k: Vector((x0 + (k + u) * w, y - 0.03 * math.sin((k + u) * 2.1), z + h * v - (sag * abs(math.sin((k + u) / n * 2 * PI * 1.5)) * (1 - v))))
+        p.add(fit_normals(sheet(fn, 1, 1, w=w, h=h), (0, -1, 0)).mat("fabric", (c1, c2)[k % 2], 0.9, 0, emit))
+
+
+FUR = {"bear": "#b9793f", "rabbit": "#fff3ee", "cat": "#f3b25a", "panda": "#ffffff", "tanuki": "#8a6748", "pig": "#ffb3bd"}
+
+
+def folk(p, x, y, z, kind, robe, turn=0, pose="stand", obi="#ffd45a", s=1.0):
+    """ゆかたの どうぶつ。お客さんと、おどる人。turn = 0 で こちら (-Y) を向く"""
+    fur = FUR[kind]
+    sit = pose == "sit"
+    q = []
+    hz = 0.50 if sit else 0.78
+    q.append(lathe([(0.27, 0), (0.25, 0.12), (0.17, hz - 0.12), (0.11, hz)], 7, False, sharp=80).mat("fabric", robe, 0.9, 0, 0.12))
+    q.append(lathe([(0.205, hz * 0.52), (0.185, hz * 0.52 + 0.13)], 7, False).mat("plain", obi, 0.8, 0, 0.1))
+    q.append(ball(0.235, 8, 6).scale(1.08, 0.95, 0.95).at(0, 0, hz + 0.18).mat("plain", fur, 0.85, 0, 0.10))
+    for e in (-1, 1):
+        if kind == "rabbit":
+            q.append(ball(0.065, 5, 3).scale(1, 0.7, 2.9).at(e * 0.10, 0.02, hz + 0.52).mat("plain", fur, 0.85, 0, 0.10))
+        elif kind == "cat":
+            q.append(cyl(0.085, 0.16, 4, 0.0).at(e * 0.14, 0, hz + 0.33).mat("plain", fur, 0.85, 0, 0.10))
+        else:
+            q.append(ball(0.08, 5, 3).at(e * 0.18, 0.02, hz + 0.36).mat("plain", INK if kind == "panda" else fur, 0.85, 0, 0.08))
+        q.append(ball(0.030, 4, 3).at(e * 0.09, -0.215, hz + 0.21).mat("plain", INK, 0.3))
+        a, b = {"stand": ((e * 0.24, -0.06, hz - 0.30), (e * 0.22, -0.16, hz - 0.36)), "sit": ((e * 0.22, -0.14, hz - 0.20), (e * 0.16, -0.24, hz - 0.22)),
+                "dance": ((e * 0.30, -0.05, hz + 0.02), (e * 0.30 + 0.10, -0.12, hz + 0.34)), "cheer": ((e * 0.30, 0, hz + 0.05), (e * 0.36, 0, hz + 0.38))}[pose]
+        q.append(tube([(e * 0.12, 0, hz - 0.10), a, b], [0.07, 0.075, 0.05], 4).mat("fabric", robe, 0.9, 0, 0.12))
+    q.append(ball(0.05, 5, 3).scale(1.3, 1, 0.9).at(0, -0.225, hz + 0.14).mat("plain", "#fff2e4" if kind != "pig" else "#ff8f9e", 0.6, 0, 0.1))
+    p.add(*[k.scale(s).rz(turn).at(x, y, z) for k in q])
+
+
+def trim(p, back=0.93):
+    """見えない面を捨てる: 地面の近くの下向きの面と、道に背を向けた面 (back = None なら残す)"""
+    for q in p.parts:
+        if q.sway:
+            continue
+        keep = []
+        for i, g in enumerate(q.f):
+            v = [q.v[j] for j in g]
+            n = newell(v)
+            n = n.normalized() if n.length > 1e-9 else n
+            if (n.z < -0.9 and sum(c.z for c in v) / len(v) < 1.5) or (back and n.y > back):
+                continue
+            keep.append(i)
+        if q.uv:
+            q.uv = [q.uv[i] for i in keep]
+        q.f = [q.f[i] for i in keep]
+    p.parts = [q for q in p.parts if q.f]
+
+
+AVG = {"planks": (0.548, 0.524, 0.487), "hinoki": (0.433, 0.263, 0.122), "darkwood": (0.107, 0.069, 0.042), "log": (0.254, 0.175, 0.111), "granite": (0.434, 0.424, 0.403), "bamboo": (0.391, 0.271, 0.116), "washi": (0.879, 0.879, 0.879), "fabric": (0.659, 0.644, 0.632), "rope": (0.562, 0.562, 0.562), "cedarbark": (0.117, 0.065, 0.037)}
+
+
+def lean(p):
+    """細い棒や小さい物は、木目の絵をやめて平均の色で塗る。角の頂点を分けずに済み、データが 3 分の 1 になる"""
+    for q in p.parts:
+        if q.sign:
+            continue
+        a, b, c = sorted(max(v[k] for v in q.v) - min(v[k] for v in q.v) for k in range(3))
+        thinbar = getattr(q, "slim", False) or b < 0.42 or c < 0.72
+        if (thinbar or q.layer == "washi") and q.layer in AVG and not q.tint:
+            q.color, q.layer = tuple(x * y for x, y in zip(q.color, AVG[q.layer])), "plain"
+        if q.layer == "plain":
+            q.uv = [[(0.0, 0.0)] * len(g) for g in q.f]
+            if q.sharp == 70 or thinbar and (c < 0.60 or max(len(g) for g in q.f) <= 4):
+                q.sharp = 180
+        if a < 0.075 and b > 0.1 and len(q.v) == 8 and len(q.f) <= 6 and not getattr(q, "slim", False):  # うすい板は、広い面だけ
+            big = sorted(range(len(q.f)), key=lambda i: -newell([q.v[j] for j in q.f[i]]).length)[:2]
+            top = newell([q.v[j] for j in q.f[big[0]]]).length
+            big = [i for i in big if newell([q.v[j] for j in q.f[i]]).length > top * 0.8]
+            q._bake_uv()
+            q.f, q.uv = [q.f[i] for i in big], [q.uv[i] for i in big]
+
+
+KINDS = list(FUR)
+
+
+def cartwheel(r, w):
+    out = [cyl(r, w, 11).ry(90).at(-w / 2, 0, 0).mat("plain", INK, 0.5), cyl(r * 0.8, w + 0.03, 11).ry(90).at(-w / 2 - 0.015, 0, 0).mat("plain", "#7a3422", 0.6)]
+    for k in range(3):
+        out.append(box(w + 0.07, 0.10, r * 1.6).at(0, 0, -r * 0.8).mat("plain", "#d9794a", 0.6).rx(k * 60))
+    for q in out:
+        q.slim = True
+    return out + [cyl(r * 0.26, w * 1.5, 6).ry(90).at(-w * 0.75, 0, 0).mat("plain", GOLD, 0.35, 0.5, 0.1)]
+
+
+KIMONO = ["#b8324a", "#2f4f8f", "#e8b04a", "#5b3f7a", "#2f7a68", "#f2e6d8"]
+for name, a in (("maiko1", ("rabbit", "#c9304e", 0, "stand", "#f0c040")), ("maiko2", ("cat", "#3f5fa8", 0, "stand", "#e8574a")), ("guest1", ("bear", "#4a6a52", 0, "sit", "#e8d8b0")), ("guest2", ("pig", "#e8a0b0", 0, "sit", "#7a3a5a")),
+                ("monk", ("tanuki", "#3a3340", 0, "stand", "#c98a2a")), ("shop1", ("bear", "#27467c", 0, "cheer", "#ffffff")), ("shop2", ("panda", "#a8322a", 0, "stand", "#fff0d0"))):
+    p = Prop(f"ky_{name}", ao=0.5)
+    folk(p, 0, 0, 0, *a)
+    if name.startswith("maiko"):  # 花かんざし
+        for k in range(4):
+            p.add(ball(0.045, 5, 3).at(0.17 + 0.03 * (k % 2), -0.10 - 0.02 * k, 1.17 - 0.06 * k).mat("plain", ("#ff9ab8", "#ffffff")[k % 2], 0.6, 0, 0.2))
+for q in list(REGISTRY.values()):  # 京都は昼なので、人は光らせない
+    if q.name.startswith(("ky_maiko", "ky_guest", "ky_monk", "ky_shop")):
+        for k in q.parts:
+            k.emit = 0.02
+
+
+def gable_end(p, w, y0, y1, z0, z1, wall, tone):
+    """切妻屋根 (棟が X) の両わきの三角のかべ"""
+    for s in (-1, 1):
+        p.add(fit_normals(Part([(s * w / 2, y0, z0), (s * w / 2, y1, z0), (s * w / 2, (y0 + y1) / 2, z1)], [(0, 1, 2)]), (s, 0, 0)).mat(wall, tone, 0.9))
+
+
+# --- 花街の石だたみ ----------------------------------------------------------------
+# 間口の広い お茶屋。べんがら格子と、長い いぬやらい
+machiya("ky_ochaya1", ("inu", "inu", "door", "inu", "inu"), "sudare", "stucco", (0.80, 0.42, 0.30), BENGARA, "はなの", "#5a2440", None, None, "花", None, True, 10.0)
+machiya("ky_ochaya2", ("koshi", "door", "inu", "inu"), "koshi", "stucco", (0.96, 0.90, 0.78), "#33251f", "つき", "#22333f", None, None, "月", None, False, 8.0)
+
+# なまこ壁の土蔵。妻 (三角の面) が道を向く
+p = Prop("ky_kura", ao=1.6, fine=3.0)
+W, D, H = 5.6, 7.0, 5.0
+p.add(box(W, D, H).at(0, D / 2, 0).mat(*WHITEWALL), box(W + 0.1, D + 0.1, 1.5).at(0, D / 2, 0).mat("plain", "#3d454e", 0.7), box(W + 0.3, D + 0.3, 0.3).at(0, D / 2, 0).mat(*STONE))
+for k in range(-6, 7):  # なまこ壁の、ななめの目地
+    for t in (-1, 1):
+        x0, x1 = k * 0.62, k * 0.62 + t * 1.15
+        if abs(x0) < W / 2 and abs(x1) < W / 2 + 0.05:
+            p.add(tube([(x0, -0.06, 0.32), (x1, -0.06, 1.47)], 0.045, 4, False).mat("plain", "#f4f1e8", 0.8))
+p.add(box(W + 0.14, 0.08, 0.10).at(0, -0.04, 1.47).mat("plain", "#f4f1e8", 0.8))
+p.add(fit_normals(Part([(-W / 2, 0, H), (W / 2, 0, H), (0, 0, H + 2.1)], [(0, 1, 2)]), (0, -1, 0)).mat(*WHITEWALL))
+for s in (-1, 1):
+    p.add(fit_normals(sheet(lambda u, v, s=s: Vector((s * (W / 2 + 0.6) * (1 - v), -0.7 + (D + 1.4) * u, H - 0.30 + 2.62 * v)), 3, 2, thick=0.18, w=D, h=4), (s * 0.5, 0, 1)).mat("kawara", (1, 1, 1), 0.42, 0, 0.3))
+    p.add(tube([(s * (W / 2 + 0.55), -0.72, H - 0.34), (0, -0.72, H + 2.28)], 0.13, 5).mat("plain", TILE, 0.5), box(0.62, 0.16, 1.7).at(s * 0.95, -0.12, 0.35).mat(*WHITEWALL))
+p.add(tube([(0, -0.8, H + 2.46), (0, D + 0.7, H + 2.46)], 0.17, 6).mat("plain", TILE, 0.45))
+p.add(box(1.36, 0.06, 2.1).at(0, -0.05, 0.3).mat("darkwood", (1.0, 0.72, 0.5), 0.7), box(1.7, 0.22, 0.2).at(0, -0.1, 2.4).mat(*WHITEWALL), box(1.1, 0.12, 1.2, 0.03).at(0, -0.05, 3.3).mat(*WHITEWALL), box(0.7, 0.05, 0.8).at(0, -0.12, 3.5).mat("plain", "#2a211d", 0.8))
+p.add(cyl(0.44, 0.05, 16).rx(90).at(0, -0.02, 5.35).mat("plain", "#22282e", 0.6), text("水", 0.5, 0.03, "#fff6e4", 0.05).at(0, -0.09, 5.12))
+for z in (0.7, 1.15, 1.6, 2.0):
+    p.add(box(1.36, 0.03, 0.05).at(0, -0.10, z).mat("plain", "#2e2a28", 0.4, 0.6))
+
+# 料亭の、奥まった門。生けがきと 石の小道
+p = Prop("ky_ryotei", ao=1.4, fine=3.0)
+for s in (-1, 1):
+    p.add(box(2.6, 0.5, 1.2).at(s * 2.7, 0.9, 0).mat("stucco", OUDO, 0.9), box(2.7, 0.66, 0.34).at(s * 2.7, 0.9, 0).mat(*STONE), box(0.26, 0.26, 2.9).at(s * 1.25, 0.8, 0).mat("log", (1.0, 0.72, 0.52), 0.8))
+    slope(p, 2.7, 0.35, 0.9, 1.22, 1.55, 0.0, thick=0.08)
+    p.parts[-1].at(s * 2.7, 0, 0), p.parts[-2].at(s * 2.7, 0, 0)
+    for k in range(5):
+        p.cross("leafA", s * (1.7 + k * 0.52), 1.35, 1.05, 1.15, 1.25, 2, k, (0.70, 0.95, 0.50), 0.3)
+    p.add(*[q.at(s * 0.95, 0.35, 2.55) for q in chochin(0.20, 0.56, None, "#fff1d2", emit=0.6, n=8, m=4)])
+p.add(*[q.at(0, 0.8, 0) for q in hip(4.0, 2.4, 2.85, 3.75, 2.4, 0.2, 0.16, 4, 2, 0.12, "thatch", (0.9, 0.74, 0.58), 0.9, "#4a342a", 0.05)], box(2.5, 0.3, 0.22).at(0, 0.8, 3.66).mat("bamboo", (0.8, 0.65, 0.4), 0.7))
+p.add(*[q.at(0, 0.75, 2.55) for q in cloth(2.1, 0.75, 3, "#7a2a3a", "さくら"[:3])])
+for k in range(5):  # 飛び石
+    p.add(cyl(0.42 - 0.02 * k, 0.08, 7).at((-0.18, 0.2)[k % 2], 0.4 + k * 1.05, 0).mat(*STONE))
+p.add(box(7.6, 5, 3.0).at(0, 8.5, 0).mat("stucco", (0.94, 0.84, 0.66), 0.9), box(7.2, 0.06, 1.9).at(0, 5.97, 0.6).mat("plain", "#ffdca0", 0.8, 0, 0.4), slats(-3.6, 3.6, 22, 0.5, 2.0, 5.86, 0.06, 0.06).mat("plain", DARK, 0.7))
+p.add(*[q.at(0, 8.5, 0) for q in hip(9.4, 7.0, 3.0, 5.4, 5.0, 0.3, 0.3, 5, 2, 0.16)])
+p.light((0, 0, 2.2), (1.0, 0.7, 0.4), 2.6)
+
+# 花街の、低い さくと やなぎ
+p = Prop("ky_willow", ao=1.2)
+p.add(tube([(0, 0, -0.2), (0.15, 0, 1.6), (-0.1, 0.1, 3.0), (0.1, 0, 4.0)], [0.28, 0.21, 0.17, 0.08], 7).mat("cedarbark", (0.8, 0.7, 0.62), 0.95))
+for k in range(9):
+    a = k * 0.698
+    for j in range(3):
+        c = Vector((math.cos(a) * (0.75 + 0.55 * j), math.sin(a) * (0.75 + 0.55 * j), 4.9 - 0.45 * j))
+        w = Vector((-math.sin(a), math.cos(a), 0)) * 0.85
+        p.card("cedarbranch", [c - w - Vector((0, 0, 2.7)), c + w - Vector((0, 0, 2.7)), c + w + Vector((0, 0, 0.3)), c - w + Vector((0, 0, 0.3))], lambda v: Vector((v.x, v.y, 2.0)), (0.70, 1.0, 0.40), (1, 1, 0.1, 0.1))
+
+# --- 茶屋の庭 と 茶ばたけ ------------------------------------------------------------
+p = Prop("ky_chaya", ao=1.5, fine=3.0)  # かやぶきの茶店。前が開いている
+W, D = 8.0, 5.0
+p.add(box(W, D, 0.45).at(0, D / 2 + 0.6, 0).mat("hinoki", (0.86, 0.60, 0.42), 0.8), box(W, 0.12, 2.6).at(0, D + 0.5, 0.45).mat("stucco", OUDO, 0.9), box(W - 0.3, 0.05, 0.9).at(0, D + 0.4, 1.3).mat("plain", "#ffdca0", 0.8, 0, 0.42), slats(-W / 2 + 0.2, W / 2 - 0.2, 14, 1.3, 0.9, D + 0.32, 0.05, 0.05).mat("plain", WOOD, 0.7))
+for x in (-W / 2 + 0.1, -1.3, 1.3, W / 2 - 0.1):
+    p.add(cyl(0.12, 2.9, 8).at(x, 0.7, 0.1).mat("log", (0.95, 0.72, 0.54), 0.85))
+for s in (-1, 1):
+    p.add(box(0.12, D - 0.4, 2.5).at(s * (W / 2 - 0.05), D / 2 + 0.8, 0.45).mat("stucco", OUDO, 0.9))
+p.add(box(W + 0.2, 0.16, 0.2).at(0, 0.7, 2.85).mat("log", (0.95, 0.72, 0.54), 0.85))
+p.add(*[q.at(0, D / 2 + 0.6, 0) for q in hip(W + 2.4, D + 2.6, 2.75, 6.1, 4.2, 0.5, 0.12, 6, 3, 0.34, "thatch", (1.0, 0.80, 0.58), 0.95, "#6a4a30", 0.04)])
+p.add(tube([(-2.4, D / 2 + 0.6, 6.15), (2.4, D / 2 + 0.6, 6.15)], 0.32, 7).mat("thatch", (0.8, 0.95, 0.5), 0.95))
+for k in range(5):
+    p.add(tube([(-2 + k, D / 2 + 0.1, 5.9), (-2 + k, D / 2 + 0.6, 6.55), (-2 + k, D / 2 + 1.1, 5.9)], 0.07, 5).mat("log", (0.8, 0.6, 0.45), 0.9))
+p.add(*[q.at(0, 0.58, 2.8) for q in cloth(2.4, 0.8, 3, "#2f6a48", "おちゃ")])
+for s in (-1, 1):  # 緋もうせんの座
+    p.add(box(2.4, 1.6, 0.05).at(s * 2.6, 1.7, 0.45).mat("fabric", "#d8301e", 0.95), box(0.9, 0.55, 0.28).at(s * 2.6, 1.7, 0.5).mat("plain", INK, 0.3), cyl(0.09, 0.10, 8, 0.11).at(s * 2.45, 1.7, 0.78).mat("plain", "#6a8a52", 0.5))
+    p.add(*[q.at(s * (W / 2 + 0.5), 0.1, 2.7) for q in chochin(0.24, 0.66, "茶", emit=0.55, n=10, m=5)])
+p.add(cyl(0.34, 0.5, 10, 0.42).at(0, 2.6, 0.45).mat("plain", "#4a3a32", 0.7), ball(0.33, 10, 7).at(0, 2.6, 1.12).mat("plain", "#2e2c2c", 0.4, 0.4), cyl(0.10, 0.08, 7).at(0, 2.6, 1.42).mat("plain", "#2e2c2c", 0.4, 0.4))
+p.light((0, 1.2, 2.3), (1.0, 0.70, 0.40), 4.0)
+
+p = Prop("ky_nodate", ao=0.8)  # 大きな野だて傘と、長い縁台
+p.add(cyl(0.045, 3.4, 7).mat("bamboo", (0.9, 0.8, 0.55), 0.6), cyl(0.34, 0.2, 10).mat(*STONE), *[q.at(0, 0, 2.55) for q in wagasa(2.1, "#cf2a1c", "#fff2dc", 20)])
+for s in (-1, 1):
+    p.add(box(0.75, 2.9, 0.07).at(s * 0.85, 0, 0.42).mat("fabric", "#d8301e", 0.95), box(0.70, 2.8, 0.05).at(s * 0.85, 0, 0.37).mat("hinoki", (0.8, 0.56, 0.4), 0.8))
+    for y in (-1.2, 1.2):
+        p.add(box(0.6, 0.09, 0.38).at(s * 0.85, y, 0).mat("plain", WOOD, 0.7))
+    p.add(cyl(0.06, 0.08, 8, 0.075).at(s * 0.85, 0.3, 0.49).mat("plain", "#6a8a52", 0.5), box(0.3, 0.3, 0.02).at(s * 0.85, -0.2, 0.5).mat("plain", INK, 0.3))
+    for k in range(3):
+        p.add(ball(0.05, 6, 4).at(s * 0.85, -0.28 + k * 0.08, 0.55).mat("plain", ("#ff9fb8", "#fff4e2", "#9ccb62")[k], 0.5))
+
+p = Prop("ky_chabatake", ao=1.0)  # 茶ばたけ (15 m)。奥へ高くなる 丸いうね
+r = random.Random(41)
+for j in range(6):
+    y, z = j * 1.75, j * 0.62
+    q = sheet(lambda u, v, y=y, z=z, j=j: Vector(((u - 0.5) * 15, y - 0.72 * math.cos(v * PI), z - 0.35 + 1.15 * math.sin(v * PI) ** 0.6 + 0.05 * math.sin(u * 60 + j))), 14, 5, w=15, h=2.2)
+    q.sharp = 180
+    p.add(fit_normals(q, (0, -0.2, 1)).mat("thatch", (1.0, 1.9, 0.62), 0.95, 0, 0.05).grade(lambda v, z=z: tuple(c * (0.45 + 0.75 * min(1, max(0, (v.z - z + 0.2) / 0.9))) for c in (0.62, 1.35, 0.32))))
+    p.add(box(15, 0.7, 0.4).at(0, y + 0.88, z - 0.32).mat("plain", "#7a5a38", 0.95))
+for x in (-5, 4):  # 霜よけの扇風機
+    p.add(cyl(0.08, 5.6, 6).at(x, 5.2, 1.4).mat("plain", "#c9ccc8", 0.5, 0.3), cyl(0.22, 0.5, 8).rx(90).at(x, 5.3, 6.9).mat("plain", "#e8e6de", 0.5))
+    for k in range(3):
+        p.add(box(0.16, 0.03, 0.85).at(0, 0, 0.1).ry(k * 120 + 20).at(x, 4.75, 6.9).mat("plain", "#e8e6de", 0.5))
+
+# --- 市場 -------------------------------------------------------------------------
+# 道をおおう 色ガラスの屋根 (10 m)。下の端 5.4 m
+p = Prop("ky_arcade", ao=1.0, fine=0)
+arch_ = lambda t: Vector((-5.0 * math.cos(t * PI), 0, 6.0 + 1.9 * math.sin(t * PI)))
+for k in range(8):
+    for j in range(4):
+        c = ("#d8402c", "#f0b43a", "#3f8f5c", "#f6ead0")[(k + j) % 4]
+        q = sheet(lambda u, v, k=k, j=j: arch_((k + 0.04 + 0.92 * u) / 8) + Vector((0, -5 + 2.5 * (j + 0.03 + 0.94 * v), 0)), 1, 1, two=True, w=1.9, h=2.5)
+        p.add(q.mat("plain", c, 0.35, 0, 0.42))
+for y in (-4.9, 0.0, 4.9):
+    p.add(tube([arch_(i / 10) + Vector((0, y, -0.02)) for i in range(11)], 0.11, 5).mat("plain", "#4a5a52", 0.5, 0.3))
+for k in range(9):
+    c = arch_(k / 8)
+    p.add(box(0.09, 10.0, 0.10).at(c.x, 0, c.z - 0.05).mat("plain", "#4a5a52", 0.5, 0.3))
+for s in (-1, 1):
+    p.add(box(0.3, 10.0, 0.42).at(s * 5.0, 0, 5.62).mat("plain", "#4a5a52", 0.5, 0.2))
+    for y in (-4.9, 0.0):
+        p.add(cyl(0.13, 5.7, 8).at(s * 5.0, y, 0).mat("plain", "#4a5a52", 0.5, 0.3), cyl(0.22, 0.5, 8).at(s * 5.0, y, 0).mat(*STONE))
+for x in (-3.2, 0, 3.2):  # つるした ちょうちん (下の端 5.2 m)
+    p.add(cyl(0.012, 1.3, 3).at(x, 0, 6.1).mat("plain", INK, 0.6), *[q.at(x, 0, 6.15) for q in chochin(0.30, 0.78, None, ("#ff8a5a", "#fff1d2")[x == 0], emit=0.6, n=9, m=4)])
+p.light((0, 0, 5.4), (1.0, 0.80, 0.52), 3.2)
+
+p = Prop("ky_ichigate", ao=0.8)  # 市場の入り口の看板
+p.add(box(7.4, 0.24, 1.25, 0.03).at(0, 0, 5.35).mat("plain", "#7a2418", 0.5), box(7.6, 0.18, 1.42, 0.03).at(0, 0.05, 5.27).mat("plain", GOLD, 0.35, 0.5), text("きょうの いちば", 0.86, 0.05, "#fff0cc", 0.2).at(0, -0.15, 5.52))
+for s in (-1, 1):
+    p.add(*[q.at(s * 4.3, 0, 6.2) for q in chochin(0.36, 0.95, "市", emit=0.55, n=12, m=6)])
+
+
+def market(name, label, c, ink, goods, W=4.8):
+    """市場の店。ななめの台に品物、上に にかいの窓"""
+    p = Prop(name, ao=1.4, fine=3.0)
+    p.add(box(W, 5, 6.4).at(0, 3.6, 0).mat("stucco", (0.92, 0.84, 0.70), 0.9), box(W - 0.3, 0.06, 2.4).at(0, 1.07, 0.3).mat("plain", "#ffe0a8", 0.8, 0, 0.36))
+    for s in (-1, 1):
+        p.add(box(0.2, 1.3, 3.0).at(s * (W / 2 - 0.1), 0.5, 0).mat("plain", WOOD, 0.7))
+    p.add(box(W, 0.14, 0.86, 0.02).at(0, -0.16, 2.92).mat("plain", c, 0.5, 0, 0.12), text(label, min(0.62, W * 0.84 / len(label)), 0.03, ink, 0.15).at(0, -0.25, 3.06))
+    n = 8  # しまの ひさし
+    for k in range(n):
+        x0 = -W / 2 + W * k / n
+        p.add(fit_normals(sheet(lambda u, v, x0=x0: Vector((x0 + W / n * u, -1.15 + 1.1 * v, 2.46 + 0.42 * v)), 1, 1, two=True, w=0.6, h=1.2), (0, -0.3, 1)).mat("fabric", (c, "#fff4e2")[k % 2], 0.9, 0, 0.05))
+    for k in range(3):
+        x = (k - 1) * W / 3.2
+        p.add(quad("shoji", W / 4, 1.3, 0.45, (1, 0.92, 0.74), 0.8).at(x, 1.07, 4.3), slats(x - W / 8, x + W / 8, 6, 4.25, 1.4, 0.98, 0.05, 0.05).mat("plain", WOOD, 0.7))
+    slope(p, W, 0.3, 3.4, 6.3, 7.9, 0.0)
+    slope(p, W, 6.5, 3.4, 6.3, 7.9, 0.0, round_=False)
+    gable_end(p, W, 1.1, 6.0, 6.35, 7.75, "stucco", (0.92, 0.84, 0.70))
+    p.add(box(W - 0.4, 1.5, 0.5).at(0, 0.1, 0).mat("darkwood", (1.0, 0.75, 0.55), 0.8), box(W - 0.4, 0.7, 0.42).at(0, 0.6, 0.5).mat("darkwood", (1.0, 0.75, 0.55), 0.8))
+    goods(p, W)
+    for k in range(3):
+        x = (k - 1) * W / 3.4
+        p.add(cyl(0.01, 0.35, 3).at(x, -0.5, 2.2).mat("plain", INK, 0.6), lathe([(0.20, 0), (0.05, 0.14)], 8, False).at(x, -0.5, 2.1).mat("plain", "#3a4a42", 0.4), ball(0.08, 6, 4).at(x, -0.5, 2.08).mat("plain", "#fff0c8", 0.3, 0, 1.0))
+    p.light((0, -0.5, 2.0), (1.0, 0.76, 0.46), 3.0)
+
+
+def baskets(p, W, rows, make):
+    for j in range(2):
+        for k in range(4):
+            x, y, z = (k - 1.5) * (W - 0.7) / 4, (-0.30, 0.55)[j], (0.5, 0.92)[j]
+            p.add(cyl(0.40, 0.18, 9, 0.46).at(x, y, z).mat("rope", (0.95, 0.70, 0.40), 0.9))
+            make(p, x, y, z + 0.16, (k + j * 4) % rows)
+
+
+def yasai(p, x, y, z, k):
+    r = random.Random(k)
+    for i in range(7):
+        a, d = i * 2.4, 0.11 * i ** 0.5
+        X, Y = x + d * math.cos(a), y + d * math.sin(a)
+        if k == 0:  # 丸いかぶ
+            p.add(ball(0.13, 7, 5).scale(1, 1, 0.8).at(X, Y, z + 0.06).mat("plain", "#fff8ec", 0.5))
+        elif k == 1:  # 賀茂なす
+            p.add(ball(0.13, 7, 5).at(X, Y, z + 0.06).mat("plain", "#4a2a5e", 0.12), cyl(0.05, 0.05, 5).at(X, Y, z + 0.17).mat("plain", "#4f7a3a", 0.7))
+        elif k == 2:  # 金時にんじん
+            p.add(cyl(0.015, 0.42, 6, 0.07).rx(78).rz(i * 25 - 75).at(X, Y - 0.1, z + 0.04 + 0.02 * i).mat("plain", "#e2371e", 0.5))
+        elif k == 3:  # かぼちゃ
+            if i < 4:
+                p.add(ball(0.17, 8, 5).scale(1, 1, 0.7).at(X * 1.0, Y, z + 0.06).mat("plain", ("#3f6a3a", "#e08a22")[i % 2], 0.6))
+        elif k == 4:  # 九条ねぎ
+            p.add(tube([(X - 0.05, y - 0.35, z + 0.03 * i), (X, y + 0.1, z + 0.05 + 0.03 * i), (X + 0.04, y + 0.45, z + 0.2)], [0.03, 0.03, 0.02], 4).mat("plain", ("#f6f4e4", "#4f9a3a")[i % 2], 0.6))
+        elif k == 5:  # まつたけ
+            p.add(cyl(0.035, 0.12, 5).at(X, Y, z).mat("plain", "#f0e0c4", 0.7), ball(0.08, 6, 4).scale(1, 1, 0.6).at(X, Y, z + 0.13).mat("plain", "#9a6a42", 0.7))
+        else:  # 柿
+            p.add(ball(0.11, 7, 5).scale(1, 1, 0.8).at(X, Y, z + 0.05).mat("plain", "#f2821e", 0.25), cyl(0.05, 0.02, 4).at(X, Y, z + 0.13).mat("plain", "#4f7a3a", 0.7))
+
+
+def tsuke(p, W):
+    for k in range(5):  # つけものの たる
+        x = (k - 2) * (W - 0.7) / 5
+        for y, z, c in ((-0.28, 0.5, ("#8f3f7a", "#9cbf4a", "#f0c83a", "#e8e4d0", "#c23a4a")[k]), (0.55, 0.92, ("#f0c83a", "#c23a4a", "#7faf4a", "#8f3f7a", "#fff2dc")[k])):
+            p.add(cyl(0.33, 0.44, 10, 0.36).at(x, y, z).mat("hinoki", (0.95, 0.70, 0.48), 0.8), cyl(0.365, 0.05, 10, 0.37).at(x, y, z + 0.25).mat("bamboo", (0.7, 0.55, 0.3), 0.7), cyl(0.31, 0.03, 9).at(x, y, z + 0.40).mat("plain", c, 0.6))
+            for i in range(3):
+                p.add(ball(0.09, 5, 3).at(x + 0.14 * math.cos(i * 2.1), y + 0.14 * math.sin(i * 2.1), z + 0.44).mat("plain", c, 0.5))
+
+
+def sakana(p, W):
+    p.add(box(W - 0.5, 0.75, 0.10).rx(10).at(0, -0.3, 0.55).mat("plain", "#e8f4f8", 0.2), box(W - 0.5, 0.6, 0.08).at(0, 0.6, 0.94).mat("plain", "#3a2a22", 0.4))
+    for k in range(9):  # あゆと たい
+        x, big = (k - 4) * (W - 1.0) / 9, k % 3 == 0
+        c, s_ = ("#e85a4a" if big else "#a8b8b0"), 1.35 if big else 1.0
+        p.add(ball(0.10, 7, 5).scale(0.75 * s_, 2.3 * s_, 0.6 * s_).at(x, -0.32, 0.72).mat("plain", c, 0.2, 0.1), upright([(-0.10, 0), (0.10, 0), (0, 0.14)], 0.02).rx(80).at(x, -0.06, 0.70).mat("plain", c, 0.3))
+    for k in range(6):  # だしまきたまご
+        x = (k - 2.5) * (W - 0.9) / 6
+        p.add(box(0.44, 0.40, 0.20, 0.06).at(x, 0.6, 1.02).mat("plain", ("#ffd24a", "#f8c23a")[k % 2], 0.4), box(0.30, 0.02, 0.09).at(x, 0.39, 1.06).mat("plain", "#e8a02a", 0.5))
+
+
+market("ky_ichiba1", "きょうやさい", "#2f6a48", "#fff6dc", lambda p, W: baskets(p, W, 7, yasai))
+market("ky_ichiba2", "おつけもの", "#5b3f7a", "#fff0dc", tsuke)
+market("ky_ichiba3", "さかなと たまご", "#27507c", "#ffffff", sakana, 5.4)
+
+# --- 長い木の橋と、広い川 --------------------------------------------------------------
+p = Prop("ky_ooi", ao=0.4, ground=False, fine=9.0)
+for s in (-1, 1):
+    p.add(box(56, 21.6, 0.1).at(s * 33.6, 0, -1.65).mat("plain", "#3a7f86", 0.04, 0.1))
+    for y in (-10.6, 10.6):
+        p.add(box(56, 1.3, 2.1).at(s * 33.6, y, -2.05).mat("stonewall", (1.0, 0.97, 0.88), 0.9), box(56, 1.36, 0.14).at(s * 33.6, y, 0.0).mat(*STONE))
+    r = random.Random(61 + s)
+    # せき: ななめに川を横切る、白い流れ
+    p.add(tube([(s * 6, -8.6, -1.62), (s * 22, -5.6, -1.62), (s * 40, -2.4, -1.62)], 0.42, 6, False).mat("rock", (0.9, 0.92, 0.9), 0.9))
+    for k in range(26):
+        t = (k + 0.5) / 26
+        c = Vector((s * (6 + 34 * t), -8.6 + 6.2 * t, -1.53))
+        p.add(blob(0.42, k, 0.3, 1.6, 1, (1.5, 0.9, 0.34)).at(c.x, c.y - 0.42, c.z).mat("plain", "#f6fcfc", 0.6))
+    for k in range(34):
+        p.add(fit_normals(star(r.uniform(0.17, 0.34)), (0, 0, 1)).rz(r.uniform(0, 180)).at(s * (6 + 24 * r.random() ** 1.3), r.uniform(-9, 9), -1.542).mat("plain", ("#e2401f", "#f08a2a", "#c92a1a", "#f4b63a")[k % 4], 0.8))
+    for k in range(8):
+        p.add(blob(r.uniform(0.4, 1.0), k, 0.2, 1.2, 1, (1.3, 0.9, 0.6)).at(s * r.uniform(8, 26), r.choice((-1, 1)) * r.uniform(6.5, 9.2), -1.62).mat("rock", (0.95, 0.95, 0.92), 0.9))
+
+p = Prop("ky_togetsu", ao=0.8, fine=5)  # ひのきの らんかん (22.6 m) と、橋げた
+for s in (-1, 1):
+    x = s * 5.35
+    p.add(box(0.5, 22.8, 0.2, 0.02).at(x, 0, 0).mat("hinoki", (0.62, 0.46, 0.36), 0.8), box(0.5, 22.6, 0.6).at(x + s * 0.1, 0, -0.6).mat("planks", (0.50, 0.38, 0.30), 0.8))
+    p.add(box(0.17, 22.6, 0.15, 0.03).at(x, 0, 1.0).mat("hinoki", (0.82, 0.62, 0.46), 0.7), box(0.12, 22.6, 0.13).at(x, 0, 0.58).mat("hinoki", (0.82, 0.62, 0.46), 0.7))
+    for k in range(13):
+        y = -10.8 + k * 1.8
+        p.add(box(0.19, 0.19, 1.22).at(x, y, 0.1).mat("hinoki", (0.82, 0.62, 0.46), 0.7), box(0.24, 0.24, 0.08).at(x, y, 1.3).mat("plain", "#5a6a62", 0.5, 0.3))
+        if k % 2 == 0:
+            for z in (-2.0,):
+                p.add(cyl(0.2, 2.0, 7).at(x + s * 0.15, y, z).mat("log", (0.66, 0.52, 0.42), 0.9))
+            p.add(box(1.0, 0.24, 0.3).at(x + s * 0.3, y, -0.85).mat("planks", (0.50, 0.38, 0.30), 0.8))
+    for y in (-11.3, 11.3):  # 親柱
+        p.add(box(0.62, 0.62, 1.7, 0.04).at(x, y, 0).mat(*STONE), box(0.74, 0.74, 0.16, 0.03).at(x, y, 1.7).mat(*STONE), box(0.40, 0.40, 0.5).at(x, y, 1.86).mat("plain", "#fff0cc", 0.7, 0, 0.7), lathe([(0.42, 0), (0.06, 0.24)], 4, True, sharp=30).rz(45).at(x, y, 2.36).mat("plain", TILE, 0.5))
+
+p = Prop("ky_yakata", ao=0.6, ground=False)  # 川を行く屋形船
+hullf = lambda u, v: Vector(((u - 0.5) * 11, (v - 0.5) * 2.7 * (1 - abs(u - 0.5) ** 4 * 14), 2.2 * abs(v - 0.5) ** 2 + 3.6 * abs(u - 0.5) ** 3 - 0.3))
+p.add(fit_normals(sheet(hullf, 14, 6, thick=0.08, w=11, h=3), (0, 0, 1)).mat("planks", (0.80, 0.52, 0.34), 0.6))
+p.add(box(7.4, 2.0, 0.08).at(0, 0, 0.22).mat("fabric", "#c9301e", 0.9))
+for x in (-3.5, -1.2, 1.2, 3.5):
+    for y in (-0.95, 0.95):
+        p.add(cyl(0.05, 1.2, 5).at(x, y, 0.2).mat("plain", WOOD, 0.7))
+p.add(fit_normals(sheet(lambda u, v: Vector(((u - 0.5) * 8.4, (v - 0.5) * 2.7, 1.25 + 0.35 * math.cos((v - 0.5) * PI))), 3, 6, thick=0.09, w=8.4, h=3), (0, 0, 1)).mat("bamboo", (0.95, 0.80, 0.5), 0.8))
+for y in (-1.3, 1.3):
+    for k in range(7):
+        p.add(*[q.at(-3.6 + k * 1.2, y, 1.22) for q in paper(0.14, 0.34, ("#ff7a4a", "#fff1d2")[k % 2], 0.5)])
+for k, kind in enumerate(("rabbit", "bear", "cat", "pig")):
+    folk(p, -2.4 + k * 1.6, 0.0, 0.26, kind, KIMONO[k], 0, "sit")
+folk(p, 4.4, 0, 0.35, "tanuki", "#2f3f5a", 90, "stand")
+p.add(tube([(4.7, 0.5, 1.6), (5.6, 0.7, -0.9)], 0.035, 5).mat("bamboo", (0.9, 0.8, 0.5), 0.6))
+
+# 色づいた山 (45 m)。川の向こうに ひろがる
+p = Prop("ky_yama", ao=0, ground=False)
+r = random.Random(23)
+top = lambda x: 11.5 * math.exp(-((x + 5) / 15) ** 2) + 7.5 * math.exp(-((x - 15) / 8) ** 2)
+q = sheet(lambda u, v: Vector(((u - 0.5) * 46, 14 * v, top((u - 0.5) * 46) * math.sin(v * PI / 2))), 16, 4, w=46, h=16)
+p.add(q.mat("plain", "#7a3f1e", 0.95).grade(lambda v: tuple(a + (b - a) * min(1, v.z / 11) for a, b in zip((0.16, 0.10, 0.03), (0.42, 0.12, 0.03)))))
+for k in range(74):
+    x, v = r.uniform(-21, 21), r.random() ** 0.8
+    h = top(x) * math.sin(v * PI / 2)
+    w = r.uniform(3.4, 5.4)
+    green = r.random() < 0.34
+    tone = (0.50, 0.74, 0.34) if green else r.choice([(0.62, 0.06, 0.02), (0.88, 0.17, 0.02), (0.92, 0.38, 0.03), (0.92, 0.66, 0.06)])
+    tone = tuple(t * (0.62 + 0.38 * v) for t in tone)
+    c = Vector((x, 14 * v - 0.5, h + w * 0.22))
+    p.card("leafA" if green else "sakura", [c + Vector((-w / 2, 0, -w * 0.42)), c + Vector((w / 2, 0, -w * 0.42)), c + Vector((w / 2, 1.0, w * 0.42)), c + Vector((-w / 2, 1.0, w * 0.42))], (0, -0.5, 0.85), tone, (0, 0, 0.12, 0.12))
+
+# --- 石の庭 ------------------------------------------------------------------------
+p = Prop("ky_sekitei", ao=0.8, ground=True, fine=0)  # 枯山水 (15 × 8.6 m)
+p.add(box(15.2, 8.8, 0.10).at(0, 4.4, 0).mat("sand", (1.25, 1.42, 2.1), 0.95))
+for s in (-1, 1):
+    p.add(box(0.3, 8.8, 0.18).at(s * 7.5, 4.4, 0).mat(*STONE))
+for y in (0.0, 8.8):
+    p.add(box(15.2, 0.3, 0.18).at(0, y, 0).mat(*STONE))
+isl = ((-4.6, 5.0, 1.5), (0.6, 3.0, 1.2), (4.9, 5.6, 1.6))
+for k in range(26):  # ほうきの すじ
+    y = 0.42 + k * 0.32
+    run = []
+    for i in range(41):
+        x = -7.2 + i * 0.36
+        if any((x - a) ** 2 / (R * 1.5) ** 2 + (y - b) ** 2 / R ** 2 < 1 for a, b, R in isl):
+            if len(run) > 1:
+                p.add(tube([run[0], run[-1]], 0.045, 3, False).mat("plain", "#cfc8b8", 0.95))
+            run = []
+        else:
+            run.append((x, y, 0.105))
+    if len(run) > 1:
+        p.add(tube([run[0], run[-1]], 0.045, 3, False).mat("plain", "#cfc8b8", 0.95))
+for a, b, R in isl:
+    for k in range(4):  # 島をめぐる波もん
+        t = 0.62 + k * 0.12
+        p.add(tube([(a + R * 1.5 * t * math.cos(i * PI / 10), b + R * t * math.sin(i * PI / 10), 0.105) for i in range(21)], 0.045, 3, False).mat("plain", "#cfc8b8", 0.95))
+    p.add(ball(1.0, 14, 6).scale(R * 0.80, R * 0.52, 0.22).at(a, b, 0.10).mat("thatch", (0.8, 1.5, 0.5), 0.95))
+    r = random.Random(int(a * 10) + 90)
+    for dx, dy, h, w in ((0, 0.1, 1.75 if R > 1.4 else 1.1, 0.62), (0.7, -0.1, 0.8, 0.5), (-0.65, -0.15, 0.55, 0.55)):
+        p.add(blob(w, int(a * 3 + dx * 10) + 40, 0.28, 1.1, 2, (1.0, 0.8, h / w * 0.62)).at(a + dx, b + dy, h * 0.42).mat("rock", (1.25, 1.25, 1.2), 0.9))
+
+p = Prop("ky_hojo", ao=1.8, fine=3.5)  # 方丈: 縁側のある 大きなお堂
+W = 14.0
+p.add(box(W, 7.5, 0.8).at(0, 5.2, 0).mat("plain", "#4a3a30", 0.9), box(W + 0.4, 2.0, 0.16).at(0, 1.1, 0.72).mat("hinoki", (0.95, 0.68, 0.48), 0.6), box(W, 0.1, 3.2).at(0, 2.2, 0.85).mat("plain", "#5a4234", 0.8))
+for k in range(8):
+    x = -W / 2 + 0.12 + k * (W - 0.24) / 7
+    p.add(box(0.2, 0.2, 3.4).at(x, 2.05, 0.8).mat("plain", WOOD, 0.7), box(0.18, 0.18, 3.0).at(x, 0.25, 0.85).mat("plain", WOOD, 0.7), cyl(0.22, 0.12, 7).at(x, 0.25, 0).mat(*STONE), cyl(0.09, 0.7, 6).at(x, 0.25, 0.1).mat("plain", WOOD, 0.7))
+    if k < 7:
+        w = (W - 0.24) / 7
+        if k == 3:  # 開いた間。奥に 金の ふすま
+            p.add(box(w - 0.2, 0.05, 2.4).at(x + w / 2, 2.14, 0.9).mat("plain", "#e8c066", 0.4, 0.2, 0.25))
+            for i in range(5):
+                p.add(ball(0.32, 7, 4).scale(1.3, 0.06, 0.5).at(x + 0.5 + i * 0.26, 2.10, 1.7 + 0.3 * (i % 3)).mat("plain", ("#2f6a48", "#c23a22")[i % 2], 0.8))
+        else:
+            p.add(quad("shoji", w - 0.22, 2.35, 0.42, (1, 0.95, 0.84), 0.8).at(x + w / 2, 2.12, 0.92))
+p.add(box(W, 0.12, 0.7).at(0, 2.1, 3.42).mat(*WHITEWALL), box(W + 0.2, 0.22, 0.24).at(0, 0.25, 3.8).mat("plain", WOOD, 0.7))
+p.add(*[q.at(0, 5.0, 0) for q in hip(W + 3.4, 12.4, 3.95, 8.3, 8.6, 0.5, 0.35, 8, 3, 0.24)], *[q.at(0, 5.0, 0) for q in tile_ridge(8.8, 0, 8.2, 0.55, 0.4)])
+p.light((0, 0.4, 2.8), (1.0, 0.74, 0.46), 4.0)
+
+p = Prop("ky_whitewall", ao=1.0, fine=3)  # 白い ついじ塀 (5 m)
+p.add(box(5.0, 0.7, 0.5, 0.02).mat("stonewall", (1.0, 0.97, 0.9), 0.9), box(5.0, 0.46, 1.7).at(0, 0, 0.5).mat(*WHITEWALL))
+for x in (-2.44, 0, 2.44):
+    p.add(box(0.14, 0.52, 1.7).at(x, 0, 0.5).mat("plain", WOOD, 0.7))
+slope(p, 5.0, -0.7, 0, 2.22, 2.70, 0.0, thick=0.1)
+slope(p, 5.0, 0.7, 0, 2.22, 2.70, 0.0, thick=0.1, round_=False)
+p.add(tube([(-2.5, 0, 2.76), (2.5, 0, 2.76)], 0.14, 6).mat("plain", TILE, 0.45))
+
+p = Prop("ky_sanmon", ao=1.6, fine=3)  # 寺の門。2 階づくり、白木
+for x in (-2.7, -1.35, 1.35, 2.7):
+    for y in (0.4, 3.0):
+        p.add(cyl(0.34, 0.2, 9).at(x, y, 0).mat(*STONE), cyl(0.23, 3.7, 9).at(x, y, 0.2).mat("hinoki", (0.70, 0.46, 0.34), 0.75))
+for s in (-1, 1):
+    p.add(box(1.2, 0.10, 3.2).at(s * 2.02, 1.7, 0.3).mat(*WHITEWALL), box(1.28, 0.16, 3.3).at(s * 0.68, 1.9, 0.2).mat("darkwood", (1.2, 0.8, 0.56), 0.7))
+    for z in (0.7, 1.7, 2.7):
+        p.add(box(1.24, 0.05, 0.10).at(s * 0.68, 1.78, z).mat("plain", "#3a3a3a", 0.4, 0.6))
+p.add(box(6.6, 3.6, 0.3).at(0, 1.7, 3.8).mat("plain", WOOD, 0.7))
+p.add(*[q.at(0, 1.7, 0) for q in hip(8.4, 5.6, 4.05, 4.9, 6.0, 3.0, 0.3, 6, 2, 0.16)])
+q = Prop("tmp", ao=0)
+storey(q, 5.6, 2.6, 4.9, 1.7, 5, "#f3ead6", WOOD, "#4a6a52", 2)
+brackets(q, 5.6, 2.6, 6.8, 3.8, 6.6, 0.5, WOOD)
+del REGISTRY["tmp"]
+p.merge(q, Matrix.Translation((0, 1.7, 0)))
+p.add(*[q.at(0, 1.7, 0) for q in hip(9.6, 6.6, 7.0, 9.4, 5.6, 0.4, 0.5, 6, 3, 0.18)], *[q.at(0, 1.7, 0) for q in tile_ridge(5.8, 0, 9.3, 0.4, 0.36)])
+p.add(box(1.9, 0.12, 0.9, 0.03).at(0, 0.15, 5.5).mat("plain", "#2a3a34", 0.5), text("紅葉寺", 0.46, 0.03, "#ffe39a", 0.2).at(0, 0.06, 5.74))
+
+# --- 舞台づくりの寺 -----------------------------------------------------------------
+p = Prop("ky_butai", ao=2.6, fine=4.5)
+Z = 7.6  # 舞台の高さ
+for x in range(6):
+    for y in range(4):
+        X, Y = -6.5 + x * 2.6, 0.5 + y * 2.6
+        p.add(cyl(0.27, Z, 7).at(X, Y, 0).mat("hinoki", (0.62, 0.42, 0.32), 0.8))
+for j in range(4):  # 貫: 縦横に くんだ 横木
+    z = 1.2 + j * 1.75
+    for y in range(2):
+        p.add(box(14.2, 0.16, 0.34).at(0, 0.5 + y * 2.6, z).mat("hinoki", (0.74, 0.50, 0.38), 0.8))
+    for x in range(6):
+        p.add(box(0.16, 8.9, 0.34).at(-6.5 + x * 2.6, 4.4, z + 0.42).mat("hinoki", (0.74, 0.50, 0.38), 0.8))
+p.add(box(15.4, 10.4, 0.36).at(0, 4.8, Z).mat("planks", (0.78, 0.55, 0.42), 0.8), box(15.6, 0.2, 0.5).at(0, -0.4, Z - 0.3).mat("plain", WOOD, 0.7))
+for a, y, L, n in ((0, -0.2, 15.2, 14),):
+    p.add(slats(-L / 2, L / 2, n, Z + 0.36, 0.95, y - 0.05, 0.12, 0.1).mat("plain", "#7a4a34", 0.7), box(L + 0.2, 0.16, 0.14).at(0, y, Z + 1.3).mat("plain", "#7a4a34", 0.7), box(L, 0.10, 0.10).at(0, y, Z + 0.85).mat("plain", "#7a4a34", 0.7))
+for s in (-1, 1):
+    p.add(box(0.14, 9.6, 0.14).at(s * 7.55, 4.6, Z + 1.3).mat("plain", "#7a4a34", 0.7), box(0.10, 9.6, 0.10).at(s * 7.55, 4.6, Z + 0.85).mat("plain", "#7a4a34", 0.7))
+    for k in range(6):
+        p.add(box(0.12, 0.12, 1.0).at(s * 7.55, 0.6 + k * 1.75, Z + 0.36).mat("plain", "#7a4a34", 0.7))
+q = Prop("tmp", ao=0)
+storey(q, 13.0, 6.0, Z + 0.36, 3.6, 7, "#f3ead6", "#8a4a34", "#4a6a52", 3)
+brackets(q, 13.0, 6.0, 14.8, 7.8, Z + 3.96, 0.6, "#8a4a34")
+del REGISTRY["tmp"]
+p.merge(q, Matrix.Translation((0, 8.2, 0)))
+p.add(*[q.at(0, 8.0, 0) for q in hip(19.0, 13.0, Z + 4.4, Z + 10.4, 8.0, 0.7, 0.7, 8, 4, 0.34, "thatch", (0.96, 0.74, 0.56), 0.95, "#5a4030", 0.05)])
+p.add(box(8.4, 0.7, 0.6, 0.05).at(0, 8.0, Z + 10.2).mat("plain", TILE, 0.5))
+for k in range(5):
+    p.add(*[q.at(-4.8 + k * 2.4, 3.6, Z + 3.7) for q in chochin(0.32, 0.85, None, ("#ff7a4a", "#fff1d2")[k % 2], emit=0.6, n=8, m=4)])
+p.add(box(15, 0.4, 7.4).at(0, 10.6, 0).mat("stonewall", (0.8, 0.8, 0.74), 0.9))
+
+p = Prop("ky_taki", ao=1.0, fine=2.5)  # 3 すじの滝
+p.add(box(6.4, 1.6, 3.6).at(0, 1.6, 0).mat("stonewall", (0.86, 0.90, 0.80), 0.9), box(6.8, 1.9, 0.24).at(0, 1.6, 3.6).mat(*STONE), box(5.6, 2.4, 0.5).at(0, -0.4, 0).mat(*STONE), box(5.1, 1.9, 0.02).at(0, -0.4, 0.5).mat("plain", "#4f9aa0", 0.05, 0, 0.05))
+for x in (-1.5, 0, 1.5):
+    p.add(box(0.34, 1.3, 0.18).at(x, 0.4, 3.0).mat(*STONE))
+    for k in range(3):
+        q = tube([(x + (k - 1) * 0.07, -0.22, 3.06), (x + (k - 1) * 0.08, -0.52, 2.5), (x + (k - 1) * 0.10, -0.66, 0.5)], [0.06, 0.07, 0.10], 4, False).mat("plain", ("#e8f8fa", "#ffffff", "#cfeef2")[k], 0.1, 0, 0.25)
+        q.keep = True
+        p.add(q)
+    p.add(cyl(0.5, 0.03, 9).at(x, -0.7, 0.515).mat("plain", "#f2fcfc", 0.4, 0, 0.1))
+for s in (-1, 1):
+    p.add(cyl(0.12, 4.2, 7).at(s * 2.7, 0.2, 0).mat("hinoki", (0.62, 0.42, 0.32), 0.8))
+p.add(*[q.at(0, 1.0, 0) for q in hip(7.4, 4.0, 4.2, 5.5, 4.0, 0.3, 0.25, 5, 2, 0.14)])
+r = random.Random(2)
+for k in range(7):
+    p.cross("fern", -3 + k, 1.0 + 0.5 * (k % 2), 3.7, 1.0, 0.7, 2, k, (0.8, 1.0, 0.6), 0.3)
+
+# 坂の石段 (道に そって上る わけではなく、わきの丘へ)
+p = Prop("ky_ishidan", ao=1.2)
+for k in range(12):
+    p.add(box(4.4, 0.42, 0.2 * (k + 1)).at(0, k * 0.40, 0).mat(*STONE))
+for s in (-1, 1):
+    p.add(box(0.5, 5.2, 0.4).rx(26.5).at(s * 2.45, 2.2, 1.0).mat("stonewall", (1.0, 0.97, 0.9), 0.9))
+    for k in range(4):
+        p.add(box(0.13, 0.13, 1.3).at(s * 2.45, 0.2 + k * 1.45, 0.3 + k * 0.72).mat(*LACQ))
+    p.add(tube([(s * 2.45, 0.1, 1.55), (s * 2.45, 4.7, 3.85)], 0.07, 6).mat(*LACQ))
+
+# --- 祭りの 山ぼこ ------------------------------------------------------------------
+p = Prop("ky_hoko", ao=1.8, fine=3.5)
+for s in (-1, 1):
+    for y in (-1.7, 1.7):
+        p.add(*[q.at(s * 1.75, y, 1.05) for q in cartwheel(1.05, 0.26)])
+p.add(box(3.1, 5.4, 0.4).at(0, 0, 1.0).mat("plain", "#5a3324", 0.6), box(3.0, 4.2, 2.6).at(0, 0, 1.4).mat("fabric", "#7a1f28", 0.9), box(3.7, 4.9, 0.18).at(0, 0, 4.1).mat("plain", INK, 0.3))
+for a, (A, B) in enumerate(((3.0, 4.2), (4.2, 3.0)) * 2):  # つづれ織りの幕
+    q = [box(A - 0.3, 0.04, 2.1).at(0, -B / 2 - 0.03, 1.75).mat("fabric", ("#1f4f86", "#b3282a")[a % 2], 0.9, 0, 0.04)]
+    q += [box(A, 0.06, 0.16).at(0, -B / 2 - 0.05, z).mat("plain", GOLD, 0.35, 0.4, 0.08) for z in (1.55, 3.8)]
+    n = 1 if A < 4 else 2
+    for i in range(n):
+        x = (i + 0.5 - n / 2) * 2.0
+        q += [cyl(0.72, 0.03, 18).rx(90).at(x, -B / 2 - 0.06, 2.8).mat("plain", GOLD, 0.4, 0.3, 0.06), cyl(0.60, 0.03, 18).rx(90).at(x, -B / 2 - 0.09, 2.8).mat("plain", ("#fff0cf", "#1f4f86")[a % 2], 0.7), upright([(c * 2.0, d * 2.0) for c, d in leaf], 0.02).at(x, -B / 2 - 0.14, 2.48).mat("plain", ("#d8301e", "#f0b43a")[a % 2], 0.5)]
+    m = round(A / 0.24)
+    q.append(slats(-A / 2, A / 2, m, 1.28, 0.28, -B / 2 - 0.09, 0.12, 0.04).mat("plain", "#c9281e", 0.7))
+    q += [slats(-A / 2 - 0.2, A / 2 + 0.2, round(A * 2.4), 4.28, 0.55, -B / 2 - 0.28, 0.07, 0.06).mat(*LACQ), box(A + 0.75, 0.10, 0.09).at(0, -B / 2 - 0.25, 4.82).mat(*LACQ)]
+    p.add(*[g.rz(a * 90) for g in q])
+for sx in (-1, 1):
+    for sy in (-1, 1):
+        p.add(box(0.17, 0.17, 2.3).at(sx * 1.45, sy * 2.0, 4.28).mat("plain", INK, 0.3), box(0.2, 0.2, 0.14).at(sx * 1.45, sy * 2.0, 6.0).mat("plain", GOLD, 0.35, 0.5))
+p.add(box(3.3, 4.5, 0.2).at(0, 0, 6.4).mat("plain", INK, 0.3), *hip(4.7, 6.2, 6.6, 8.5, 0.5, 3.0, 0.3, 6, 3, 0.14, "plain", srgb("#33302e"), 0.4, GOLD, 0.02), box(0.5, 3.4, 0.3, 0.04).at(0, 0, 8.4).mat("plain", GOLD, 0.35, 0.5))
+p.add(fit_normals(Part([(-1.3, -2.55, 7.0), (1.3, -2.55, 7.0), (0, -1.75, 8.3)], [(0, 1, 2)]), (0, -1, 0)).mat("plain", GOLD, 0.35, 0.4, 0.06))
+for k, (x, y, kind) in enumerate(((-0.8, -2.0, "rabbit"), (0.8, -2.0, "cat"), (-1.45, 0.2, "bear"), (1.45, 0.2, "panda"), (0, -1.6, "tanuki"))):
+    folk(p, x, y, 4.2, kind, ("#2f5f9a", "#f4f0e6")[k % 2], (0, 0, -80, 80, 0)[k], "sit" if k < 4 else "cheer", "#d8301e")
+for s in (-1, 1):  # 音頭とり。扇を上げる
+    folk(p, s * 0.75, -3.1, 1.4, "bear", "#f4f0e6", 0, "cheer", "#d8301e")
+    p.add(cyl(0.24, 0.02, 7).rx(80).at(s * 0.75 + 0.36, -3.2, 2.72).mat("plain", GOLD, 0.5))
+    p.add(tube([(s * 0.7, -2.9, 0.95), (s * 0.8, -4.6, 0.55), (s * 0.9, -6.6, 0.12)], 0.06, 5).mat("rope", (1.0, 0.9, 0.7), 0.9))
+# 真木: 屋根をつきぬける 高い柱。先に なぎなた
+p.add(tube([(0, 0, 8.4), (0, 0, 13), (0, 0.05, 18.4)], [0.17, 0.12, 0.06], 7).mat("plain", "#c23a22", 0.5))
+for k in range(9):
+    p.add(cyl(0.19 - 0.008 * k, 0.10, 7).at(0, 0.01, 8.9 + k * 0.75).mat("plain", GOLD, 0.35, 0.5))
+for z, w in ((12.4, 1.5), (13.4, 1.2)):
+    p.cross("cedar", 0, 0, z, w * 1.5, 1.7, 3, z, (0.75, 1.0, 0.6), 0.4)
+p.add(box(1.4, 0.05, 0.05).at(0, 0, 15.2).mat("plain", GOLD, 0.35, 0.5), cyl(0.34, 0.06, 12).rx(90).at(0, 0.03, 16.2).mat("plain", GOLD, 0.3, 0.6, 0.1), upright([(-0.09, 0), (0.10, 0), (0.20, 1.1), (0.42, 1.75), (0.06, 1.45), (-0.06, 0.9)], 0.04).at(0, 0.05, 18.2).mat("plain", "#dfe6ea", 0.15, 0.8))
+p.light((0, -2.4, 5.6), (1.0, 0.72, 0.42), 3.2)
+
+p = Prop("ky_komagata", ao=0.8)  # こまがたの ちょうちん (前夜祭の ちょうちんの山)
+for s in (-1, 1):
+    p.add(cyl(0.09, 6.4, 7).at(s * 1.7, 0, 0).mat("bamboo", (0.9, 0.8, 0.5), 0.6), box(0.5, 0.9, 0.3).at(s * 1.7, 0, 0).mat(*STONE))
+rows = (3, 5, 7, 7, 7)
+for j, n in enumerate(rows):
+    z = 6.5 - j * 0.86
+    p.add(tube([(-n * 0.27 - 0.2, 0, z), (n * 0.27 + 0.2, 0, z)], 0.04, 5).mat("bamboo", (0.9, 0.8, 0.5), 0.6))
+    for k in range(n):
+        p.add(*[q.at((k - (n - 1) / 2) * 0.54, -0.05, z) for q in paper(0.23, 0.68, "#fff1d2" if (k + j) % 3 else "#ff8a5a", 0.5, 8, True)])
+p.light((0, -0.8, 4.4), (1.0, 0.72, 0.42), 3.4)
+
+p = Prop("ky_chimaki", ao=0.8, fine=2)  # おまもりを売る台
+p.add(box(3.2, 1.0, 0.85).mat("fabric", "#f6f0e2", 0.9), box(3.3, 1.1, 0.07).at(0, 0, 0.85).mat("hinoki", (0.9, 0.66, 0.46), 0.8), box(3.22, 0.03, 0.34).at(0, -0.52, 0.48).mat("fabric", "#c4281c", 0.9))
+for k in range(7):
+    p.add(cyl(0.02, 0.4, 5, 0.09).rx(70).at(-1.3 + k * 0.43, -0.1, 0.96).mat("plain", ("#7a9a4a", "#c9b06a")[k % 2], 0.8), box(0.16, 0.02, 0.24).at(-1.3 + k * 0.43, 0.3, 0.92).mat("plain", ("#d8301e", "#f0b43a", "#2f5f9a")[k % 3], 0.6))
+for s in (-1, 1):
+    p.add(cyl(0.05, 2.9, 6).at(s * 1.6, 0.4, 0).mat("bamboo", (0.9, 0.8, 0.5), 0.6))
+p.add(box(3.4, 0.06, 0.72).at(0, 0.36, 2.2).mat("plain", "#c4281c", 0.6), text("おまもり", 0.5, 0.03, "#fff0cc", 0.1).at(0, 0.30, 2.32))
+
+# --- れんがのアーチ橋と電車 ------------------------------------------------------------
+p = Prop("ky_renga", ao=2.2, fine=4.5)
+BRICK = ("brick", (1.15, 0.92, 0.80), 0.9)
+TOPZ, HALF = 7.2, 60
+
+
+def arches(p, x0, x1, n, top, depth, rise):
+    """れんがの かべに、丸いアーチを n こ あける。手前の面と、アーチの内がわ"""
+    w = (x1 - x0) / n
+    for k in range(n):
+        c, r_ = x0 + (k + 0.5) * w, w / 2 - 0.62
+        zs = top - rise - r_
+        pts = [(c + r_ * math.cos(PI - i * PI / 8), zs + r_ * math.sin(i * PI / 8)) for i in range(9)]
+        L, R_ = x0 + k * w, x0 + (k + 1) * w
+        for y, sg in ((-depth / 2, -1), (depth / 2, 1)):
+            poly = [[(L, 0), (pts[0][0], 0), pts[0], (L, zs)], [(pts[-1][0], 0), (R_, 0), (R_, zs), pts[-1]]]
+            edge = [(L, zs)] + [(L + w * i / 8, top) for i in range(9)][1:-1] + [(R_, zs)]
+            edge = [(L, zs), (L, top), (L + w * 0.18, top), (L + w * 0.34, top), (c, top), (R_ - w * 0.34, top), (R_ - w * 0.18, top), (R_, top), (R_, zs)]
+            poly += [[pts[i], pts[i + 1], edge[i + 1], edge[i]] for i in range(8)]
+            for q in poly:
+                p.add(fit_normals(Part([(a, y, b) for a, b in q], [(0, 1, 2, 3)]), (0, sg, 0)).mat(*BRICK))
+        ring = [(pts[0][0], 0)] + pts + [(pts[-1][0], 0)]
+        for a, b in zip(ring, ring[1:]):
+            m = Vector((c - (a[0] + b[0]) / 2, 0, zs * 0.6 - (a[1] + b[1]) / 2))
+            p.add(fit_normals(Part([(a[0], -depth / 2, a[1]), (b[0], -depth / 2, b[1]), (b[0], depth / 2, b[1]), (a[0], depth / 2, a[1])], [(0, 1, 2, 3)]), m).mat("brick", (0.95, 0.76, 0.66), 0.9))
+        for i in range(8):  # アーチの ふち石
+            a, b = pts[i], pts[i + 1]
+            o = lambda q, t: (c + (q[0] - c) * t, zs + (q[1] - zs) * t)
+            p.add(fit_normals(Part([(*a[:1], -depth / 2 - 0.05, a[1]), (b[0], -depth / 2 - 0.05, b[1]), (o(b, 1.13)[0], -depth / 2 - 0.05, o(b, 1.13)[1]), (o(a, 1.13)[0], -depth / 2 - 0.05, o(a, 1.13)[1])], [(0, 1, 2, 3)]), (0, -1, 0)).mat("plain", ("#e8dcc4", "#d2c2a6")[i % 2], 0.8))
+
+
+for s in (-1, 1):
+    arches(p, *sorted((s * 6.1, s * 42.1)), 6, TOPZ - 0.5, 4.4, 0.55)
+    p.add(box(1.5, 5.0, TOPZ - 0.4).at(s * 5.45, 0, 0).mat(*BRICK), box(1.7, 5.2, 0.5).at(s * 5.45, 0, 0).mat(*STONE), box(1.7, 5.2, 0.34).at(s * 5.45, 0, 5.1).mat(*STONE))
+    p.add(box(18, 4.4, TOPZ - 0.5).at(s * 51, 0, 0).mat(*BRICK))
+p.add(box(9.5, 4.4, 1.3).at(0, 0, 5.5).mat("plain", "#3f5a50", 0.5, 0.3))  # 道の上は 鉄のけた。下の端 5.5 m
+for k in range(9):
+    for y in (-2.24, 2.24):
+        p.add(box(0.10, 0.08, 1.3).at(-4.4 + k * 1.1, y, 5.5).mat("plain", "#5a7a6e", 0.5, 0.3))
+for y in (-2.26, 2.26):
+    p.add(box(9.5, 0.10, 0.12).at(0, y, 5.5).mat("plain", "#5a7a6e", 0.5, 0.3), box(9.5, 0.10, 0.12).at(0, y, 6.68).mat("plain", "#5a7a6e", 0.5, 0.3))
+p.add(box(HALF * 2, 4.9, 0.3).at(0, 0, TOPZ - 0.5).mat(*STONE), box(HALF * 2, 3.4, 0.14).at(0, 0, TOPZ - 0.2).mat("rock", (1.1, 1.05, 1.0), 0.95))
+for y in (-0.6, 0.6):
+    p.add(box(HALF * 2, 0.09, 0.10).at(0, y, TOPZ - 0.06).mat("plain", "#8a8f92", 0.3, 0.8))
+for y in (-2.3, 2.3):
+    p.add(box(HALF * 2, 0.08, 0.08).at(0, y, TOPZ + 0.75).mat("plain", "#3f5a50", 0.5, 0.3), slats(-HALF / 2, HALF / 2, 32, TOPZ - 0.2, 0.95, y - 0.03, 0.07, 0.06).mat("plain", "#3f5a50", 0.5, 0.3))
+for k in range(5):
+    x = -30 + k * 15 + 0.01
+    p.add(box(0.18, 0.18, 4.9).at(x, 2.0, TOPZ - 0.2).mat("plain", "#4a4038", 0.7), box(0.10, 2.4, 0.10).at(x, 1.0, TOPZ + 4.3).mat("plain", "#4a4038", 0.7))
+p.add(tube([(-40, 0, TOPZ + 4.2), (40, 0, TOPZ + 4.2)], 0.02, 3).mat("plain", "#2a2d30", 0.6))
+
+p = Prop("ky_eki", ao=1.4, fine=3)  # 橋の上の のりばと、上る階段。x = 長手
+p.add(box(12, 2.6, 0.5).at(0, 0, TOPZ + 0.05).mat("concrete", (0.98, 0.96, 0.90), 0.8), box(12, 0.12, 0.02).at(0, -0.95, TOPZ + 0.56).mat("plain", "#f0c030", 0.6), box(11.6, 2.4, TOPZ).at(0, 0, 0).mat(*BRICK))
+for k in range(4):
+    p.add(box(0.16, 0.16, 2.7).at(-4.8 + k * 3.2, 0.5, TOPZ + 0.55).mat("plain", "#7a3a28", 0.6))
+slope(p, 11.4, -1.5, 0.3, TOPZ + 3.1, TOPZ + 3.9, 0.0, thick=0.10)
+slope(p, 11.4, 2.0, 0.3, TOPZ + 3.1, TOPZ + 3.9, 0.0, thick=0.10, round_=False)
+p.add(box(3.4, 0.10, 0.8).at(0, -0.6, TOPZ + 2.2).mat("plain", "#ffffff", 0.5, 0, 0.12), box(3.4, 0.12, 0.13).at(0, -0.62, TOPZ + 2.2).mat("plain", "#7a3a8a", 0.5), text("もみじ えき", 0.42, 0.02, "#2a2420", 0).at(0, -0.67, TOPZ + 2.44))
+for x in (-3.2, 3.2):
+    p.add(box(1.7, 0.4, 0.07).at(x, 0.5, TOPZ + 1.0).mat("hinoki", (0.9, 0.66, 0.46), 0.7), box(1.5, 0.3, 0.42).at(x, 0.5, TOPZ + 0.56).mat("plain", "#5a4a3e", 0.7))
+
+for k in range(22):  # 地面から のりばへ上る 階段
+    p.add(box(0.40, 1.9, 0.35 * (22 - k)).at(6.2 + k * 0.38, 0, 0).mat(*STONE))
+
+p = Prop("ky_tram", ao=0.6, ground=False)  # むらさき色の、小さな電車 2 両
+for c in (-6.4, 6.4):
+    p.add(box(12.0, 2.5, 1.35, 0.1).at(c, 0, 0.55).mat("plain", "#6a3a7a", 0.35), box(12.0, 2.46, 1.35, 0.1).at(c, 0, 1.75).mat("plain", "#f2e6cc", 0.4), box(11.6, 2.2, 0.35, 0.12).at(c, 0, 3.05).mat("plain", "#8a8f8c", 0.5, 0.2), box(11, 2.0, 0.6).at(c, 0, 0).mat("plain", "#2c3034", 0.8))
+    for s in (-1, 1):
+        p.add(box(12.02, 0.02, 0.12).at(c, s * 1.26, 1.76).mat("plain", GOLD, 0.4, 0.3))
+        for k in range(8):
+            x = c - 5.2 + k * 1.49
+            door = k in (1, 6)
+            p.add(box(1.05, 0.03, 2.1 if door else 0.95).at(x, s * 1.255, 0.7 if door else 1.92).mat("plain", "#5a3068" if door else "#ffe6b4", 0.2, 0, 0.0 if door else 0.4))
+            if door:
+                p.add(box(0.8, 0.03, 0.9).at(x, s * 1.275, 1.8).mat("plain", "#ffe6b4", 0.2, 0, 0.4))
+    p.add(tube([(c - 1.0, 0, 3.4), (c, 0, 4.15), (c + 1.0, 0, 3.4)], 0.04, 4).mat("plain", "#3a3f42", 0.5, 0.4))
+for s in (-1, 1):
+    x = s * 12.42
+    p.add(box(0.05, 1.9, 0.95).at(x, 0, 1.92).mat("plain", "#22303a", 0.1), box(0.06, 0.10, 0.95).at(x + s * 0.01, 0, 1.92).mat("plain", "#f2e6cc", 0.4), cyl(0.18, 0.08, 10).ry(90 * s).at(x, 0, 3.0).mat("plain", "#fff4d0", 0.2, 0, 0.9))
+    for y in (-0.8, 0.8):
+        p.add(cyl(0.12, 0.05, 9).ry(90 * s).at(x, y, 1.0).mat("plain", "#fff4d0", 0.2, 0, 0.8))
+
+# --- しょうゆ蔵の通り --------------------------------------------------------------------
+p = Prop("ky_shoyu", ao=2.0, fine=4)  # 道に そった 長い しょうゆ蔵 (14 m)。大おけ・たるの山・えんとつ
+W, D, H = 14.0, 6.0, 4.6
+p.add(box(W, D, H).at(0, D / 2, 0).mat(*WHITEWALL), box(W + 0.06, 0.10, 1.5).at(0, -0.03, 0.3).mat("planks", (0.34, 0.26, 0.22), 0.8), box(W + 0.3, D + 0.2, 0.3).at(0, D / 2, 0).mat(*STONE))
+for k in range(8):
+    p.add(box(0.17, 0.14, H).at(-W / 2 + 0.1 + k * (W - 0.2) / 7, -0.05, 0).mat("plain", WOOD, 0.7))
+p.add(box(W, 0.14, 0.18).at(0, -0.05, 2.9).mat("plain", WOOD, 0.7))
+for k in (0, 1, 2, 4, 5, 6):  # 高い窓
+    x = -W / 2 + 0.1 + (k + 0.5) * (W - 0.2) / 7
+    p.add(box(1.1, 0.08, 0.75).at(x, -0.03, 3.35).mat("plain", "#ffdca0", 0.7, 0, 0.35), slats(x - 0.5, x + 0.5, 6, 3.35, 0.75, -0.11, 0.06, 0.05).mat("plain", DARK, 0.7))
+slope(p, W, -0.9, D / 2, H - 0.25, H + 2.2, 0.0)
+slope(p, W, D + 0.9, D / 2, H - 0.25, H + 2.2, 0.0, round_=False)
+gable_end(p, W, 0, D, H, H + 2.0, WHITEWALL[0], WHITEWALL[1])
+p.add(tube([(-W / 2 - 0.2, D / 2, H + 2.3), (W / 2 + 0.2, D / 2, H + 2.3)], 0.19, 6).mat("plain", TILE, 0.45))
+for x in (-3.2, 3.2):  # 屋根の けむり出し
+    p.add(box(1.7, 1.5, 0.9).at(x, D / 2, H + 2.0).mat("plain", WOOD, 0.8), *[q.at(x, D / 2, 0) for q in hip(2.6, 2.4, H + 2.85, H + 3.7, 1.6, 0.1, 0.1, 3, 1, 0.12)])
+p.add(box(2.1, 0.10, 2.5).at(0, -0.10, 0.2).mat("plain", "#2a1d18", 0.8))
+p.add(*[q.at(0, -0.24, 2.75) for q in cloth(2.2, 0.9, 2, "#27406c", "くら")])
+p.add(box(3.0, 0.14, 0.85, 0.03).at(3.5, -0.75, 3.05).mat("hinoki", (0.8, 0.52, 0.36), 0.6), text("しょうゆ", 0.6, 0.04, "#2a1c16", 0.05).at(3.5, -0.84, 3.24))
+for j in range(3):  # こもだるの山
+    for k in range(5 - j):
+        x, z = 4.0 + (k - (4 - j) / 2) * 0.92, 0.15 + j * 0.86
+        c = ("#c9301e", "#27507c", "#2f6a48")[(j + k) % 3]
+        p.add(cyl(0.42, 0.80, 11, 0.44).at(x, -0.72, z).mat("rope", (1.15, 1.0, 0.78), 0.9), cyl(0.40, 0.04, 11).at(x, -0.72, z + 0.80).mat("hinoki", (0.95, 0.7, 0.5), 0.8), cyl(0.27, 0.03, 10).rx(90).at(x, -1.14, z + 0.4).mat("plain", "#fff6e4", 0.7), upright([(a * 1.0, b * 1.0) for a, b in leaf], 0.02).scale(0.9, 1, 0.9).at(x, -1.18, z + 0.28).mat("plain", c, 0.6))
+        for zz in (0.12, 0.64):
+            p.add(cyl(0.445, 0.05, 11, 0.45).at(x, -0.72, z + zz).mat("rope", (0.8, 0.6, 0.35), 0.9))
+for k in range(2):  # 仕込みの 大おけ
+    p.add(cyl(0.80, 1.5, 14, 0.92).at(-5.2 + k * 1.95, -0.98, 0.14).mat("hinoki", (0.95, 0.68, 0.46), 0.8), cyl(0.90, 0.03, 14).at(-5.2 + k * 1.95, -0.98, 1.56).mat("plain", "#6a4632", 0.8))
+    for z in (0.4, 1.2):
+        p.add(cyl(0.86 + 0.04 * z, 0.08, 14).at(-5.2 + k * 1.95, -0.98, z).mat("bamboo", (0.75, 0.6, 0.3), 0.7))
+p.add(box(1.5, 1.5, 9.0).at(4.6, D + 1.2, 0).mat("brick", (1.15, 0.92, 0.80), 0.9), box(1.2, 1.2, 5.4).at(4.6, D + 1.2, 9.0).mat("brick", (1.15, 0.92, 0.80), 0.9), box(1.7, 1.7, 0.35).at(4.6, D + 1.2, 8.9).mat(*STONE), box(1.5, 1.5, 0.5).at(4.6, D + 1.2, 14.2).mat(*STONE))
+for a, y0 in ((0, -0.62),):
+    p.add(box(0.9, 0.04, 3.0).at(4.6, D + 1.2 + y0, 10.0).mat("plain", "#fff4e0", 0.7), text("蔵", 0.8, 0.03, "#8a2418", 0).at(4.6, D + 1.2 + y0 - 0.04, 11.2))
+p.light((0, -1.0, 2.4), (1.0, 0.74, 0.44), 4.0)
+
+p = Prop("ky_yakimono", ao=1.4, fine=3)  # やきものの店 (6 m)。段の上に つぼと 皿
+W = 6.4
+p.add(box(W, 5, 3.1).at(0, 3.4, 0).mat("stucco", OUDO, 0.9), box(W - 0.4, 0.05, 2.3).at(0, 0.87, 0.35).mat("plain", "#ffe0a8", 0.8, 0, 0.36), box(W, 0.9, 0.3).at(0, 0.5, 0).mat(*STONE))
+for x in (-W / 2 + 0.1, 0, W / 2 - 0.1):
+    p.add(box(0.17, 0.17, 3.0).at(x, 0.0, 0).mat("plain", WOOD, 0.7))
+slope(p, W, -0.8, 3.3, 2.95, 5.6, 0.0)
+slope(p, W, 7.0, 3.3, 2.95, 5.6, 0.0, round_=False)
+gable_end(p, W, 0.9, 5.9, 3.1, 5.3, "stucco", OUDO)
+p.add(box(3.4, 0.14, 0.85, 0.03).at(0, -0.55, 3.35).mat("hinoki", (0.9, 0.62, 0.42), 0.6), text("やきもの", 0.62, 0.04, "#2a1c16", 0.05).at(0, -0.64, 3.54))
+GLAZE = ("#2f6f8f", "#e8e0cc", "#7a4a2c", "#4f8a6a", "#c9583a", "#2a2f4a")
+VASE = (((0.10, 0), (0.20, 0.16), (0.16, 0.34), (0.08, 0.42), (0.11, 0.48)), ((0.09, 0), (0.17, 0.10), (0.18, 0.20)), ((0.12, 0), (0.22, 0.24), (0.10, 0.36), (0.10, 0.40)))
+for j in range(3):
+    p.add(box(W - 0.5, 0.42, 0.07).at(0, 0.55 - j * 0.42 + 0.0, 1.50 - j * 0.5).mat("darkwood", (1.0, 0.75, 0.55), 0.8))
+    for s in (-1, 0, 1):
+        p.add(box(0.09, 0.36, 1.50 - j * 0.5).at(s * (W / 2 - 0.4), 0.55 - j * 0.42, 0).mat("plain", WOOD, 0.7))
+    for k in range(9):
+        x = -W / 2 + 0.62 + k * (W - 1.24) / 8
+        c = GLAZE[(k * 2 + j) % 6]
+        if (k + j) % 4 == 3:  # 立てかけた 皿
+            p.add(cyl(0.24, 0.04, 12).rx(76).at(x, 0.55 - j * 0.42, 1.80 - j * 0.5).mat("plain", c, 0.15), cyl(0.15, 0.045, 10).rx(76).at(x, 0.54 - j * 0.42, 1.80 - j * 0.5).mat("plain", "#f6efe0", 0.2))
+        else:
+            p.add(lathe(list(VASE[(k + j) % 3]), 9, False).at(x, 0.55 - j * 0.42, 1.57 - j * 0.5).mat("plain", c, 0.15))
+for k, (x, h, c) in enumerate(((-2.75, 1.25, "#7a4a2c"), (2.75, 1.05, "#2f6f8f"), (2.1, 0.7, "#c9583a"))):  # 地面の 大つぼ
+    p.add(lathe([(0.22 * h, 0), (0.44 * h, 0.42 * h), (0.36 * h, 0.80 * h), (0.24 * h, 0.90 * h), (0.29 * h, h)], 12, False).at(x, -0.95, 0).mat("plain", c, 0.2))
+# たぬきの おきもの (傘と とっくり)
+folk(p, -1.9, -1.05, 0, "tanuki", "#e8dcc4", 0, "stand", "#8a5a3a", 0.9)
+p.add(lathe([(0.46, 0), (0.05, 0.26)], 10, True).at(-1.9, -1.05, 1.12).mat("bamboo", (0.95, 0.8, 0.5), 0.8))
+p.light((0, -0.2, 2.4), (1.0, 0.76, 0.46), 3.4)
+
+# --- 仕上げ: 見えない面を捨て、細い棒の頂点をまとめる (前からの部品も。見た目は同じ) -----------------
+FREE = ("ky_torii", "ky_shime", "ky_toro", "ky_fence", "ky_river", "ky_bridge", "ky_taiko", "ky_yuka", "ky_lamp", "ky_n_", "ky_kasa", "ky_oke", "ky_niwa", "ky_kerb", "ky_fallen", "ky_pagoda", "ky_arcade", "ky_ichigate", "ky_ooi", "ky_togetsu", "ky_yakata",
+        "ky_sekitei", "ky_hoko", "ky_renga", "ky_tram", "ky_nodate", "ky_maiko", "ky_guest", "ky_monk", "ky_shop", "ky_fox", "ky_bamboo", "ky_grove", "ky_gaki", "ky_komagata", "ky_bench")
+for n, q in list(REGISTRY.items()):
+    if n.startswith("ky_"):
+        trim(q, None if n.startswith(FREE) else 0.93)
+        lean(q)
+        if len(REGISTRY[n].lights) > 1 and n.startswith(("ky_machi", "ky_ochaya")):  # 光の数をへらす: 1 軒に 1 つ
+            L = REGISTRY[n].lights
+            REGISTRY[n].lights = [(sum((a for a, _, _ in L), Vector()) / len(L), L[0][1], L[0][2] * 1.3)]
