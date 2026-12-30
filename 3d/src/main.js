@@ -1579,6 +1579,9 @@ boot().then(() => {
   // 開発サーバーだけ: ?story=0,5 で、その番号の場面をすぐ見る
   const list = import.meta.env.DEV && new URLSearchParams(location.search).get('story');
   if (list) window.__kani.story(list.split(',').map(Number));
+  // ?watch で、ボス戦を自動で遊んで見せる
+  const seen = import.meta.env.DEV && new URLSearchParams(location.search).get('watch');
+  if (import.meta.env.DEV && seen !== null) import('../dev/watch.js').then((m) => m.watch(window.__kani, seen));
   // ?boss=gotanda で、画面をさわったら そのボスと戦う
   const boss = import.meta.env.DEV && stageById(`boss-${new URLSearchParams(location.search).get('boss')}`);
   if (boss) addEventListener('pointerup', () => setTimeout(() => window.__kani.start({ stage: boss, seed: boss.seed })), { once: true, capture: true });
