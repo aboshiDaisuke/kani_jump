@@ -16,8 +16,9 @@ def beach(out, save):
                          [-.3, -1.3, -1.3, 0, 0, -.4, -.4, -.2, -.2, -.7, -.7, 0, 0, -.6, -.6, -.3]))[:, None]
     H = band(); song.hot_part(H); both(out, 'beach', S, H, G, gain, master, save)
 def other(name, out, save):
-    """ほかの 4 曲。サビで測った大きさで楽器ごとの倍率を決める"""
+    """ほかの曲。サビで測った大きさで楽器ごとの倍率を決める"""
     from songs import SONGS
+    if name not in SONGS: from songs_trip import TRIP as SONGS # 旅の 5 つの世界
     song = SONGS[name]()
     def band():
         S = Band(song.bpm, 192, seed=song.seed, swing=song.swing, tail=9); S.skip = r'hh_closed_vl2_rr4'; return S # この一打だけ、当たる音が針のように鋭い
@@ -42,5 +43,5 @@ def both(out, name, S, H, G, gain, master, save):
 
 if __name__ == '__main__':
     args = [a for a in sys.argv[1:] if a != '--save']; save = '--save' in sys.argv; os.makedirs(f'{HERE}/wav', exist_ok=True); os.makedirs(args[0], exist_ok=True)
-    for name in args[1:] or ['title', 'beach', 'town', 'festival', 'snow']:
+    for name in args[1:] or ['title', 'beach', 'town', 'festival', 'snow', 'gotanda', 'kyoto', 'paris', 'newyork', 'cyber']:
         keep = dict(T); beach(args[0], save) if name == 'beach' else other(name, args[0], save); T.clear(); T.update(keep)

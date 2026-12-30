@@ -1,6 +1,6 @@
 # 音の素材と権利
 
-曲・編曲・効果音は、すべてこのゲームのためのオリジナル (曲は `bgm/songs.py` と `bgm/beach.py`、効果音は `effects.py` が譜面。`audio/songs.py` は 2026-12-26 までの前の曲)。
+曲・編曲・効果音は、すべてこのゲームのためのオリジナル (曲は `bgm/songs.py`・`bgm/songs_trip.py`・`bgm/beach.py`、効果音は `effects.py` が譜面。`audio/songs.py` は 2026-12-26 までの前の曲)。
 演奏には、本物の楽器を 1 音ずつ録音した次の素材集を使っている。どれも CC0 1.0 (権利放棄) で、商用利用も改変も自由、表記も不要。
 
 | 素材集 | 作者 | 権利 |
@@ -8,6 +8,7 @@
 | [VCSL (Versilian Community Sample Library)](https://github.com/sgossner/VCSL) | Versilian Studios ほか | CC0 1.0 |
 | [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) | Versilian Studios ほか | CC0 1.0 |
 | [Black And Blue Basses](https://github.com/sfzinstruments/karoryfer.black-and-blue-basses) (曲のベース) | Karoryfer Samples | CC0 1.0 |
+| [Sneakybass](https://github.com/sfzinstruments/karoryfer.sneakybass) (パリ・ニューヨークの曲のウッドベース) | Karoryfer Samples | CC0 1.0 |
 | [Virtuosity Drums](https://github.com/sfzinstruments/virtuosity_drums) (曲のドラム) | Versilian Studios ほか | CC0 1.0 |
 | [Shinyguitar](https://github.com/sfzinstruments/karoryfer.shinyguitar) (曲のギター) | Karoryfer Lecolds | CC0 1.0 |
 | [SimonePiervergili-Ukulele](https://github.com/NeoSoundFonts/SimonePiervergili-Ukulele) (曲のウクレレ) | SimonePiervergili | CC0 1.0 |
