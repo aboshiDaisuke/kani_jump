@@ -256,6 +256,20 @@ def make_body():
     for s in (-1, 1):
         c, n = on(s * 0.165, 0.69, 0.024, True), unit(on(s * 0.165, 0.69, 0.1, True) - on(s * 0.165, 0.69, 0, True))
         put("Body", "Gold", button(c, n, 0.026, GOLD))
+    c, n = on(0.17, 0.90, 0.006, True), unit(on(0.17, 0.90, 0.1, True) - on(0.17, 0.90, 0, True))
+    m = facing(c, n)
+    bone("Note", m([(0, 0.095, 0)])[0])
+    tilt = lambda v: m(np.asarray(v, float) @ np.array(((0.990, 0.139, 0), (-0.139, 0.990, 0), (0, 0, 1))))
+    lift = lambda y: 0.004 + 0.055 * max(0, (0.03 - y) / 0.125) ** 2  # 下のはしが めくれている
+    sheet = new_object("note", tilt([((i / 5 - 0.5) * 0.23, y, lift(y)) for i in range(6) for y in np.linspace(-0.095, 0.095, 10)]), grid_faces(6, 10), felt)
+    t = sheet.modifiers.new("t", "SOLIDIFY")
+    t.thickness, t.offset = 0.006, 0
+    apply_modifiers(sheet)
+    outward(sheet)
+    put("Note", "Paper", paint(sheet, lambda p: tuple(np.array(srgb(0xFFE14A)) * (1 if p[1] < c[1] + 0.06 else 0.86))))
+    for i, word in enumerate(("しめきり", "きょう！")):
+        o = text(word, lambda v, i=i: tilt([(x, y + 0.036 - 0.062 * i, z + lift(y + 0.036 - 0.062 * i)) for x, y, z in v]), 0.050, 0.004, srgb(0xC01828) if i else NAVY_DARK, 0.004)
+        put("Note", "Paper", o)
     collar = [on(x, y, 0.028, True) for x, y in spline([(-0.27, 1.085), (-0.14, 1.060), (0, 1.050), (0.14, 1.060), (0.27, 1.085)], 20)]
     put("Body", "Felt", tube("collar_back", O, collar, 0.040, felt, NAVY_LIGHT, nv=8, flat=0.6, up=(0, 0.3, -1)))
     # 首もと
@@ -327,13 +341,15 @@ def text(s, seat, size, z, color, depth=0.006, mat=None):
 def make_tie():
     """結び目から先がゆれるネクタイ"""
     bone("Tie", on(0, 1.055, 0.04))
-    put("Tie", "Felt", cloth("knot", lambda u, v: ((u - 0.5) * 2 * (0.040 + 0.026 * v), 1.000 + 0.085 * v), 6, 5, 0.062, 0.050, RED, puff=0.012))
+    put("Tie", "Felt", cloth("knot", lambda u, v: ((u - 0.5) * 2 * (0.040 + 0.026 * v), 1.000 + 0.108 * v), 6, 5, 0.062, 0.050, RED, puff=0.012))
     wid = lambda v: 0.036 + 0.062 * v ** 0.8 if v < 0.86 else (0.036 + 0.062 * 0.86 ** 0.8) * (1 - v) / 0.14
     put("Tie", "Felt", cloth("blade", lambda u, v: ((u - 0.5) * 2 * max(0.002, wid(v)), 1.005 - 0.375 * v), 7, 18, 0.050, 0.026, RED, puff=0.010))
     for v in (0.22, 0.42, 0.62):  # ななめのしま
         w = wid(v) * 0.94
         put("Tie", "Felt", tube("band", O, [on(x, 1.005 - 0.375 * v + x * 0.55, 0.066 + 0.008 * (1 - (x / w) ** 2)) for x in np.linspace(-w, w, 9)], 0.013, felt, THREAD, nv=6, flat=0.5))
     y = 0.835
+    f = on(0.052, y, 0.094)
+    put("Tie", "Gold", ball("fish", O, f, (0.034, 0.021, 0.012), gold, GOLD, 14, 8), tube("fin", O, [f + (-0.024, 0, 0), f + (-0.040, 0, 0), f + (-0.060, 0, 0)], [0.004, 0.013, 0.024], gold, GOLD, nv=8, flat=0.35))
     put("Tie", "Gold", tube("clip", O, [on(x, y, 0.076) for x in np.linspace(-0.085, 0.085, 7)], 0.013, gold, GOLD, nv=8))
 
 
@@ -355,6 +371,8 @@ def make_legs():
         welt = [at([(s * 0.02 + math.sin(a) * 0.166, 0.050, 0.085 + math.cos(a) * 0.256)])[0] for a in np.linspace(0, 2 * math.pi, 60)]
         put("Foot" + k, "Felt", *stitches(welt, 0.022, 0.018, 0.0055))
         put("Foot" + k, "Leather", lathe("sole", lambda v, at=at, s=s: at(np.asarray(v) * (0.172, 1, 0.262) + (s * 0.02, 0, 0.085)), [(0, 0.0), (0.98, 0.0), (1.0, 0.012), (1.0, 0.034), (0.95, 0.044), (0, 0.044)], 32, leather, srgb(0x33190C), closed=True))
+        seam = [(x, z) for x, z in zip(np.linspace(-0.118, 0.118, 20), 0.246 - 0.030 * np.cos(np.linspace(-1.5, 1.5, 20)))]
+        put("Foot" + k, "Leather", tube("seam", at, [(s * 0.02 + x, 0.085 + 0.105 * math.sqrt(max(0, 1 - (x / 0.165) ** 2 - ((z - 0.085) / 0.255) ** 2)), z) for x, z in seam], 0.0085, leather, srgb(0x4A2410), nv=6))
         for z in (0.245, 0.210, 0.175):  # くつひも
             put("Foot" + k, "Felt", tube("lace", at, [(s * 0.02 + x, 0.085 + 0.106 * math.sqrt(max(0, 1 - (x / 0.165) ** 2 - ((z - 0.085) / 0.255) ** 2)) + 0.004, z) for x in np.linspace(-0.062, 0.062, 7)], 0.011, felt, THREAD, nv=6))
 
@@ -397,6 +415,29 @@ def make_arms():
         y = np.cross(d, x)
         ringp = lambda t, r: [e + (w - e) * t + (x * math.cos(q) + y * math.sin(q)) * r for q in np.linspace(0, 2 * math.pi, 30)]
         put("Fore" + k, "Felt", *stitches(ringp(0.74, 0.162), 0.026, 0.022))
+        # ひじの つぎあて
+        back = 2 * e - a - w
+        back = unit(back - d * d.dot(back))
+        turn = np.cross(d, back)
+        at = lambda u, v, r: e + d * (0.012 + 0.092 * v) + (back * math.cos(u * 0.62) + turn * math.sin(u * 0.62)) * r
+        n = 10
+        patch = new_object("patch", [at(u * math.sqrt(1 - v * v / 2), v * math.sqrt(1 - u * u / 2), 0.157) for u in np.linspace(-1, 1, n) for v in np.linspace(-1, 1, n)], grid_faces(n, n), leather)
+        t = patch.modifiers.new("t", "SOLIDIFY")
+        t.thickness, t.offset = 0.012, 0
+        apply_modifiers(patch)
+        outward(patch)
+        patch.data.shade_smooth()
+        put("Fore" + k, "Leather", paint(patch, srgb(0x8A4A22)))
+        put("Fore" + k, "Felt", *stitches([at(0.80 * math.cos(q), 0.80 * math.sin(q), 0.165) for q in np.linspace(0, 2 * math.pi, 40)], 0.022, 0.017, 0.0052))
+        if s < 0:  # うで時計
+            put("Fore" + k, "Leather", tube("strap", O, ringp(0.955, 0.156), 0.026, leather, srgb(0x5A2A12), nv=8, close=False, flat=0.4, up=d))
+            face = unit(np.array((s * 0.55, 0.45, 0.9)) - d * d.dot((s * 0.55, 0.45, 0.9)))
+            m = facing(e + (w - e) * 0.955 + face * 0.158, face)
+            disk = lambda name, prof, mat, color: lathe(name, lambda v: m(np.asarray(v)[:, [0, 2, 1]] * (1, -1, 1)), prof, 22, mat, color, closed=True)
+            put("Fore" + k, "Gold", disk("watch", [(0, -0.01), (0.050, -0.01), (0.056, 0.004), (0.054, 0.018), (0.045, 0.022), (0, 0.016)], gold, GOLD))
+            put("Fore" + k, "Shiny", disk("dial", [(0, 0.012), (0.043, 0.012), (0.043, 0.0215), (0, 0.0215)], shiny, srgb(0xFFF9EA)))
+            for x, y in ((0.0, 0.034), (0.022, 0.010)):
+                put("Fore" + k, "Shiny", tube("hand", m, [(0, 0, 0.024), (x, y, 0.024)], 0.0045, shiny, NAVY_DARK, nv=6))
         side = unit(np.array((s * 1.0, 0.25, 0.15)) - d * d.dot((s * 1.0, 0.25, 0.15)))
         for t in (0.52, 0.64):  # そでのボタン
             put("Fore" + k, "Gold", button(e + (w - e) * t + side * 0.150, side, 0.021, GOLD))
@@ -438,6 +479,7 @@ EYE_AT, EYE_R = np.array((0.205, 1.585, 0.395)), 0.155
 
 def make_head():
     bone("Head", (0, 1.16, 0.0))
+    bone("Glasses", (0, 1.60, 0.52))
     lumps = [ball("skull", O, HEAD, (0.600, 0.430, 0.470), None, WHITE_C, 32, 22),
              ball("chin", O, (0, 1.275, 0.18), (0.36, 0.145, 0.27), None, WHITE_C, 24, 14)]
     for s in (-1, 1):
@@ -495,17 +537,36 @@ def make_head():
         # 太いまゆ
         c = pivots["Brow" + k]
         path = spline([c + (-s * 0.120, -0.030, 0.050), c + (0, 0.022, 0.055), c + (s * 0.150, 0.000, -0.030)], 12)
-        fur_shapes["Brow" + k] = tube("brow", O, path, 0.062 * np.linspace(1, 0.55, 12) * np.sin(np.linspace(0.45, 3.05, 12)) + 0.004, None, WHITE_C, nv=14, flat=0.62, up=(0, 0, 1))
+        tufts = [tube("brow", O, path, 0.064 * np.linspace(1, 0.62, 12) * np.sin(np.linspace(0.50, 3.00, 12)) + 0.006, None, WHITE_C, nv=14, flat=0.62, up=(0, 0, 1))]
+        for i, dx, dy, w in ((5, 0.036, 0.044, 0.030), (8, 0.060, 0.044, 0.030), (10, 0.074, 0.010, 0.026)):  # はねた毛先
+            q = path[i] + (0, 0.004, 0)
+            tufts.append(tube("tuft", O, spline([q - (s * dx * 0.5, dy * 0.25, 0), q + (s * dx * 0.35, dy * 0.55, -0.020), q + (s * dx, dy, -0.065)], 8), w * np.array([0.4, 0.9, 1, 0.95, 0.8, 0.58, 0.34, 0.12]), None, WHITE_C, nv=10, flat=0.7, up=(0, 0, 1)))
+        fur_shapes["Brow" + k] = blend(tufts, 0.0095, 2)
+
+        # ねぶそくの くま
+        for rr, w, sp in ((1.10, 0.017, 0.92), (1.27, 0.010, 0.62)):
+            arc = []
+            for q in np.linspace(-sp, sp, 14):
+                x, y = e[0] + math.sin(q) * EYE_R * rr, e[1] - math.cos(q) * EYE_R * rr
+                hit = head.ray_cast(b((x, y, 3)), b((0, 0, -1)))[0]
+                arc.append(g(hit) + (0, 0, -0.002))
+            put("Head", "Felt", tube("bag", O, arc, w * np.sin(np.linspace(0.3, 2.84, 14)) + 0.001, felt, srgb(0xB9571C) if rr < 1.2 else srgb(0xCB6A28), nv=7, flat=0.7))
+        # みけんの しわ
+        crease = [g(head.ray_cast(b((s * (0.030 + 0.012 * math.sin(q * 3)), 1.665 + 0.085 * q, 3)), b((0, 0, -1)))[0]) for q in np.linspace(0, 1, 9)]
+        put("Head", "Felt", tube("crease", O, crease, 0.012 * np.sin(np.linspace(0.3, 2.84, 9)), felt, srgb(0x6E2E0C), nv=6, flat=0.6))
 
         # めがね
         rim = EYE_R * 1.13
         gc = e + (s * 0.004, -0.012, 0.115)
-        put("Head", "Gold", tube("rim", O, [gc + (rim * math.cos(a) * 1.03, rim * math.sin(a), -0.055 * max(0, s * math.cos(a)) ** 2) for a in np.linspace(0, 2 * math.pi, 48, endpoint=False)], 0.0185, gold, GOLD, nv=10, close=True))
-        put("Head", "Gold", tube("temple", O, spline([gc + (s * rim * 1.03, 0.01, -0.055), gc + (s * (rim + 0.100), 0.012, -0.130), gc + (s * (rim + 0.200), 0.010, -0.330), gc + (s * (rim + 0.205), -0.02, -0.52)], 16), 0.0155, gold, GOLD, nv=8))
+        put("Glasses", "Gold", tube("rim", O, [gc + (rim * math.cos(a) * 1.03, rim * math.sin(a), -0.055 * max(0, s * math.cos(a)) ** 2) for a in np.linspace(0, 2 * math.pi, 44, endpoint=False)], 0.0185, gold, GOLD, nv=8, close=True))
+        put("Glasses", "Gold", tube("temple", O, spline([gc + (s * rim * 1.03, 0.01, -0.055), gc + (s * (rim + 0.100), 0.012, -0.130), gc + (s * (rim + 0.200), 0.010, -0.330), gc + (s * (rim + 0.205), -0.02, -0.52)], 16), 0.0155, gold, GOLD, nv=8))
+        for y in (-0.012, 0.012):  # 鼻あて
+            put("Glasses", "Gold", ball("pad", O, (s * 0.052, 1.545 + y, 0.505), (0.012, 0.016, 0.010), gold, srgb(0xFFE0A0), 8, 6))
         # ひげ
+        bone("Whisk" + k, (s * 0.215, 1.375, 0.535))
         for i, (dy, up) in enumerate(((0.030, 0.050), (0.0, -0.005), (-0.030, -0.065))):
             p0 = np.array((s * 0.215, 1.375 + dy, 0.545))
-            put("Head", "Shiny", tube("whisker", O, spline([p0, p0 + (s * 0.17, up * 0.8 + 0.01, 0.030), p0 + (s * 0.37, up * 1.7, -0.020)], 10), np.linspace(0.0085, 0.003, 10), shiny, srgb(0xFFF6E6), nv=6))
+            put("Whisk" + k, "Shiny", tube("whisker", O, spline([p0, p0 + (s * 0.17, up * 0.8 + 0.01, 0.030), p0 + (s * 0.37, up * 1.7, -0.020)], 10), np.linspace(0.0085, 0.003, 10), shiny, srgb(0xFFF6E6), nv=6))
         # 口: 鼻の下から左右へ。かた方だけ高く上がる、ニヤリとした線
         lift = 0.050 if s > 0 else 0.0
         lip = spline([(0, 1.405, 0.590), (s * 0.012, 1.345, 0.605), (s * 0.080, 1.293, 0.600), (s * 0.175, 1.300 + lift * 0.4, 0.565), (s * 0.255, 1.362 + lift, 0.490)], 20)
@@ -515,13 +576,26 @@ def make_head():
         put("Head", "Felt", tube("lip", O, lip, 0.0135, felt, srgb(0x5B2C12), nv=7))
     gc = EYE_AT + (0, -0.012, 0.115)
     x = EYE_AT[0] - EYE_R * 1.13 * 1.03
-    put("Head", "Gold", tube("bridge", O, spline([(-x - 0.004, gc[1] + 0.03, gc[2]), (0, gc[1] + 0.058, gc[2] + 0.012), (x + 0.004, gc[1] + 0.03, gc[2])], 10), 0.0165, gold, GOLD, nv=8))
+    put("Glasses", "Gold", tube("bridge", O, spline([(-x - 0.004, gc[1] + 0.03, gc[2]), (0, gc[1] + 0.058, gc[2] + 0.012), (x + 0.004, gc[1] + 0.03, gc[2])], 10), 0.0165, gold, GOLD, nv=8))
     # 鼻
     nose = ball("nose", O, (0, 1.442, 0.590), (0.070, 0.050, 0.046), felt, PINK, 22, 14)
     for v in nose.data.vertices:
         if v.co.z < 1.442:
             v.co.x *= 1 - (1.442 - v.co.z) / 0.05 * 0.55
     put("Head", "Felt", nose)
+    # おこりマーク。頭に血がのぼると、ぽんと出る
+    c = bone("Anger", (0.17, 2.045, 0.16))
+    m = facing(c, (0.10, 0.10, 1))
+    for i in range(4):
+        t = i * math.pi / 2 + 0.25
+        turn = lambda x, y: (x * math.cos(t) - y * math.sin(t), x * math.sin(t) + y * math.cos(t), 0)
+        put("Anger", "Shiny", tube("vein", m, spline([turn(0.026, 0.110), turn(0.034, 0.052), turn(0.052, 0.034), turn(0.110, 0.026)], 12), 0.019 * np.sin(np.linspace(0.5, 2.64, 12)), shiny, srgb(0xE0182A), nv=8))
+    # 耳にはさんだ、短くなった赤えんぴつ
+    p0, p1 = np.array((0.548, 1.705, -0.30)), np.array((0.562, 1.660, 0.215))
+    q = lambda t: p0 + (p1 - p0) * t
+    put("Head", "Shiny", tube("pencil", O, [q(t) for t in (0.0, 0.02, 0.5, 0.80, 0.81)], [0.020, 0.027, 0.027, 0.027, 0.020], shiny, srgb(0xD2202B), nv=6))
+    put("Head", "Shiny", tube("tip", O, [q(t) for t in (0.80, 0.93)], [0.026, 0.010], shiny, srgb(0xE9C48C), nv=8), tube("lead", O, [q(t) for t in (0.92, 0.985)], [0.0115, 0.002], shiny, srgb(0xD2202B), nv=8))
+    put("Head", "Gold", tube("cap", O, [q(t) for t in (-0.055, -0.05, 0.05, 0.055)], [0.018, 0.029, 0.029, 0.020], gold, GOLD, nv=10))
     # あごが下がると見える口の中
     bone("Jaw", (0, 1.30, 0.44))
     put("Jaw", "Felt", ball("mouth", O, (0.006, 1.268, 0.500), (0.128, 0.066, 0.078), felt, srgb(0x6B1020), 22, 12), ball("tongue", O, (0.006, 1.232, 0.545), (0.062, 0.026, 0.042), felt, srgb(0xF0687E), 16, 10))
@@ -560,9 +634,15 @@ def make_goods():
     grip = WRIST + d * 0.165 + (-0.02, 0, 0.055)
     bone("Stamp", grip)
     at = lambda v: np.asarray(v, float) + grip
-    put("Stamp", "Shiny", wooden(lathe("handle", at, spline([(0.0, 0.330), (0.070, 0.318), (0.098, 0.260), (0.080, 0.195), (0.052, 0.140), (0.048, 0.0), (0.060, -0.110), (0.105, -0.175), (0.165, -0.205)], 60), 64, shiny, WOOD, closed=True)))
+    put("Stamp", "Shiny", wooden(lathe("handle", at, spline([(0.0, 0.330), (0.070, 0.318), (0.098, 0.260), (0.080, 0.195), (0.052, 0.140), (0.048, 0.0), (0.060, -0.110), (0.105, -0.175), (0.165, -0.205)], 40), 44, shiny, WOOD, closed=True)))
     put("Stamp", "Gold", lathe("collar", at, [(0.10, -0.195), (0.175, -0.198), (0.185, -0.210), (0.185, -0.235), (0.175, -0.247), (0.10, -0.247)], 40, gold, GOLD, closed=True))
-    put("Stamp", "Shiny", wooden(lathe("block", at, [(0.0, -0.240), (0.235, -0.242), (0.258, -0.258), (0.262, -0.300), (0.262, -0.375), (0.250, -0.395), (0.0, -0.395)], 96, shiny, WOOD, closed=True)))
+    block = wooden(lathe("block", at, [(0.0, -0.240), (0.235, -0.242), (0.258, -0.258), (0.262, -0.285), (0.262, -0.315), (0.262, -0.345), (0.262, -0.375), (0.250, -0.395), (0.0, -0.395)], 72, shiny, WOOD, closed=True))
+    for v, c in zip(block.data.vertices, block.data.color_attributes["Color"].data):  # 使いこんで、朱肉が しみている
+        q = g(v.co) - grip
+        a = math.atan2(q[0], q[2])
+        k = min(1, max(0, (-0.352 + 0.022 * math.sin(a * 5) + 0.016 * math.sin(a * 11 + 1) - q[1]) / 0.012))
+        c.color = (*[c.color[i] * (1 - k) + INK[i] * 0.8 * k for i in range(3)], 1)
+    put("Stamp", "Shiny", block)
     put("Stamp", "Felt", lathe("rubber", at, [(0.0, -0.390), (0.236, -0.390), (0.240, -0.400), (0.236, -0.425), (0.0, -0.427)], 48, felt, INK, closed=True))
     m = lambda v: np.stack([np.asarray(v, float)[:, 0], -np.asarray(v, float)[:, 2], np.asarray(v, float)[:, 1]], 1) + grip + (0, -0.427, 0)
     put("Stamp", "Felt", tube("ring", m, [(math.cos(a) * 0.205, math.sin(a) * 0.205, 0.0) for a in np.linspace(0, 2 * math.pi, 48, endpoint=False)], 0.013, felt, srgb(0x8E0F17), nv=6, close=True))
@@ -585,6 +665,28 @@ def make_goods():
     top = lambda v: np.stack([np.asarray(v, float)[:, 0], np.asarray(v, float)[:, 2] + y, -np.asarray(v, float)[:, 1]], 1) + hold
     for i in range(6):
         put("Papers", "Shiny", slab("line", lambda v, i=i: top(np.asarray(v) + (-0.03 if i % 2 else 0, 0.11 - i * 0.043, 0)), 0.34 - 0.06 * (i % 2), 0.012, 0.008, srgb(0x77839A), 0.002, seg=1))
+
+
+    # 上の紙に「だめ」の印。ふせんとクリップ
+    put("Papers", "Shiny", text("だめ", lambda v: top(np.asarray(v) + (0.135, -0.105, 0)), 0.062, 0.003, INK, 0.004))
+    put("Papers", "Shiny", tube("seal", top, [(0.135 + math.cos(a) * 0.066, -0.105 + math.sin(a) * 0.050, 0.004) for a in np.linspace(0, 2 * math.pi, 24, endpoint=False)], 0.0045, shiny, INK, nv=5, close=True))
+    for i, (h, z, color) in enumerate(((0.07, 0.05, 0xFF6FA0), (0.16, -0.06, 0x35C98E), (0.25, 0.02, 0xFFD23A))):
+        put("Papers", "Shiny", slab("tab", lambda v, h=h, z=z: np.asarray(v) + hold + (0.262, h, z), 0.050, 0.006, 0.055, srgb(color), 0.002, seg=1))
+    put("Papers", "Gold", tube("clip", top, spline([(-0.175, 0.150, 0.006), (-0.175, 0.205, 0.006), (-0.150, 0.215, 0.006), (-0.138, 0.195, 0.006), (-0.138, 0.120, 0.006), (-0.162, 0.108, 0.006), (-0.188, 0.120, 0.006), (-0.188, 0.180, 0.006)], 30), 0.0055, gold, GOLD, nv=6))
+    # 山から ぱらぱら飛ぶ 1 枚。まん中が原点
+    curl = lambda x, z: 0.030 * math.sin(x * 9) + 0.9 * max(0, x - 0.10) ** 2 + 0.25 * z * z
+    page = new_object("page", [(x, curl(x, z), z) for x in np.linspace(-0.23, 0.23, 13) for z in np.linspace(-0.17, 0.17, 6)], grid_faces(13, 6), felt)
+    t = page.modifiers.new("t", "SOLIDIFY")
+    t.thickness, t.offset = 0.006, 0
+    apply_modifiers(page)
+    outward(page)
+    page.data.shade_smooth()
+    put("Sheet", "Paper", paint(page, srgb(0xFFFBEF)))
+    for i in range(5):
+        for e in (1, -1):  # 両面に字
+            z = -0.115 + i * 0.046
+            put("Sheet", "Paper", tube("line", O, [(x, curl(x, z) + 0.004 * e, z) for x in np.linspace(-0.18, 0.17 - 0.09 * (i % 2), 7)], 0.006, felt, srgb(0x66728A), nv=4, flat=0.3, up=(0, 1, 0)))
+    put("Puff", "Skin", *[ball("puff", O, q, k, felt, (1, 1, 1), 10, 7) for q, k in (((0, 0, 0), 0.85), ((0.75, 0.25, 0.1), 0.62), ((-0.60, 0.45, 0), 0.55), ((0.10, 0.85, -0.1), 0.50))])  # 湯気の つぶ
 
 
 # --- 毛 ---------------------------------------------------------------------
@@ -618,7 +720,7 @@ def coat(bone_name, p):
 
 
 # 部品ごとの、影を落としてくる骨 (書いていない骨は、自分の部品だけ)
-SHADE = {"Body": ("Body", "Tie", "Head"), "Tie": ("Body", "Tie", "Head"), "Head": ("Head", "BrowL", "BrowR", "LidL", "LidR", "Jaw"), "LidL": ("LidL", "Head"), "LidR": ("LidR", "Head"),
+SHADE = {"Body": ("Body", "Tie", "Head"), "Tie": ("Body", "Tie", "Head"), "Head": ("Head", "BrowL", "BrowR", "LidL", "LidR", "Jaw", "Glasses"), "LidL": ("LidL", "Head"), "LidR": ("LidR", "Head"),
          "FootL": ("FootL", "Body"), "FootR": ("FootR", "Body")}
 
 
@@ -654,7 +756,7 @@ BASE = {ORANGE: srgb(0xF08A2C), STRIPE: srgb(0x8A3C10), WHITE: srgb(0xFBF1E2), B
 
 def dress(name, o):
     """毛のある所を、なめらかな短い毛の 1 枚の面にする。しまは、まわりの点とならして、ふちをきれいにする"""
-    limit = {"Head": 22000, "Hand": 2600, "Brow": 900, "Tail": 1600}[name.rstrip("LR1234")]
+    limit = {"Head": 13500, "Hand": 2100, "Brow": 1000, "Tail": 1300}[name.rstrip("LR1234")]
     if tris(o) > limit:
         d = o.modifiers.new("d", "DECIMATE")
         d.ratio = limit / tris(o)
@@ -689,6 +791,9 @@ def main():
     total = 0
     for (bn, kind), objs in parts.items():
         o = join(f"{bn}_{kind}", objs)
+        if kind not in ("Cloth", "Pelt"):  # ほかの手ざわりは surface.js が貼るので、UV はいらない
+            while o.data.uv_layers:
+                o.data.uv_layers.remove(o.data.uv_layers[0])
         total += tris(o)
         print(f"[boss] {o.name:16s} tris={tris(o):6d}")
     for name, p in pivots.items():
