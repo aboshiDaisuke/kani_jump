@@ -134,6 +134,21 @@ void growTuft() {
 }
 `;
 
+/** 体の形も色も骨もちがう子 (ボス) の毛。面の向き・色の番号・骨の番号を、1 本ごとに持つ */
+const COAT_VERTEX_PARS = TUFT_VERTEX_PARS
+  .replaceAll(/\bi(Pos|Up|Face)\b/g, 't$1')
+  .replace('attribute vec3 tPos, tUp, tFace, iSize, iLook, iHatA, iHatB;', `attribute vec3 iPos, iUp, iFace, iSize, iLook, iSkin, iCoat;
+uniform mat4 uBones[ COAT_BONES ];
+uniform vec3 uCoat[ 12 ];
+varying vec3 vGap, vMid, vTip;`)
+  .replace(/void growTuft\(\) \{/, `$&
+  mat4 bone = uBones[ int( iCoat.y + 0.5 ) ];
+  vec3 tPos = ( bone * vec4( iPos, 1.0 ) ).xyz, tUp = mat3( bone ) * iUp, tFace = mat3( bone ) * iFace;
+  int dye = int( iCoat.x + 0.5 ) * 3;
+  vGap = uCoat[ dye ]; vMid = uCoat[ dye + 1 ]; vTip = uCoat[ dye + 2 ];`)
+  .replace(/vec3 skin = normalize\(.*\n/, 'vec3 skin = normalize( mat3( bone ) * iSkin );\n')
+  .replace(/float room = .*\n/, 'float room = 1.0;\n');
+
 const all = new Set(); // 作った材質ぜんぶ (画質の段が変わったら作り直す)
 /** 材質の仕上げ。いちばん軽い段のときだけ、光の計算を軽い物に差しかえる */
 function finish(m, key) {
@@ -147,8 +162,8 @@ function finish(m, key) {
   return m;
 }
 
-/** 毛糸の材質。色とゆれを 1 匹ごとに持つ。fuzz: 輪郭のふわふわした糸くず (半透明で重ねる) */
-function makeYarnMaterial(uniforms, fuzz) {
+/** 毛糸の材質。色とゆれを 1 匹ごとに持つ。fuzz: 輪郭のふわふわした糸くず (半透明で重ねる)。bones: ボスの毛のときの、骨の数 */
+function makeYarnMaterial(uniforms, fuzz, bones = 0) {
   const m = new THREE.MeshStandardMaterial({ map: assets.tex.tuft, roughness: 1, side: THREE.DoubleSide });
   if (fuzz) Object.assign(m, { transparent: true, depthWrite: false, forceSinglePass: true });
   else Object.assign(m, {
@@ -165,7 +180,7 @@ function makeYarnMaterial(uniforms, fuzz) {
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\n' + TUFT_VERTEX_PARS)
+      .replace('#include <common>', `#include <common>\n${bones ? COAT_VERTEX_PARS.replace('COAT_BONES', bones) : TUFT_VERTEX_PARS}`)
       .replace('#include <uv_vertex>', `#include <uv_vertex>
         growTuft();
         vMapUv = vAtlas;`)
@@ -179,7 +194,7 @@ function makeYarnMaterial(uniforms, fuzz) {
         #include <shadowmap_vertex>`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform vec3 uGap, uMid, uTip;
+        ${bones ? 'varying vec3 vGap, vMid, vTip;' : 'uniform vec3 uGap, uMid, uTip;'}
         varying vec4 vTuft;`)
       .replace('#include <map_fragment>', `
         vec4 yarn = texture2D( map, vMapUv );
@@ -215,10 +230,11 @@ function makeYarnMaterial(uniforms, fuzz) {
         deep *= mix( vec3( 1.0 ), dot( glow, vec3( 0.30, 0.59, 0.11 ) ) / max( glow, vec3( 0.0001 ) ), 0.65 * dusk );
         reflectedLight.directDiffuse *= deep;
         reflectedLight.indirectDiffuse *= deep;`);
+    if (bones) s.fragmentShader = s.fragmentShader.replaceAll(/\bu(Gap|Mid|Tip)\b/g, 'v$1');
     wrapLight(s, 0.5);
     addStageLight(s);
   };
-  return finish(m, `yarn-${fuzz}`);
+  return finish(m, `yarn-${fuzz}-${bones}`);
 }
 
 /** 毛の下地。影だけは毛の厚みのぶん太らせて落とす */
@@ -256,20 +272,20 @@ function makeFelt(params, fuzz = 0.5, grain = 0.8) {
 }
 
 /** 手足の縁にうっすら浮く毛羽。フェルトの絵の明るい繊維だけを、少しふくらませた面に重ねる */
-function makeFeltFuzz() {
-  const m = new THREE.MeshStandardMaterial({ color: FELT_RED, map: assets.tex.felt, roughness: 1, transparent: true, depthWrite: false });
+function makeFeltFuzz(params = { color: FELT_RED }, glow = 'vec3( 0.95, 0.22, 0.20 )') {
+  const m = new THREE.MeshStandardMaterial({ ...params, map: assets.tex.felt, roughness: 1, transparent: true, depthWrite: false });
   m.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = position + normal * 0.007;');
     s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `
       float fiber = texture2D( map, vMapUv * 0.9 ).r;
       float edge = 1.0 - abs( dot( normalize( vNormal ), normalize( vViewPosition ) ) );
-      diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.95, 0.22, 0.20 ), 0.35 );
+      diffuseColor.rgb = mix( diffuseColor.rgb, ${glow}, 0.35 );
       float thin = mix( 0.42, 0.72, smoothstep( 0.35, 0.95, edge ) ); // 外へいくほど、まばらに
       diffuseColor.a = smoothstep( thin, thin + 0.22, fiber ) * ( 0.12 + 0.60 * edge );
       ${SKIP_CLEAR}`);
     wrapLight(s, 0.5);
   };
-  return finish(m, 'felt-fuzz');
+  return finish(m, `felt-fuzz-${glow}`);
 }
 
 const EYE_FRAGMENT = /* glsl */ `
@@ -325,7 +341,7 @@ const EYE_FRAGMENT = /* glsl */ `
 `;
 
 /** 目玉。つやのある玉に黒目と、くっきりした映りこみを描く */
-function makeEyeMaterial(uniforms) {
+function makeEyeMaterial(uniforms, eye = EYE) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.10, metalness: 0, transparent: true }); // 縁の殻だけ少し透ける
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
@@ -337,13 +353,13 @@ function makeEyeMaterial(uniforms) {
         varying vec2 vLook;
         varying float vEyeId;`)
       .replace('#include <begin_vertex>', `
-        vec3 eyeC = vec3( uv.x < 0.5 ? -${EYE.x} : ${EYE.x}, ${EYE.y}, ${EYE.z} );
+        vec3 eyeC = vec3( uv.x < 0.5 ? -${eye.x} : ${eye.x}, ${eye.y}, ${eye.z} );
         vec3 eyeP = position - eyeC;
         vEyeId = uv.x;
-        vEyePos = eyeP / ${EYE.r};
+        vEyePos = eyeP / ${eye.r};
         // 真横から見たときは、手前の目の黒目が外がわへ転がって丸く見え、奥の目は手前の目のうしろに隠れる
         vec3 cam = ( inverse( modelMatrix ) * vec4( cameraPosition, 1.0 ) ).xyz;
-        float sideways = cam.x / length( vec2( cam.x, cam.z - ${EYE.z} ) );
+        float sideways = cam.x / length( vec2( cam.x, cam.z - ${eye.z} ) );
         float outward = uv.x < 0.5 ? - 1.0 : 1.0;
         float profile = smoothstep( 0.62, 0.97, abs( sideways ) );
         bool nearEye = sideways * outward > 0.0;
@@ -354,7 +370,7 @@ function makeEyeMaterial(uniforms) {
         vEyeCam = cam - transformed;`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-        #define SEAM_AXIS vec3( 0.0, ${Math.sin(EYE.tilt).toFixed(4)}, ${Math.cos(EYE.tilt).toFixed(4)} )
+        #define SEAM_AXIS vec3( 0.0, ${Math.sin(eye.tilt).toFixed(4)}, ${Math.cos(eye.tilt).toFixed(4)} )
         uniform vec3 uEyeMood, uBounce;
         uniform float uSpin;
         uniform mat3 normalMatrix;
@@ -365,7 +381,7 @@ function makeEyeMaterial(uniforms) {
           vec2 d = abs( p - c ) - h;
           return 1.0 - smoothstep( -soft, soft, max( d.x, d.y ) );
         }`)
-      .replace('#include <map_fragment>', EYE_FRAGMENT)
+      .replace('#include <map_fragment>', eye === EYE ? EYE_FRAGMENT : EYE_FRAGMENT.replace('vec3( 0.80, 0.22, 0.26 )', 'uBounce')) // 手足の赤がうつるのは、みくちゃんだけ
       .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
         radiance *= 0.05 + 0.5 * graze * graze; // 世界の映りこみは縁だけ強く (下で描く窓の光が主役)`)
       .replace('#include <emissivemap_fragment>', `
@@ -390,7 +406,7 @@ function makeEyeMaterial(uniforms) {
       .replace('#include <normal_fragment_maps>', 'normal = normalize( normal + 0.8 * ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );');
     wrapLight(s, 0.6);
   };
-  return finish(m, 'eye');
+  return finish(m, eye === EYE ? 'eye' : `eye-${eye.x}-${eye.y}`);
 }
 
 // ---------------------------------------------------------------------------
@@ -398,11 +414,11 @@ function makeEyeMaterial(uniforms) {
 // ---------------------------------------------------------------------------
 
 /** 点の表 (Roots / Hat_*_Fluff) と ふさの形 から、まとめて描ける 1 つの形を作る */
-function plant(tuft, table, from = 0, count = Infinity) {
+const TABLE = { iPos: 'position', iUp: '_up', iFace: '_face', iSize: '_size', iLook: '_look', iHatA: '_hata', iHatB: '_hatb' };
+function plant(tuft, table, from = 0, count = Infinity, src = TABLE) {
   const geo = new THREE.InstancedBufferGeometry();
   geo.index = tuft.index;
   for (const k of ['position', 'normal', 'uv']) geo.setAttribute(k, tuft.attributes[k]);
-  const src = { iPos: 'position', iUp: '_up', iFace: '_face', iSize: '_size', iLook: '_look', iHatA: '_hata', iHatB: '_hatb' };
   const to = Math.min(from + count, table.attributes.position.count);
   for (const [name, key] of Object.entries(src)) {
     const { array, itemSize } = table.attributes[key];
@@ -430,7 +446,7 @@ function prepare(gltf) {
   take('tuft', node.Tuft.material.map, node.Tuft.material.normalMap);
   take('felt', node.Mouth.material.map, node.Mouth.material.normalMap);
   take('straw', node.Hat_straw_Weave.material.map, node.Hat_straw_Weave.material.normalMap);
-  assets = { tex, hats: {}, core: {}, lib: {} };
+  assets = { tex, hats: {}, core: {}, lib: {}, tufts: { high: geo('Tuft'), low: geo('TuftLow') } };
 
   assets.bodyGeo = geo('Body');
   assets.eyeGeo = geo('Eyes');
@@ -473,6 +489,25 @@ function prepare(gltf) {
     });
   }
 }
+
+/**
+ * みくちゃんと同じ毛糸・フェルトで、ほかの子 (ボス) を作るための材料。loadMikuchan() のあとで使う
+ * coat(uniforms, 糸くずか, 骨の数): 毛の材質。plant(表, 'high' | 'low', 何本目から, 本数): 毛の形
+ * eye(uniforms, 場所と大きさ): 目玉の材質。eyeGeo・eyeAt は、みくちゃんの目玉の形と場所
+ */
+export const yarnKit = () => ({
+  felt: assets.lib.Soft,
+  feltFuzz: () => makeFeltFuzz({ vertexColors: true }, 'diffuseColor.rgb * 1.6 + 0.06'),
+  cloth: (map, normalMap) => makeFelt({ vertexColors: true, map, normalMap, normalScale: new THREE.Vector2(1.1, 1.1) }, 0.7, 1),
+  finish,
+  coat: makeYarnMaterial,
+  eye: makeEyeMaterial,
+  eyeGeo: assets.eyeGeo,
+  eyeAt: EYE,
+  plant: (table, tuft, from, count) => plant(assets.tufts[tuft], table, from, count, { iPos: 'position', iUp: '_up', iFace: '_face', iSize: '_size', iLook: '_look', iSkin: '_skin', iCoat: '_coat' }),
+  drop: (m) => { all.delete(m); m.dispose(); },
+  order: YARN_ORDER,
+});
 
 export function loadMikuchan(onProgress = () => {}) {
   loading ??= new GLTFLoader()

@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>ボスの撮影スタジオ</title>
+<!--
+  例: ?boss=gotanda&yaw=30&quality=high
+  yaw: 向き (度)。el: 見下ろす角度。zoom・y: 寄りと、見る高さ。light: studio / day / night
+  t: その秒数で止める (撮影用)。省くと動き続け、ドラッグで回せる
+-->
+<style>html, body { margin: 0; height: 100%; overflow: hidden; } canvas { display: block; }</style>
+</head>
+<body>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { loadMikuchan, createMikuchan } from '/src/mikuchan.js';
+import { loadBoss, createBoss } from '/src/boss.js';
+
+const q = new URLSearchParams(location.search);
+const get = (k, d) => q.get(k) ?? d;
+const num = (k, d) => Number(get(k, d));
+const id = get('boss', 'gotanda');
+const LIGHT = {
+  studio: { bg: 0xf3efe8, env: 0.45, sun: 2.3, color: 0xffffff, pos: [-2.2, 6, 4.5] },
+  day: { bg: 0x9fd4f5, env: 0.55, sun: 3.2, color: 0xfff0d8, pos: [4, 6, 2] },
+  night: { bg: 0x101830, env: 0.12, sun: 0.9, color: 0x9db8ff, pos: [-3, 6, 3] },
+}[get('light', 'studio')];
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.toneMapping = THREE.NeutralToneMapping;
+document.body.append(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(LIGHT.bg);
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = LIGHT.env;
+const sun = new THREE.DirectionalLight(LIGHT.color, LIGHT.sun);
+sun.position.set(...LIGHT.pos);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.radius = 5;
+sun.shadow.normalBias = 0.02;
+Object.assign(sun.shadow.camera, { left: -2.5, right: 2.5, top: 3, bottom: -1.5 });
+scene.add(sun);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.ShadowMaterial({ opacity: 0.22 }));
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+await loadMikuchan();
+await loadBoss(id);
+const boss = createBoss(id, { quality: get('quality', 'high') });
+scene.add(boss.root);
+if (q.has('miku')) { // 材料がそろっているか、並べて見る
+  const m = createMikuchan();
+  m.root.position.set(-1.75, 0, 0.3);
+  scene.add(m.root);
+  m.update(0.016);
+}
+
+const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 100);
+const place = (yaw = num('yaw', 0), el = num('el', 6), zoom = num('zoom', 1), y = num('y', 1.08)) => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  const d = 5.6 / zoom;
+  const [a, e] = [yaw, el].map(THREE.MathUtils.degToRad);
+  camera.position.set(Math.sin(a) * Math.cos(e) * d, y + Math.sin(e) * d, Math.cos(a) * Math.cos(e) * d);
+  camera.lookAt(0, y, 0);
+};
+const resize = () => { renderer.setSize(innerWidth, innerHeight); place(); };
+addEventListener('resize', resize);
+resize();
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 1.08, 0);
+
+/** 撮影用 */
+window.lab = {
+  boss, renderer,
+  shot(view = {}, pose = {}) {
+    place(view.yaw ?? 0, view.el ?? 6, view.zoom ?? 1, view.y ?? 1.08);
+    boss.update(0, pose);
+    renderer.render(scene, camera);
+    return renderer.info.render;
+  },
+};
+if (q.has('t')) lab.shot({ yaw: num('yaw', 0), el: num('el', 6), zoom: num('zoom', 1), y: num('y', 1.08) });
+else renderer.setAnimationLoop(() => { boss.update(1 / 60); controls.update(); renderer.render(scene, camera); });
+window.ready = true;
+</script>
+</body>
+</html>
