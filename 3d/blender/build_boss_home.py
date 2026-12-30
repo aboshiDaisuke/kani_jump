@@ -4,7 +4,7 @@
 
 らせんの巻き貝が、そのまま お城になっている。城は割れる部品ごとに骨を分けてある (Spire・TurL・TurR・MidF・MidL・MidR・Base)。
 Glass は手ざわりを付けない つるつるの所、Lamp は窓あかり。Crack〜 は、勝ち方の段が進むと見えるひび。
-Thigh・Shin・Upper・Palm・PalmT・Jaw・JawT・Cuff・Knob・Flag・Rubble と、道に出す Spikes・Pillar・Roller は、原点を付け根にして置く (骨ではない)。
+Thigh・Shin・Upper・Palm・PalmT・Jaw・JawT・Cuff・Knob・Flag・Rubble・Stalk・EyeCup・LidUp・LidLow と、道に出す Spikes・Pillar・Roller は、原点を付け根にして置く (骨ではない)。
 """
 
 import math
@@ -523,42 +523,69 @@ def shell_red(p, y0, y1):
     return mix(c, srgb(0xFFC08A), 0.75 * clamp((speckle(p, 16, 3) - 0.38) * 8) * k)
 
 
-def king_eyes(tree):
-    """老いた王の目。よろいのように かさなる まぶた、下の しわ、とげの生えた まゆ"""
-    r = 0.165
-    for s, k in ((-1, "L"), (1, "R")):
-        e = on(tree, s * 0.220, 0.985) * (1, 0, 1) + (0, 0.985, -r * 0.16)
-        bone("Lid" + k, e)
-        bone("Brow" + k, e + (0, r * 1.30, r * 0.2))
-        cap = lambda a, q, o: e + r * o * np.array((-math.cos(a), math.sin(a) * math.sin(q), math.sin(a) * math.cos(q)))
-        for bn, q0, q1, o1, nu, nv in (("Lid" + k, 0, 0.21, 1.120, 22, 4), ("Lid" + k, 0.17, 0.40, 1.095, 20, 4), ("Lid" + k, 0.36, 0.62, 1.070, 18, 4), ("Head", -0.24, -0.62, 1.060, 20, 5)):
+EYE = 0.160  # 目玉の半径 (home.js の EYE と同じ)
+
+
+def make_eyes():
+    """頭より高くのびる、目の柄。Stalk は付け根が原点で上へのびる。EyeCup・LidUp・LidLow は、目玉のまん中が原点"""
+    n, L = 25, 0.44
+    ts = np.linspace(0, 1, n)
+    rad = np.interp(ts, [0, 0.15, 0.55, 0.9, 1], [0.088, 0.078, 0.062, 0.064, 0.058]) + 0.0065 * np.cos(ts * TAU * 6)
+    o = tube("stalk", O, [(0, L * t, 0) for t in ts], rad, mats["Shiny"], RED, nv=13)
+    put("Stalk", "Skin", paint(o, lambda p: mix(mix(srgb(0x6A1A18), RED, 0.5 + 0.5 * math.cos(p[1] / L * TAU * 6)), RED_L, 0.55 * clamp(p[1] / L))))
+    # 目玉を うける 皿と、金の わ
+    r = EYE
+    prof = [(0.0, -r * 1.30), (0.058, -r * 1.28), (0.075, -r * 1.16), (0.100, -r * 1.02), (r * 0.76, -r * 0.84), (r * 0.70, -r * 0.76)]
+    cup = lathe("cup", O, prof, 20, mats["Shiny"], RED, closed=False)
+    put("EyeCup", "Skin", paint(cup, lambda p: mix(srgb(0x7C2214), RED_L, clamp((p[1] + r * 1.2) / (r * 0.9)))))
+    put("EyeCup", "Gold", tube("collar", O, [(math.sin(a) * 0.080, -r * 1.22, math.cos(a) * 0.080) for a in np.linspace(0, TAU, 22, endpoint=False)], 0.020, mats["Gold"], GOLD, nv=8, close=True))
+    for s in (-1, 1):  # まぶたの じく
+        put("LidUp", "Gold", ball("pin", O, (s * r * 1.15, 0, 0), (0.022, 0.032, 0.032), mats["Gold"], GOLD, 12, 8))
+    cap = lambda a, q, o1: r * o1 * np.array((-math.cos(a), math.sin(a) * math.sin(q), math.sin(a) * math.cos(q)))
+    for bn, plates in (("LidUp", ((0, 0.27, 1.125, 19, 4), (0.22, 0.52, 1.095, 18, 4), (0.47, 0.80, 1.065, 16, 4))), ("LidLow", ((-0.02, -0.30, 1.110, 19, 4), (-0.26, -0.56, 1.080, 17, 4)))):
+        for q0, q1, o1, nu, nv in plates:
             vs = [cap(math.pi * i / (nu - 1), math.pi * (q0 + (q1 - q0) * j / (nv - 1)), o1) for i in range(nu) for j in range(nv)]
             o = new_object("lid", vs, grid_faces(nu, nv), mats["Felt"])
             sol = o.modifiers.new("t", "SOLIDIFY")
-            sol.thickness, sol.offset = 0.022, 0
+            sol.thickness, sol.offset = 0.018, 0
             apply_modifiers(o)
             outward(o)
             o.data.shade_smooth()
 
             def color(p, q0=q0, q1=q1):
-                v = p - e
-                t = clamp((math.atan2(v[1], v[2]) / math.pi - q0) / (q1 - q0))
-                return mix(srgb(0xB8431F), srgb(0x5C1420), clamp(t * 1.3))
+                t = clamp((math.atan2(p[1], p[2]) / math.pi - q0) / (q1 - q0))
+                return mix(srgb(0xD9602C), srgb(0x6E1C1C), clamp(t * 1.25))
             put(bn, "Glass", paint(o, color))
-        A = np.linspace(0.04, math.pi - 0.04, 20)
-        put("Lid" + k, "Glass", tube("lash", O, [cap(a, 0, 1.125) for a in A], 0.017, mats["Felt"], INK, nv=7))
-        for q, o1, w in ((-0.24, 1.075, 0.012), (-0.36, 1.13, 0.013)):  # 目の下の しわ
-            put("Head", "Glass", tube("bag", O, [cap(a, q * math.pi, o1) for a in np.linspace(0.35, math.pi - 0.35, 16)], w * np.sin(np.linspace(0.25, math.pi - 0.25, 16)) + 0.002, mats["Felt"], srgb(0x5C1420), nv=7))
-        # まゆ。からの ひさしに、外へ行くほど長い とげ
-        c = pivots["Brow" + k]
-        z = lambda dx: on(tree, c[0] + dx, c[1])[2] - c[2]
-        path = spline([c + (-s * 0.140, -0.036, max(0.05, z(-s * 0.140) + 0.03)), c + (0, 0.014, max(0.05, z(0) + 0.035)), c + (s * 0.165, 0.010, z(s * 0.165) + 0.02)], 14)
-        put("Brow" + k, "Glass", tube("brow", O, path, np.interp(np.linspace(0, 1, 14), [0, 0.12, 0.5, 0.85, 1], [0.020, 0.052, 0.054, 0.040, 0.014]), mats["Felt"], INK, nv=11, flat=0.7, up=(0, 0, 1)))
-        for i, l in ((2, 0.050), (5, 0.075), (8, 0.095), (11, 0.115)):
-            q = np.linspace(0, 1, 6)
-            d = unit(np.array((s * (0.15 + 0.09 * i), 1.0, 0.10)))
-            o = tube("spike", O, [path[i] + d * (l + 0.03) * v + (s * 0.02 * v * v, 0, 0) for v in q], 0.036 * (1 - q) ** 0.8 + 0.002, mats["Felt"], INK, nv=9)
-            put("Brow" + k, "Glass", paint(o, lambda p, a=path[i], l=l: mix(INK, srgb(0xF0A060), clamp((np.linalg.norm(p - a) - 0.055) / l * 1.4))))
+    A = np.linspace(0.03, math.pi - 0.03, 22)
+    put("LidUp", "Glass", tube("edge", O, [cap(a, 0, 1.130) for a in A], 0.0165, mats["Felt"], srgb(0x5C1420), nv=8))
+    put("LidLow", "Glass", tube("edge", O, [cap(a, -0.02 * math.pi, 1.112) for a in A], 0.012, mats["Felt"], srgb(0x5C1420), nv=7))
+
+
+def make_mouth(tree):
+    """左右に ひらく、小さなハサミの口。おくは暗い"""
+    y0 = 0.605
+    vs = [on(tree, math.sin(a) * 0.118 * q, y0 + math.cos(a) * 0.070 * q, 0.006) for a in np.linspace(0, TAU, 24, endpoint=False) for q in (0.02, 0.5, 1)]
+    o = new_object("mouth", vs, grid_faces(24, 3, close_u=True), mats["Felt"])
+    if sum(g(f.normal)[2] for f in o.data.polygons) < 0:
+        o.data.flip_normals()
+    put("Head", "Shiny", paint(o, lambda p: srgb(0xC8405A) if p[1] < y0 - 0.030 else srgb(0x3A0A18)))
+    put("Head", "Glass", tube("lips", O, [on(tree, math.sin(a) * 0.120, y0 + math.cos(a) * 0.072, 0.006) for a in np.linspace(0, TAU, 28, endpoint=False)], 0.016, mats["Felt"], srgb(0x6E1C1C), nv=8, close=True))
+    for s, k in ((-1, "L"), (1, "R")):
+        h = bone("Mand" + k, on(tree, s * 0.150, y0 + 0.030, 0.012))
+        # 太い つめを 1 本ずつ。まん中で かみ合い、先は下を向く
+        path = spline([h + np.array(v) for v in ((s * 0.020, -0.004, -0.010), (-s * 0.040, 0.012, 0.040), (-s * 0.100, -0.012, 0.056), (-s * 0.138, -0.082, 0.050))], 13)
+        q = np.linspace(0, 1, 13)
+        c = tube("mandible", O, path, np.interp(q, [0, 0.35, 0.7, 1], [0.050, 0.060, 0.044, 0.004]), mats["Shiny"], RED, nv=13, flat=0.75)
+        put("Mand" + k, "Glass", paint(c, lambda p, h=h: mix(mix(RED, RED_L, 0.5), PEARL, clamp((h[1] - 0.018 - p[1]) / 0.035) * clamp((abs(p[0] - h[0]) - 0.05) / 0.03))))
+
+
+def strands(bn, path, thick, c0, c1, turns=10.0, n=3):
+    """よりあわせた ひげ"""
+    m = len(path)
+    put(bn, "Glass", tube("beard", O, path, thick * 0.92, mats["Shiny"], c0, nv=9, flat=0.8))
+    for k in range(n):
+        turn = np.linspace(0, turns, m) + k * TAU / n
+        put(bn, "Glass", tube("strand", O, path + np.stack([0.5 * np.cos(turn), np.cos(turn), 0.8 * np.sin(turn)], 1) * (thick * 0.62)[:, None], thick * 0.55, mats["Shiny"], c1 if k else c0, nv=5))
 
 
 def make_head():
@@ -568,14 +595,14 @@ def make_head():
     lumps = [ball("dome", O, (0, 0.70, 0.30), (0.500, 0.335, 0.400), None, (1, 1, 1), 40, 26),
              ball("jaw", O, (0, 0.55, 0.40), (0.400, 0.210, 0.330), None, (1, 1, 1), 32, 18)]
     for s in (-1, 1):
-        # 目の柄。顔から太く短く つき出す
-        lumps.append(tube("stalk", O, [(s * 0.200, 0.72, 0.34), (s * 0.212, 0.86, 0.385), (s * 0.220, 1.00, 0.41), (s * 0.220, 1.09, 0.41), (s * 0.220, 1.145, 0.41)], [0.20, 0.200, 0.198, 0.165, 0.08], None, (1, 1, 1), nv=22))
+        # 目の柄が出る、もり上がった穴
+        lumps.append(ball("socket", O, (s * 0.205, 0.915, 0.470), (0.135, 0.085, 0.130), None, (1, 1, 1), 22, 12))
         lumps.append(ball("cheek", O, (s * 0.335, 0.62, 0.40), (0.185, 0.165, 0.205), None, (1, 1, 1), 24, 14))
         # ほおの とげ
         for y, z, l in ((0.80, 0.30, 0.13), (0.68, 0.33, 0.15), (0.56, 0.34, 0.12)):
             q = np.linspace(0, 1, 6)
             lumps.append(tube("thorn", O, [(s * (0.42 + (l + 0.05) * t), y + 0.05 * t * t, z) for t in q], 0.062 * (1 - q) ** 0.8 + 0.010, None, (1, 1, 1), nv=12))
-    head = thin(blend(lumps, 0.018, 5), 5700)
+    head = thin(blend(lumps, 0.018, 5), 5100)
     tree = bvh_of([head])
 
     def color(p):
@@ -583,44 +610,32 @@ def make_head():
         c = mix(c, RED_L, 0.55 * clamp((0.70 - p[1]) / 0.2) * clamp((p[2] - 0.45) / 0.15) * clamp((0.34 - abs(p[0])) / 0.1))
         return mix(c, CREAM, clamp((abs(p[0]) - 0.545) / 0.045))
     put("Head", "Skin", paint(head, color))
-    king_eyes(tree)
-    grin(tree, "Head", 0.600, 0.250, 0.150, INK, teeth=6, lift=0.040, gold=4)
-    # 下の歯と、した
-    low = lambda u: 0.600 + 0.075 * u * u + 0.040 * u - 0.150 * max(0.0, 1 - u * u) ** 0.6
-    for u in (-0.42, -0.14, 0.14, 0.42):
-        a, t = on(tree, u * 0.25, low(u) + 0.004, 0.008), on(tree, u * 0.25, low(u) + 0.048, 0.020)
-        q = np.linspace(0, 1, 5)
-        put("Head", "Glass", tube("tooth", O, [a + (t - a) * v for v in q], 0.026 * (1 - q) ** 0.7 + 0.002, mats["Shiny"], srgb(0xF6E8C4), nv=8, flat=0.5, up=(0, 0, 1)))
+    for s, k in ((-1, "L"), (1, "R")):
+        e = bone("Eye" + k, (s * 0.205, 0.945, 0.485))
+        put("Head", "Glass", tube("socket", O, [e + (math.sin(a) * 0.092, 0.040 + 0.010 * math.cos(a * 5), math.cos(a) * 0.092) for a in np.linspace(0, TAU, 30, endpoint=False)], 0.024, mats["Felt"], srgb(0x6E1C1C), nv=9, close=True))
+    make_eyes()
+    make_mouth(tree)
     # 金で つないだ、古い傷
     for pts in ([(-0.470, 0.760), (-0.425, 0.715), (-0.455, 0.665), (-0.405, 0.620), (-0.425, 0.565)], [(-0.425, 0.715), (-0.375, 0.725)], [(-0.405, 0.620), (-0.360, 0.600)]):
         put("Head", "Gold", tube("mend", O, [on(tree, x, y, 0.002) for x, y in spline([(x, y, 0) for x, y in pts], len(pts) * 3)[:, :2]], 0.0095, mats["Gold"], GOLD, nv=6))
     # ほおの フジツボと、ひたいの つぶ
     for x, y, r in ((0.440, 0.605, 0.034), (0.405, 0.555, 0.024), (0.470, 0.660, 0.022), (-0.350, 0.505, 0.026)):
         barnacle("Head", on(tree, x, y), on(tree, x, y, 1) - on(tree, x, y), r)
-    for x, y in ((-0.035, 0.90), (0.040, 0.93), (0.005, 0.85), (-0.055, 0.83), (0.060, 0.84)):
+    for x, y in ((-0.035, 0.925), (0.040, 0.940), (0.005, 0.895), (-0.200, 0.835), (0.225, 0.842), (-0.255, 0.815), (0.290, 0.820)):
         put("Head", "Skin", ball("wart", O, on(tree, x, y), (0.017, 0.017, 0.012), mats["Shiny"], RED_L, 8, 6))
-    # 下から出る 2 本の牙
+    # 王さまの 長いひげ。両わきへ たれて、先が くるりと上がる
+    W0, W1 = srgb(0xFFF3DA), srgb(0xE3C99E)
     for s in (-1, 1):
-        r = on(tree, s * 0.165, 0.520, -0.01)
-        q = np.linspace(0, 1, 8)
-        put("Head", "Glass", tube("fang", O, [r + (s * 0.020 * t, 0.115 * t, 0.040 * math.sin(t * 2.2)) for t in q], 0.034 * (1 - q) ** 0.65 + 0.002, mats["Shiny"], srgb(0xFFFBEF), nv=12))
-    # 王さまの ひげ。先は くるりと上がる
-    for s in (-1, 1):
-        flat = [(-0.012, 0.744), (0.085, 0.748), (0.185, 0.712), (0.285, 0.708), (0.365, 0.755), (0.385, 0.825), (0.345, 0.858), (0.312, 0.828)]
-        path = spline([on(tree, s * x, y, 0.030) for x, y in flat], 26)
-        thick = 0.004 + 0.044 * np.sin(np.linspace(0.45, math.pi - 0.05, 26)) ** 0.9
-        put("Head", "Glass", tube("beard", O, path, thick * 0.92, mats["Shiny"], INK, nv=9, flat=0.8))
-        for k in range(3):  # よりあわせた 毛の すじ
-            turn = np.linspace(0, 10.0, 26) + k * TAU / 3
-            put("Head", "Glass", tube("strand", O, path + np.stack([0 * turn, np.cos(turn), 0.8 * np.sin(turn)], 1) * (thick * 0.62)[:, None], thick * 0.55, mats["Shiny"], srgb(0x35121A) if k else srgb(0x54241F), nv=5))
-    # あごひげ。金の わで たばねる
-    r = bone("Goat", on(tree, 0, 0.425, -0.02))
-    for k in range(3):
-        t = np.linspace(0, 1, 12)
-        a = t * 5 + k * TAU / 3
-        w = 0.030 * np.sin(np.clip(t * 1.05 + 0.12, 0, 1) * math.pi) ** 0.7
-        put("Goat", "Glass", tube("goat", O, np.stack([np.cos(a) * w * 0.7, -0.195 * t, np.sin(a) * w * 0.7 + 0.035 * np.sin(t * 2)], 1) + r, w * 0.8 + 0.003, mats["Shiny"], INK if k else srgb(0x54241F), nv=6))
-    put("Goat", "Gold", tube("ring", O, [r + (math.cos(a) * 0.036, -0.125, math.sin(a) * 0.036 + 0.033) for a in np.linspace(0, TAU, 16, endpoint=False)], 0.013, mats["Gold"], GOLD, nv=7, close=True))
+        flat = [(-0.014, 0.768), (0.080, 0.792), (0.180, 0.770), (0.275, 0.690), (0.365, 0.625), (0.455, 0.640), (0.480, 0.715), (0.435, 0.752), (0.405, 0.715)]
+        path = spline([on(tree, s * min(x, 0.44), y, 0.034) + (s * max(0, x - 0.44), 0, 0) for x, y in flat], 24)
+        strands("Head", path, 0.004 + 0.052 * np.sin(np.linspace(0.45, math.pi - 0.05, 24)) ** 0.9, W0, W1, 11)
+    # あごひげ。5 つの ふさを、金の わで たばねる
+    r = bone("Goat", on(tree, 0, 0.485, -0.02))
+    t = np.linspace(0, 1, 12)
+    for x, l, w in ((-0.105, 0.24, 0.042), (0.105, 0.24, 0.042), (-0.055, 0.32, 0.050), (0.055, 0.32, 0.050), (0.0, 0.40, 0.056)):
+        path = np.stack([x * (1 - 0.45 * t ** 1.5) + 0.012 * np.sin(t * 7 + x * 30), -l * t, 0.030 + 0.045 * np.sin(t * 2.4) + 0.020 * (x == 0)], 1) + r
+        strands("Goat", path, w * np.interp(t, [0, 0.25, 0.7, 1], [0.7, 1.0, 0.75, 0.06]), W0, W1, 6 + 4 * abs(x), 2)
+    put("Goat", "Gold", tube("ring", O, [r + (math.cos(a) * 0.092, -0.205 - 0.012 * math.sin(a), math.sin(a) * 0.062 + 0.076) for a in np.linspace(0, TAU, 24, endpoint=False)], 0.017, mats["Gold"], GOLD, nv=8, close=True))
     # しょっかく
     for s, k in ((-1, "L"), (1, "R")):
         r = bone("Ant" + k, (s * 0.375, 0.905, 0.36))
@@ -876,4 +891,4 @@ for (_, kind), objs in parts.items():
         for o in objs:
             while o.data.uv_layers:
                 o.data.uv_layers.remove(o.data.uv_layers[0])
-finish({"Head": ("Head", "BrowL", "BrowR", "LidL", "LidR", "Crown"), "LidL": ("LidL", "Head"), "LidR": ("LidR", "Head"), "Crown": ("Crown", "Head"), "Body": ("Body", "Head")})
+finish({"Head": ("Head", "Crown"), "Goat": ("Goat", "Head"), "MandL": ("MandL", "Head"), "MandR": ("MandR", "Head"), "Crown": ("Crown", "Head"), "Body": ("Body", "Head")})

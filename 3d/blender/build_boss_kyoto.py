@@ -78,39 +78,15 @@ def tassel(bn, p, size, color, cap=GOLD):
     put(bn, "Skin", reshape(o, lambda q: q * size + p - (0, 0.026 * size, 0)))
 
 
-def make_eyes(tree, x=0.222, y=1.445, r=0.142):
-    """紅をさした切れ長の目。上まぶたは 目じりが はね上がり、下まぶたも上がって、細く見える。まゆは 公家の丸まゆ"""
+def make_eyes(tree):
+    """糸目。線・まぶた・ひとみは bosses/kyoto.js が、この顔にそった 1 枚の面にかく。まゆは ひたいの高い所に、公家の まろまゆ"""
+    bone("Eyes", (0, 1.05, 0))
     for s, k in ((-1, "L"), (1, "R")):
-        e = on(tree, s * x, y) * (1, 0, 1) + (0, y, -r * 0.30)
-        bone("Lid" + k, e)
-        bone("Low" + k, e)
-        c = bone("Brow" + k, e + (0, r * 1.30, r * 0.2))
-        for name, way, big, nv in (("Lid", 1, 1.075, 13), ("Low", -1, 1.055, 8)):
-            nu = 28
-            vs = []
-            for i in range(nu):
-                for j in range(nv):
-                    a, q = math.pi * i / (nu - 1), way * math.pi * 0.62 * j / (nv - 1)
-                    vs.append(e + r * big * np.array((-math.cos(a), math.sin(a) * math.sin(q), math.sin(a) * math.cos(q))))
-            o = new_object("lid", vs, grid_faces(nu, nv), mats["Shiny"])
-            t = o.modifiers.new("t", "SOLIDIFY")
-            t.thickness, t.offset = 0.016, 0
-            apply_modifiers(o)
-            outward(o)
-            o.data.shade_smooth()
-            box_uv(o, FELT_SIZE)
-            # 紅は、まつげの きわが こく、上へ ぼける
-            put(name + k, "Shiny", paint(o, (lambda p: mix(RED_D, mix(RED, PINK, clamp((p[1] - e[1]) / r - 0.62)), clamp((p[1] - e[1]) / r * 2.6))) if way > 0 else (lambda p: mix(RED, WHITE, clamp((e[1] - p[1]) / r * 3.0 - 0.10)))))
-        ang = np.linspace(0.04, math.pi - 0.50, 20)
-        line = [e + r * 1.09 * np.array((-s * math.cos(a), 0, math.sin(a))) for a in ang]
-        wing = [e + r * np.array((s * 1.18, 0.07, 0.44)), e + r * np.array((s * 1.44, 0.24, 0.30)), e + r * np.array((s * 1.66, 0.50, 0.12))]
-        path = spline(line[::3] + wing, 34)
-        put("Lid" + k, "Shiny", tube("lash", O, path, np.interp(np.linspace(0, 1, 34), [0, 0.15, 0.6, 0.78, 1], [0.008, 0.017, 0.021, 0.020, 0.001]), mats["Shiny"], BLACK, nv=8))
-        put("Lid" + k, "Gold", tube("line", O, [e + r * 1.092 * np.array((-math.cos(a), math.sin(a) * math.sin(0.78), math.sin(a) * math.cos(0.78))) for a in np.linspace(0.35, math.pi - 0.35, 18)], 0.0055, mats["Gold"], GOLD, nv=5))
-        put("Low" + k, "Shiny", tube("lash", O, [e + r * 1.065 * np.array((-math.cos(a), 0, math.sin(a))) for a in np.linspace(0.05, math.pi - 0.05, 20)], 0.0105 * np.sin(np.linspace(0.12, math.pi - 0.12, 20)) ** 0.5, mats["Shiny"], BLACK, nv=6))
-        z = lambda dx: on(tree, c[0] + dx, c[1])[2] - c[2]
-        path = spline([c + (-s * 0.105, 0.012, max(0.05, z(-s * 0.105) + 0.018)), c + (-s * 0.020, 0.034, max(0.05, z(-s * 0.02) + 0.020)), c + (s * 0.090, 0.032, z(s * 0.09) + 0.012)], 14)
-        put("Brow" + k, "Shiny", tube("brow", O, path, 0.053 * np.sin(np.linspace(0.25, 2.98, 14)) ** 0.7 + 0.001, mats["Shiny"], BLACK, nv=16, flat=0.36, up=(0, 0, 1)))
+        xs, ys = np.linspace(0.045, 0.475, 26), np.linspace(1.330, 1.625, 17)
+        put("Eyes", "Skin", sheet([on(tree, s * x, y, 0.011) for x in xs for y in ys], 26, 17, WHITE, HC))
+        c = bone("Brow" + k, on(tree, s * 0.168, 1.640))
+        n = unit(on(tree, s * 0.168, 1.640, 0.1) - c)
+        put("Brow" + k, "Shiny", ball("brow", facing(c, n), (0, 0, 0), (0.054, 0.034, 0.015), mats["Shiny"], BLACK, 22, 12))
 
 
 # --- 顔 ---------------------------------------------------------------------
@@ -151,9 +127,6 @@ def make_head():
     make_eyes(tree)
     S = lambda pts, w, c=RED, out=0.006, **k: stroke("Head", tree, pts, w, c, HC, out=out, **k)
     for s in (-1, 1):
-        # 目じりから はね上がる くまどりと、目の下の ふちどり
-        S([(s * 0.330, 1.405), (s * 0.405, 1.470), (s * 0.440, 1.560)], [0.010, 0.032, 0.033, 0.026, 0.014, 0.0])
-        S([(s * 0.100, 1.335), (s * 0.215, 1.285), (s * 0.330, 1.330), (s * 0.392, 1.400)], [0.0, 0.020, 0.022, 0.0], n=22)
         # ほおの ひげもよう
         S([(s * 0.375, 1.300), (s * 0.470, 1.312), (s * 0.560, 1.338)], [0.0, 0.017, 0.019, 0.015, 0.008, 0.0])
         S([(s * 0.350, 1.232), (s * 0.440, 1.235), (s * 0.525, 1.258)], [0.0, 0.017, 0.019, 0.015, 0.008, 0.0])
@@ -161,11 +134,6 @@ def make_head():
         S([(s * 0.345, 1.700), (s * 0.420, 1.830), (s * 0.462, 1.985)], [0.0, 0.045, 0.064, 0.074, 0.076, 0.070, 0.058, 0.044, 0.028, 0.0], out=0.007, nv=7, n=24)
         for k, (x0, lean) in enumerate(((0.352, 0.050), (0.378, 0.055), (0.402, 0.045))):  # 耳の中の毛
             S([(s * x0, 1.680 - 0.004 * k), (s * (x0 + lean * 0.4), 1.745), (s * (x0 + lean), 1.830 + 0.025 * (k == 1))], [0.004, 0.017, 0.013, 0.0], CREAM, 0.012, n=9, nv=3)
-        # 紅に そえた金の線と、目の下の金の つぶ
-        S([(s * 0.120, 1.318), (s * 0.215, 1.262), (s * 0.345, 1.305)], [0.0, 0.006, 0.006, 0.0], GOLD, 0.007, n=16, nv=3, kind="Gold")
-        S([(s * 0.365, 1.430), (s * 0.440, 1.492), (s * 0.478, 1.590)], [0.0, 0.006, 0.006, 0.0], GOLD, 0.007, n=14, nv=3, kind="Gold")
-        for x, y, q in ((0.255, 1.232, 0.0125), (0.300, 1.246, 0.0105), (0.338, 1.266, 0.0085)):
-            put("Head", "Gold", ball("dot", O, on(tree, s * x, y, 0.002), q, mats["Gold"], GOLD, 10, 6))
     # ひたいの、ほのおの もよう
     S([(0, 1.500), (0, 1.560), (0, 1.660)], [0.0, 0.032, 0.0], n=18)
     for s in (-1, 1):
@@ -188,45 +156,22 @@ def make_head():
 
 
 def make_mouth(tree):
-    """長い鼻先に そって、ほおまで さけた ニヤリの口"""
+    """長い鼻先に そって、耳もとまで とどく 細い笑い線。歯は見せない"""
     axis = np.array((0, 0, 0.16))
 
-    def hit(a, y, out=0.0):
+    def hit(u, out=0.0):
+        a, y = 1.30 * u, 1.200 + 0.135 * abs(u) ** 2.2
         d = np.array((math.sin(a), 0, math.cos(a)))
         h, n, _, _ = tree.ray_cast(b(axis + (0, y, 0) + d * 2), b(-d))
         return g(h) + g(n) * out
-    ang = np.linspace(-1.36, 1.36, 121)
-    base = np.array([hit(a, 1.200) for a in ang])
-    arc = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(base, axis=0), axis=1))])
-    at = lambda u: float(np.interp((u + 1) / 2 * arc[-1], arc, ang))
-    top = lambda u: 1.200 + 0.095 * abs(u) ** 2.0
-    low = lambda u: top(u) - (0.056 + 0.050 * math.sin(math.pi * min(1, abs(u) * 1.2)) ** 2) * max(0.0, 1 - abs(u) ** 3.0) ** 0.8
-    us, rows = np.linspace(-1, 1, 81), np.linspace(-0.6, 1, 9)  # 0 = 下くちびる、1 = 上くちびる、マイナスは きばの分
-    grid = np.array([[hit(at(u), low(u) + (top(u) - low(u)) * v) for v in rows] for u in us])
-    for _ in range(14):  # 面のでこぼこを ならす。鼻先とほおの さかいで 折れないように
-        grid[1:-1] = (grid[:-2] + grid[1:-1] * 2 + grid[2:]) / 4
-    grid = (grid + grid[::-1] * (-1, 1, 1)) / 2
-    face = unit(np.cross(np.gradient(grid, axis=0), np.gradient(grid, axis=1)))
-    face[(face * (grid - (0, 1.2, 0.1))).sum(2) < 0] *= -1
-
-    def P(u, v, out):
-        i, j = (u + 1) / 2 * 80, (v + 0.6) / 1.6 * 8
-        a, c = min(79, max(0, int(i))), min(7, max(0, int(j)))
-        x, y = i - a, j - c
-        f = lambda q: (q[a, c] * (1 - x) + q[a + 1, c] * x) * (1 - y) + (q[a, c + 1] * (1 - x) + q[a + 1, c + 1] * x) * y
-        return f(grid) + unit(f(face)) * out
-    uu = np.linspace(-1, 1, 41)
-    put("Head", "Shiny", sheet([P(u, v, 0.010) for u in uu for v in np.linspace(0, 1, 4)], 41, 4, srgb(0x5A0C1C), np.array((0, 1.2, 0.2))))
-    ring = [P(u, 1, 0.012) for u in uu] + [P(u, 0, 0.012) for u in uu[::-1][1:-1]]
-    put("Head", "Shiny", tube("lips", O, ring, 0.0125, mats["Shiny"], BLACK, nv=7, close=True))
-    n = 11
-    for i in range(n):
-        u = -0.70 + 1.40 * i / (n - 1)
-        big = i in (2, 8)  # きば
-        w = 0.062
-        a, c, tip = P(u - w, 1, 0.016), P(u + w, 1, 0.016), P(u, -0.12 if big else 0.34, 0.046 if big else 0.026)
-        mid, k = (a + c) / 2, np.linspace(0, 1, 7)
-        put("Head", "Shiny", tube("tooth", O, [mid + (tip - mid) * q for q in np.linspace(0.0, 1, 7)], np.linalg.norm(c - a) / 2 * (1 - k ** 1.6) ** 0.9 + 0.002, mats["Shiny"], srgb(0xFFFDF4), nv=10, flat=0.42, up=tuple(P(u, 0.7, 1) - P(u, 0.7, 0))))
+    path = np.array([hit(u, 0.006) for u in np.linspace(-1, 1, 121)])
+    for _ in range(14):  # 鼻先とほおの さかいで 折れないように ならす
+        path[1:-1] = (path[:-2] + path[1:-1] * 2 + path[2:]) / 4
+    path = ((path + path[::-1] * (-1, 1, 1)) / 2)[::2]
+    put("Head", "Shiny", tube("smile", O, path, 0.0150 * np.sin(np.linspace(0.12, math.pi - 0.12, 61)) ** 0.4, mats["Shiny"], BLACK, nv=8))
+    # びっくりしたときと、本当に わらったときだけ あく口
+    c = bone("Gape", on(tree, 0, 1.176, -0.008))
+    put("Gape", "Shiny", ball("gape", O, c, (0.060, 0.036, 0.019), mats["Shiny"], srgb(0x5A0C1C), 22, 12), ball("tongue", O, c + (0, -0.013, 0.006), (0.036, 0.016, 0.016), mats["Shiny"], srgb(0xF0687E), 14, 8))
 
 
 def jewel(bn, m):
@@ -680,6 +625,5 @@ for objs in parts.values():  # 絵を貼らないので、UV は いらない (�
     for o in objs:
         while o.data.uv_layers:
             o.data.uv_layers.remove(o.data.uv_layers[0])
-HEAD = ("Head", "BrowL", "BrowR", "LidL", "LidR", "LowL", "LowR", "Hat")
-finish({"Head": HEAD, "Hat": ("Hat", "Head"), "LidL": ("LidL", "Head"), "LidR": ("LidR", "Head"), "LowL": ("LowL", "Head"), "LowR": ("LowR", "Head"), "Body": ("Body", "Head", "Bell"), "Bell": ("Bell",), "ArmL": ("ArmL", "Body"), "ArmR": ("ArmR", "Body"),
+finish({"Head": ("Head", "BrowL", "BrowR", "Hat"), "Hat": ("Hat", "Head"), "Eyes": (), "Body": ("Body", "Head", "Bell"), "Bell": ("Bell",), "ArmL": ("ArmL", "Body"), "ArmR": ("ArmR", "Body"),
         "LegL": ("LegL", "Body"), "LegR": ("LegR", "Body"), "FootL": ("FootL", "LegL"), "FootR": ("FootR", "LegR"), "Flame": (), "Spark": ()})

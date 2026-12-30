@@ -1,16 +1,30 @@
 // ヤドカリの おうさま (最後の海)。らせんの貝の お城を せおって、ずんずん迫る。負けに近づくたびに、城が 1 か所ずつ割れて なくなっていく。
-import { CanvasTexture, Color, Euler, Group, InstancedMesh, Matrix4, Mesh, Quaternion, Sprite, SpriteMaterial, Vector3 } from 'three';
+import { CanvasTexture, Color, Euler, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Quaternion, SphereGeometry, Sprite, SpriteMaterial, Vector2, Vector3 } from 'three';
 import { toyKit } from '../mikuchan.js';
 import { near, mix } from './ease.js';
 import { createLimb } from './limb.js';
 
 const bones = {
-  Body: null, Head: 'Body', BrowL: 'Head', BrowR: 'Head', LidL: 'Head', LidR: 'Head', AntL: 'Head', AntR: 'Head', Crown: 'Head', Goat: 'Head',
+  Body: null, Head: 'Body', EyeL: 'Head', EyeR: 'Head', MandL: 'Head', MandR: 'Head', AntL: 'Head', AntR: 'Head', Crown: 'Head', Goat: 'Head',
   Cape: 'Body', House: 'Body', Base: 'House', CrackB: 'House', MidF: 'House', CrackF: 'MidF', MidL: 'House', MidR: 'House',
   Spire: 'House', TurL: 'House', TurR: 'House', Tail: 'House', Mini: 'Body',
   CrackS: 'Spire', CrackL: 'MidL', CrackR: 'MidR',
 };
-const face = { lid: [-0.46, 0.42], brow: [0.46, 0.03] };
+const EYE = 0.160; // 目玉の半径 (build_boss_home.py と同じ)
+const JOINTS = 6; // 目の柄の骨の数
+/**
+ * 目の柄の形 [外への開き, 前への倒し, とちゅうからの 外への曲がり, 前への曲がり] (度)、sink: 頭へ ひっこむ深さ (m)、
+ * lid: [上まぶた, 下まぶた] (0 = 全開、1 = とじる)、pupil: ひとみの [横, 縦]
+ */
+const GAZE = {
+  proud: { stalk: [15, 8, -14, -4], sink: 0, lid: [0.50, 0.12], pupil: [0.56, 0.24] }, // いばった 半目
+  glare: { stalk: [7, 30, -4, -22], sink: 0, lid: [0.40, 0.34], pupil: [0.60, 0.15] }, // 両方そろって にらむ
+  rage: { stalk: [5, 16, -2, -6], sink: 0, lid: [0.02, 0.02], pupil: [0.62, 0.27] }, // かっと見ひらく
+  fret: { stalk: [24, 10, 26, 14], sink: 0.05, lid: [0.16, 0.05], pupil: [0.34, 0.17] },
+  shock: { stalk: [8, 4, 0, 0], sink: 0.29, lid: [0, 0], pupil: [0.24, 0.13] }, // 貝のように ひっこむ
+  daze: { stalk: [-58, 20, -4, 0], sink: 0, lid: [0.34, 0.10], pupil: [0.42, 0.20] }, // からまる
+  kind: { stalk: [17, 10, -8, 8], sink: 0.03, lid: [0.12, 0.40], pupil: [0.52, 0.50] },
+};
 const D = Math.PI / 180;
 const clamp = (v) => Math.min(1, Math.max(0, v));
 const UP = new Vector3(0, 1, 0);
@@ -113,7 +127,43 @@ function lampOf(base) {
   return lamp;
 }
 
-function rig({ bones, eyeUniforms, geoOf, material, piece }) {
+/** つやのある目玉。横に長い ひとみを、金の輪が ふちどる。夜でも見えるように、すこし自分の色で光る */
+function eyeball() {
+  const u = { uPupil: { value: new Vector2(0.56, 0.24) }, uRage: { value: 0 } };
+  const m = new MeshStandardMaterial({ roughness: 0.30, metalness: 0 });
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, u);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBall;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vBall = position;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+        varying vec3 vBall;
+        uniform vec2 uPupil;
+        uniform float uRage;
+        float oval( vec2 p, vec2 r ) {
+          float k = max( length( p / r ), 1e-3 );
+          return ( k - 1.0 ) * k / max( length( p / ( r * r ) ), 1e-3 );
+        }`)
+      .replace('#include <map_fragment>', `
+        vec3 n = normalize( vBall );
+        float d = oval( n.xy, uPupil );
+        float ring = oval( n.xy, uPupil + 0.13 );
+        float line = oval( n.xy, uPupil + 0.155 );
+        if ( n.z < 0.0 ) d = ring = line = 1.0;
+        float w = fwidth( d ) * 0.8 + 1e-4;
+        vec3 white = mix( vec3( 0.86, 0.96, 0.86 ), vec3( 0.34, 0.66, 0.58 ), smoothstep( 0.95, 0.10, n.z ) );
+        vec3 gold = mix( vec3( 1.0, 0.72, 0.10 ), vec3( 0.86, 0.36, 0.02 ), smoothstep( -0.09, 0.0, ring ) );
+        gold = mix( gold, vec3( 1.0, 0.16, 0.02 ), uRage ); // おこると、輪が 赤く焼ける
+        vec3 dark = mix( vec3( 0.050, 0.006, 0.030 ), vec3( 0.20, 0.03, 0.09 ), smoothstep( 0.10, -0.25, n.y ) );
+        vec3 c = mix( white, vec3( 0.26, 0.10, 0.03 ), 1.0 - smoothstep( - w, w, line ) );
+        c = mix( c, gold, 1.0 - smoothstep( - w, w, ring ) );
+        c = mix( c, dark, 1.0 - smoothstep( - w, w, d ) );
+        diffuseColor.rgb = c;`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * 0.28;');
+  };
+  return { m: toyKit().finish(m, 'king-eye'), u };
+}
+
+function rig({ bones, geoOf, material, piece }) {
   const root = bones.Body.parent;
   const stage = new Group(); // 登場のときに、砂の下から まるごと せり上がる
   root.add(stage.add(bones.Body));
@@ -142,6 +192,24 @@ function rig({ bones, eyeUniforms, geoOf, material, piece }) {
     arm.add(claw);
     bones.Body.add(arm);
     return { s, big, arm, claw, hinge, now: [48, 66, 12, 14], speed: [0, 0, 0, 0] };
+  });
+  // 長い柄の先に 飛び出した目。左右べつべつに 動き、しなって おくれる
+  const ballGeo = new SphereGeometry(EYE, 36, 24);
+  const eyes = [-1, 1].map((s) => {
+    const stalk = createLimb(geoOf('Stalk'), material('Skin', 'Stalk'), JOINTS);
+    stalk.root.rotation.order = 'ZXY';
+    bones[s < 0 ? 'EyeL' : 'EyeR'].add(stalk.root);
+    const cup = piece('EyeCup');
+    cup.position.y = 0.44 / JOINTS + EYE * 1.18;
+    stalk.bones[JOINTS - 1].add(cup);
+    const { m, u } = eyeball();
+    const ball = new Mesh(ballGeo, m);
+    ball.castShadow = ball.receiveShadow = true;
+    const [up, low] = [piece('LidUp'), piece('LidLow')];
+    const head = new Group().add(ball, up, low); // 柄が曲がっても、顔は前を向く
+    cup.add(head);
+    // now・speed: [外, 前, 外の曲がり, 前の曲がり, 深さ] の ばね
+    return { s, stalk, head, ball, up, low, m, u, now: [15, 8, -14, -4, 0], speed: [0, 0, 0, 0, 0], lid: [0.5, 0.12], look: [0, 0], pupil: [0.56, 0.24], trail: Array(JOINTS).fill(0) };
   });
   // 小さいハサミに はさんで見せる、つぎの とげ貝
   const spikes = piece('Spikes');
@@ -201,7 +269,7 @@ function rig({ bones, eyeUniforms, geoOf, material, piece }) {
     }
   }
 
-  const st = { time: 0, step: 0, stride: 0.3, go: 0, roar: 0, up: 0, down: 0, trick: 'critter', act: 'critter', landed: true, dizzy: 0, kind: 0, mini: 0, enter: 1, jolt: 0, lagX: 0, lagZ: 0, bare: 0, look: 0, crown: 0, hurt: 0, spill: 0, foot: 0, rise: 0 };
+  const st = { time: 0, step: 0, stride: 0.3, go: 0, roar: 0, up: 0, down: 0, trick: 'critter', act: 'critter', landed: true, dizzy: 0, kind: 0, mini: 0, enter: 1, jolt: 0, lagX: 0, lagZ: 0, bare: 0, crown: 0, lagV: 0,  hurt: 0, spill: 0, foot: 0, rise: 0 };
   const broken = BREAKS.map((b) => {
     const bone = bones[b.name];
     return { ...b, bone, t: -1, down: false, at: b.at, p: new Vector3(), v: new Vector3(), r: new Vector3(), tall: bone.userData.rest.y + bones.House.userData.rest.y + bones.Body.userData.rest.y };
@@ -211,7 +279,7 @@ function rig({ bones, eyeUniforms, geoOf, material, piece }) {
   const e = new Euler();
   const m4 = new Matrix4();
   const lean = [0, 0, 0, 0];
-  const restPupil = eyeUniforms.uPupil.value.clone();
+  const [q2, q3] = [new Quaternion(), new Quaternion()];
   let wasLite = toyKit().isLite();
 
   function setArm(a, p) { // どちらも体から見た向きで決める
@@ -306,7 +374,6 @@ function rig({ bones, eyeUniforms, geoOf, material, piece }) {
     const { dizzy: d, kind: k, go } = st;
     const down = d * (1 - k);
     const calm = (1 - d) * (1 - k);
-    const open = Math.max(d, k, hurt);
     const steps = kind ? 7 : Math.max(level * 2, Math.floor(stuck * 6 + 0.01));
     crumble(dt, steps, speed);
     st.mini = near(st.mini, kind ? 1 : 0, 7, dt);
@@ -495,20 +562,61 @@ function rig({ bones, eyeUniforms, geoOf, material, piece }) {
     rubble.visible = any;
     if (any) rubble.instanceMatrix.needsUpdate = true;
 
-    for (const [s, name] of [[-1, 'L'], [1, 'R']]) {
-      const blink = open < 0.1 && Math.sin(t * 0.9) > 0.997 ? 1 : 0;
-      const wide = Math.max(open, 0.55 * worry);
-      const glare = 0.13 * angry + 0.10 * Math.max(st.up, st.roar) * calm;
-      bones[`Lid${name}`].rotation.set(mix(mix(face.lid[0] + glare, -1.25, wide), 0.5, blink), 0, s * face.lid[1] * (1 - wide));
-      const brow = bones[`Brow${name}`];
-      brow.rotation.z = s * mix(face.brow[0] + 0.10 * angry, -0.25, wide);
-      brow.position.y = brow.userData.rest.y - mix(face.brow[1] + 0.02 * angry, -0.05, wide) + 0.012 * Math.max(st.roar, angry) * Math.sin(t * 17);
-      bones[`Ant${name}`].rotation.set(0.10 * Math.sin(t * 3 + s) + 0.12 * go * Math.sin(beat * 2 - 1) + 2.4 * dragX - 0.5 * hurt, 0, s * (0.08 * Math.sin(t * 2.4 + s * 0.7) - 0.45 * down - 0.18 * worry) + 1.6 * dragZ);
+    // 目。ふだんは、片方が こっちを見て、片方は よそ見
+    const face = k > 0.5 ? 'kind' : d > 0.5 ? 'daze' : hurt > 0.15 || st.enter < 0.72 ? 'shock' : Math.max(st.up, ready) > 0.2 || hold > 0.3 ? 'glare' : worry > 0.5 ? 'fret' : angry > 0.6 ? 'rage' : 'proud';
+    const g = GAZE[face];
+    const turnY = bones.Head.rotation.y;
+    const swayX = (st.lagV - turnY) * 60; // 頭のふりに おくれる
+    st.lagV = near(st.lagV, turnY, 4, dt);
+    const [n, stiff] = [Math.max(1, Math.ceil(dt / 0.009)), face === 'shock' ? 620 : 120];
+    for (const y of eyes) {
+      const { s } = y;
+      const slow = t * (s < 0 ? 0.9 : 1.15) + s;
+      const free = face === 'proud' || face === 'fret' ? 1 : 0.25;
+      const to = [
+        g.stalk[0] + free * 5 * Math.sin(slow * 1.3) - s * swayX - s * dragZ * 90,
+        g.stalk[1] + free * 5 * Math.sin(slow * 1.7 + 1) + 5 * go * Math.sin(beat * 2 - 1) + dragX * 120 + (face === 'daze' ? -s * 13 : 0),
+        g.stalk[2] + free * 9 * Math.sin(slow) + (face === 'daze' ? 9 * Math.sin(t * 3.4 + s) : 0) + (face === 'kind' ? 13 * s * Math.sin(t * 5) : 0),
+        g.stalk[3] + free * 8 * Math.sin(slow * 1.1 + 2) + (face === 'rage' ? 2.5 * Math.sin(t * 43 + s) : 0),
+        g.sink,
+      ];
+      for (let i = 0; i < n; i++) {
+        for (let j = 0; j < 5; j++) {
+          const hard = j > 1 ? stiff : stiff * 1.6;
+          y.speed[j] += ((to[j] - y.now[j]) * hard - y.speed[j] * Math.sqrt(hard) * 0.62) * (dt / n);
+          y.now[j] += y.speed[j] * (dt / n);
+        }
+      }
+      const { root: base, bones: chain } = y.stalk;
+      base.rotation.set(y.now[1] * D, 0, -s * y.now[0] * D);
+      base.position.set(0, -Math.max(-0.05, y.now[4]), 0).applyQuaternion(base.quaternion); // 柄の向きに ひっこむ
+      q2.copy(base.quaternion);
+      chain.forEach((b, j) => { // 先へ行くほど、おくれて しなる
+        y.trail[j] = j ? near(y.trail[j], y.trail[j - 1], 26, dt) : y.now[2];
+        b.rotation.set(j ? (y.now[3] / (JOINTS - 1)) * D : 0, 0, j ? (-s * y.trail[j] * D) / (JOINTS - 1) : 0);
+        q2.multiply(b.quaternion);
+      });
+      // どこを見るか。ふだん右は こっち、左は きょろきょろ。ためで両方そろう
+      const wander = s < 0 ? [-0.66 + 0.30 * Math.sin(t * 0.8), 0.10 * Math.sin(t * 1.3)] : [0.16 * (Math.sin(t * 0.5) > 0.8 ? 3 : 0), 0.06];
+      const aim = face === 'proud' ? wander : face === 'fret' ? [0.45 * Math.sign(Math.sin(t * 5 + s)), -0.1] : face === 'daze' ? [0.55 * Math.sin(t * 6 * s), 0.45 * Math.cos(t * 6 * s)] : [-0.10 * s * (face === 'glare' ? 1 : 0), face === 'glare' ? 0.10 : 0];
+      const quick = face === 'daze' ? 30 : 13;
+      aim.forEach((v, i) => { y.look[i] = near(y.look[i], v, quick, dt); });
+      y.ball.rotation.set(y.look[1], y.look[0] * 0.8, 0);
+      const back = face === 'fret' && s > 0 ? 1.0 * peek : 0; // 片目だけ お城を ふりかえる
+      q3.setFromEuler(e.set(0.06 + 0.10 * (face === 'glare' ? 1 : 0), s * 0.10 + y.look[0] * 0.35 + back, -s * 0.05 * y.now[0] * D * 8 + (face === 'daze' ? 0.25 * Math.sin(t * 3.4 + s) : 0)));
+      y.head.quaternion.copy(q2.invert().multiply(q3));
+      const wink = face === 'proud' && Math.sin(t * 0.9 + s * 1.4) > 0.985 ? 1 : 0; // まばたきも べつべつ
+      g.lid.forEach((v, i) => { y.lid[i] = near(y.lid[i], wink ? [0.86, 0.32][i] : v, wink ? 30 : 16, dt); });
+      y.up.rotation.x = mix(-1.15, 0.72, y.lid[0]);
+      y.low.rotation.x = mix(0.85, -0.55, y.lid[1]);
+      g.pupil.forEach((v, i) => { y.pupil[i] = near(y.pupil[i], v, face === 'shock' ? 40 : 14, dt); });
+      y.u.uPupil.value.fromArray(y.pupil);
+      y.u.uRage.value = near(y.u.uRage.value, face === 'rage' ? 1 : 0, 6, dt);
+      bones[s < 0 ? 'AntL' : 'AntR'].rotation.set(0.10 * Math.sin(t * 3 + s) + 0.12 * go * Math.sin(beat * 2 - 1) + 2.4 * dragX - 0.5 * hurt, 0, s * (-0.42 + 0.08 * Math.sin(t * 2.4 + s * 0.7) - 0.45 * down - 0.18 * worry) + 1.6 * dragZ);
+      // 口のハサミ。左右に ひらいて、かちかち鳴らす
+      const chew = Math.max(0, Math.sin(t * (angry > 0.5 || st.roar > 0.5 ? 15 : 3.2))) * (0.12 + 0.30 * Math.max(angry, st.roar));
+      bones[s < 0 ? 'MandL' : 'MandR'].rotation.set(0, 0, s * (0.10 + chew + 0.75 * Math.max(hurt, 0.8 * hold, ready, bang * 0.8) + 0.45 * down + 0.4 * worry * Math.abs(Math.sin(t * 12)) + 0.35 * k * Math.abs(Math.sin(t * 5))));
     }
-    st.look = near(st.look, 0.045 * peek + 0.02 * calm * Math.sin(t * 0.8) * (1 - st.up), 12, dt);
-    eyeUniforms.uPupil.value.set(restPupil.x + st.look, restPupil.y, restPupil.z + st.look, restPupil.w);
-    eyeUniforms.uEyeMood.value.set(k, Math.max(hurt * (1 - d), 0.3 + 0.35 * angry) * calm, down);
-    eyeUniforms.uSpin.value = (t * 0.9) % 1;
     // カニの あわ。おこったときと、目を回したときに ぶくぶく出る
     const bubbly = Math.max(st.roar, angry * 0.8, down, 0.9 * st.up * calm);
     for (const { p, i, side: s } of foam) {
@@ -523,6 +631,11 @@ function rig({ bones, eyeUniforms, geoOf, material, piece }) {
     flags.forEach((l) => l.dispose());
     [...puffs, ...foam].forEach(({ p }) => p.material.dispose());
     rubble.dispose();
+    ballGeo.dispose();
+    for (const { stalk, m } of eyes) {
+      stalk.dispose();
+      toyKit().drop(m);
+    }
   };
   return act;
 }
@@ -561,8 +674,6 @@ export default {
   },
   sway: 0.8,
   bones,
-  glow: 0xe07a3c,
-  eye: { r: 0.165, tilt: 0.087, glint: '0.13' },
   drops: {
     low: { bone: 'Spikes', size: 1, from: [-2.8, 3.4] },
     critter: { make: nipper, rise: 1.6 }, // rise: 砂の中から出てくる高さ

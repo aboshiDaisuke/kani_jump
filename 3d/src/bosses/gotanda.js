@@ -1,11 +1,11 @@
 // ネコ部長 (五反田)。こちらへ走ってきながら、書類とはんこを投げる。
-import { Color, Vector3 } from 'three';
+import { Color, DoubleSide, MeshBasicMaterial, Vector3 } from 'three';
 import { near, mix } from './ease.js';
 
 /** 骨 → 親 */
 const bones = {
-  Body: null, Tie: 'Body', Note: 'Body', Head: 'Body', Jaw: 'Head', Glasses: 'Head', Anger: 'Head', WhiskL: 'Head', WhiskR: 'Head',
-  BrowL: 'Head', BrowR: 'Head', LidL: 'Head', LidR: 'Head',
+  Body: null, Tie: 'Body', Note: 'Body', Head: 'Body', Jaw: 'Head', Glasses: 'Head', Lens: 'Glasses', Anger: 'Head', WhiskL: 'Head', WhiskR: 'Head',
+  EyeL: 'Head', EyeR: 'Head', JoyL: 'Head', JoyR: 'Head', Frown: 'Head', Smile: 'Head',
   ArmL: 'Body', ForeL: 'ArmL', HandL: 'ForeL', Papers: 'HandL',
   ArmR: 'Body', ForeR: 'ArmR', HandR: 'ForeR', Stamp: 'HandR',
   Tail1: 'Body', Tail2: 'Tail1', Tail3: 'Tail2', Tail4: 'Tail3',
@@ -17,10 +17,42 @@ const DOWN = { ArmR: [0, -1.05, 0.1], ForeR: [0, 0, 0.1], HandR: [-0.3, 0, 0] };
 const TOSS = { ArmL: [-1.7, 0.1, -0.5], ForeL: [-0.6, 0.1, 0], HandL: [0.5, 0, 0] }; // 書類をほうり上げる
 const WAVE = { ArmL: [0, 0, -1.25], ForeL: [0, 0, -0.55], HandL: [0, 0, 0] }; // 書類をしまって、あいた手をふる
 
-/** いつもの顔。敵なので、どの子も悪そうな目つきにする。lid: まぶたの [開き, つり上がり]、brow: まゆの [つり上がり, 下げる高さ]、pupil: 黒目の小ささ (0〜1) */
 const COCK = { ArmL: [0.55, 0.35, 0.15], ForeL: [-1.25, 0.3, 0], HandL: [0.9, 0, 0] }; // 書類を、わきへ引いて ためる
 const READ = { ArmL: [-0.45, 0.45, 0.05], ForeL: [-0.90, 0.25, 0], HandL: [1.2, 0, 0], ArmR: [0.1, -0.1, 0.12], ForeR: [0, 0, 0.1], HandR: [-0.1, 0, 0] }; // 登場: 書類を読んでいる
-const face = { lid: [-0.44, 0.36], brow: [0.40, 0.030], pupil: 0.30 };
+
+// めがねのレンズ。白く光って、目が見えない。光の帯が流れる。怒ると赤く、目を回すと うずまきになる
+const LENS = [0.245, 1.63, 0.215]; // [横, 高さ, 半径]。Blender の側の LENS・LENS_R と同じ
+const lensLook = { uFlow: { value: 0 }, uFlash: { value: 0 }, uMad: { value: 0 }, uDizzy: { value: 0 }, uTurn: { value: 0 } };
+let lens = null;
+const lensGlass = () => (lens ??= (() => {
+  const m = new MeshBasicMaterial({ side: DoubleSide, toneMapped: false });
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, lensLook);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vLens; varying float vSide;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vSide = position.x < 0.0 ? - 1.0 : 1.0;
+        vLens = ( position.xy - vec2( vSide * ${LENS[0].toFixed(3)}, ${LENS[1].toFixed(3)} ) ) / ${LENS[2].toFixed(3)};`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vLens; varying float vSide; uniform float uFlow, uFlash, uMad, uDizzy, uTurn;')
+      .replace('#include <color_fragment>', /* glsl */ `
+        float lensR = length( vLens ), lensA = vLens.x * 0.86 + vLens.y * 0.50; // ななめの帯の向き
+        float soft = fwidth( lensA ) + 0.02;
+        #define BAND( at, w ) ( 1.0 - smoothstep( ( w ) - soft, ( w ) + soft, abs( lensA - ( at ) ) ) )
+        float run = fract( uFlow ) * 5.0 - 2.5;
+        float shine = max( max( BAND( - 0.36, 0.17 ), BAND( - 0.02, 0.06 ) ), max( BAND( run, 0.20 ), BAND( run + 0.36, 0.06 ) ) );
+        float deep = smoothstep( 1.0, - 0.9, vLens.y + 0.3 * vLens.x );
+        vec3 calm = mix( vec3( 0.80, 0.93, 1.0 ), vec3( 0.36, 0.62, 0.84 ), deep );
+        vec3 rage = mix( vec3( 1.0, 0.10, 0.03 ), vec3( 0.55, 0.0, 0.01 ), deep );
+        vec3 lensColor = mix( mix( calm, rage, uMad ), mix( vec3( 1.0 ), vec3( 1.0, 0.24, 0.10 ), uMad ), shine );
+        lensColor = mix( lensColor, mix( vec3( 1.0 ), vec3( 1.0, 0.30, 0.14 ), uMad ), uFlash * ( 1.0 - 0.35 * lensR * lensR * uMad ) );
+        float coil = fract( lensR * 2.4 - vSide * atan( vLens.y, vLens.x ) / 6.28318 - uTurn );
+        float edge = fwidth( lensR ) * 2.4 + 0.02;
+        float swirl = smoothstep( 0.25 - edge, 0.25 + edge, abs( coil - 0.5 ) );
+        lensColor = mix( lensColor, mix( vec3( 0.03, 0.05, 0.16 ), vec3( 0.95, 0.98, 1.0 ), swirl ), uDizzy );
+        diffuseColor.rgb = lensColor * ( 1.0 - 0.30 * smoothstep( 0.86, 1.0, lensR ) );`);
+  };
+  m.customProgramCacheKey = () => 'gotanda-lens';
+  return m;
+})());
 
 const ease = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** 遅れてついてくる物。行きすぎて、もどる */
@@ -59,11 +91,12 @@ function blush(meshes) {
   return { paint, dispose: () => paint(0) };
 }
 
-function rig({ bones, eyeUniforms, piece }) {
-  const st = { time: 0, phase: 0, roar: 0, run: 0, up: 0, down: 0, toss: 0, hurt: 0, dizzy: 0, kind: 0, wind: 0, mad: 0, stuck: 0, leaf: 0, puff: 0, };
+function rig({ bones, piece }) {
+  const st = { time: 0, phase: 0, roar: 0, run: 0, up: 0, down: 0, toss: 0, hurt: 0, dizzy: 0, kind: 0, wind: 0, shine: 0, mad: 0, stuck: 0, leaf: 0, puff: 0, drop: 0, flow: 0 };
   const lag = { tieX: spring(75, 5), tieZ: spring(75, 5), headX: spring(120, 11), headZ: spring(110, 10), slip: spring(80, 6), tail: spring(26, 4), tailX: spring(30, 4), whisk: spring(160, 7), note: spring(60, 4), pile: spring(120, 6), bump: spring(150, 9) };
   const room = bones.Body.parent;
-  const flush = blush([bones.Head, bones.LidL, bones.LidR].map((b) => b.children.find((o) => o.isMesh && (b !== bones.Head || o.geometry.attributes.uv))));
+  for (const o of bones.Lens.children) Object.assign(o, { material: lensGlass(), castShadow: false, receiveShadow: false });
+  const flush = blush([bones.Head.children.find((o) => o.isMesh && o.geometry.attributes.uv)]);
   /** 骨を、from から to へ k だけ動かす */
   const lean = (to, k) => { for (const [name, r] of Object.entries(to)) { const e = bones[name].rotation; e.set(mix(e.x, r[0], k), mix(e.y, r[1], k), mix(e.z, r[2], k)); } };
 
@@ -168,19 +201,7 @@ function rig({ bones, eyeUniforms, piece }) {
       foot.rotation.x = run * 0.55 * s * Math.cos(st.phase);
       foot.position.y = foot.userData.rest.y + run * 0.13 * Math.max(0, s * step);
       arm.rotation.z += s * 0.45 * st.roar;
-      // 目つき: いつもは悪い顔。目を回す・びっくりで開き、負けたらにっこり
-      const open = Math.max(d, k, st.hurt);
-      const blink = open < 0.1 && Math.sin(t * 0.9) > 0.997 ? 1 : 0;
-      const squint = 0.12 * mad + 0.10 * wind + 0.16 * reading - 0.22 * Math.max(press, toss, show);
-      const twitch = mad > 0.7 && s > 0 ? 0.10 * Math.max(0, Math.sin(t * 31)) * (Math.sin(t * 2.1) > 0.4) : 0; // 片目が ひくひくする
-      bones[`Lid${name}`].rotation.set(mix(mix(face.lid[0] + squint + twitch, -1.25, open), 0.5, blink), 0, s * face.lid[1] * (1 - open));
-      const brow = bones[`Brow${name}`];
-      brow.rotation.z = s * mix(face.brow[0] + 0.10 * mad, -0.25, open);
-      brow.position.y = brow.userData.rest.y - mix(face.brow[1] + 0.012 * mad - 0.045 * Math.max(press, toss, show) - (s > 0 ? 0.030 * ease(0.86, 1, Math.sin(t * 0.8)) : 0), -0.05, open);
     }
-    eyeUniforms.uEyeMood.value.set(k, Math.max(st.hurt * (1 - d), face.pupil + 0.2 * mad) * (1 - k) * (1 - d), d * (1 - k));
-    eyeUniforms.uSpin.value = (t * 0.9) % 1;
-
     const { Body, Head, Jaw, Tie, Papers, Stamp, Glasses, Anger, Note } = bones;
     Body.position.y = Body.userData.rest.y + run * 0.06 * Math.abs(step) + 0.008 * breath - 0.030 * wind - 0.035 * press + 0.05 * toss;
     Body.rotation.set(-0.10 * st.up + 0.20 * st.roar + 0.30 * Math.min(1, st.down * 1.2) - 0.3 * st.hurt - 0.13 * wind + 0.24 * toss - 0.08 * show, 0.05 * run * step + 0.38 * wind * (1 - toss) - 0.25 * toss, -0.09 * run * step + 0.12 * d * (1 - run * 0.5) * Math.sin(t * 3.4));
@@ -188,13 +209,37 @@ function rig({ bones, eyeUniforms, piece }) {
     // 頭は、体の かたむきに おくれて もどる
     const [bx, bz] = [Body.rotation.x, Body.rotation.z];
     const shake = mad > 0.6 ? 0.012 * Math.sin(t * 43) * mad : 0; // ぷるぷる ふるえる
-    Head.rotation.set(0.04 * breath - 0.12 * st.up + 0.10 * st.down - 0.25 * st.hurt + (lag.headX(bx, dt) - bx) * 0.5 + 0.03 * run * Math.sin(st.phase * 2 - 0.9) + 0.30 * reading, -0.36 * reading - 0.34 * wind * (1 - toss) + 0.2 * toss + shake, -0.05 * run * step + (lag.headZ(bz, dt) - bz) * 0.6 + 0.20 * d * (1 - k) * Math.sin(t * 3.4 + 0.8) + 0.10 * k * Math.sin(t * 5));
-    Jaw.position.y = Jaw.userData.rest.y - 0.035 * Math.max(st.up, st.hurt, d * 0.8, st.roar * 1.3, toss, press, mad * 0.5 * (0.5 + 0.5 * Math.sin(t * 9)));
+    Head.rotation.set(0.04 * breath - 0.12 * st.up + 0.10 * st.down + 0.25 * st.hurt + (lag.headX(bx, dt) - bx) * 0.5 + 0.03 * run * Math.sin(st.phase * 2 - 0.9) + 0.30 * reading, -0.36 * reading - 0.34 * wind * (1 - toss) + 0.2 * toss + shake, -0.05 * run * step + (lag.headZ(bz, dt) - bz) * 0.6 + 0.20 * d * (1 - k) * Math.sin(t * 3.4 + 0.8) + 0.10 * k * Math.sin(t * 5));
+    // 口: ふだんは への字。どなる・びっくりで あき、負けたら にっこり
+    const shout = Math.min(1, Math.max(st.up * 0.8, st.hurt, d * 0.75, st.roar, toss, press, show));
+    Jaw.visible = shout > 0.05 || k > 0.3;
+    Jaw.scale.set(mix(0.55 + 0.45 * shout, 0.85, k), Math.max(0.01, mix(shout, 0.75, k)), 1);
+    Jaw.position.y = Jaw.userData.rest.y - 0.012 * shout - 0.012 * k;
+    const glad = k > 0.5;
+    bones.Frown.visible = !glad;
+    bones.Smile.visible = glad;
+    bones.Frown.position.y = bones.Frown.userData.rest.y + 0.006 * wind + 0.004 * mad * Math.sin(t * 27); // くいしばる
 
-    // めがね: 当たると とび上がり、負けそうになるほど ずり落ちる
-    const slip = lag.slip(0.55 * st.stuck + 0.9 * st.hurt + 0.35 * reading + 0.5 * press + 0.25 * d, dt) * (1 - k);
-    Glasses.position.set(0, -0.045 * slip, 0.030 * Math.max(0, slip)).add(Glasses.userData.rest);
-    Glasses.rotation.set(0.05 * slip, 0, -0.13 * st.stuck * (1 - k) - 0.10 * Math.sin(st.hurt * Math.PI) + 0.012 * run * late);
+    // めがね: いつもは 光って、目が見えない。当たると 鼻の先まで ずり落ちて、小さな猫目が出る。負けたら おでこへ あげる
+    st.drop = Math.max(st.hurt > 0.25 ? 1 : 0, st.drop - dt * 1.6); // すこし間をおいてから、かけなおす
+    const slip = lag.slip(Math.max(Math.min(1, st.drop * 2), 0.95 * reading) + 0.10 * st.stuck, dt) * (1 - k);
+    Glasses.position.set(0, -0.250 * slip + 0.31 * k, 0.085 * Math.max(0, Math.min(1, slip)) - 0.15 * k).add(Glasses.userData.rest);
+    Glasses.rotation.set(0.16 * slip - 0.80 * k, 0, -0.16 * slip * (1 - reading) - 0.05 * st.stuck * (1 - k) + 0.08 * d * (1 - k) * Math.sin(t * 9) + 0.010 * run * late);
+    st.flow = (st.flow + dt * (0.38 + 0.5 * wind + 0.5 * mad)) % 1;
+    st.shine = near(st.shine, Math.min(1, Math.max(windup * 0.9, st.up, press, show)) * (1 - d) * (1 - k), 14, dt); // ピカッと光ったら、つぎが来る
+    lensLook.uFlow.value = st.flow;
+    lensLook.uFlash.value = st.shine;
+    lensLook.uMad.value = ease(0.2, 0.8, mad);
+    lensLook.uDizzy.value = d * (1 - k) * (1 - Math.min(1, st.drop * 2)); // かけなおしてから、うずまき
+    lensLook.uTurn.value = (t * 0.9) % 1;
+    const wink = Math.sin(t * 2.3) > 0.97 ? 0.12 : 1;
+    for (const name of ['L', 'R']) {
+      const [eye, joy] = [bones[`Eye${name}`], bones[`Joy${name}`]];
+      eye.visible = !glad;
+      eye.scale.set(1.2, 1.2 * (st.drop > 0 ? 1.1 : wink * (1 - 0.35 * reading)), 1); // びっくりすると まるくなる
+      joy.visible = glad;
+      joy.position.y = joy.userData.rest.y + 0.006 * Math.sin(t * 5);
+    }
     // ネクタイ・ひげ・ふせん・しっぽ
     Tie.rotation.set(Math.min(0.02, (lag.tieX(bx, dt) - bx) * 0.9 - 0.10 * run * (0.6 + 0.4 * Math.sin(st.phase * 2 - 1.2)) - 0.25 * st.hurt - 0.35 * toss), 0, (lag.tieZ(bz * 1.8, dt) - bz) * 0.8 + 0.04 * Math.sin(t * 4.5) + 0.20 * st.stuck * (1 - k)); // だんだん ゆるむ
     const twitchy = lag.whisk(0.10 * press + 0.18 * st.hurt - 0.10 * st.up + 0.05 * run * Math.sin(st.phase * 2 - 1.5), dt) + 0.025 * Math.sin(t * 17) * (0.3 + mad);
@@ -234,12 +279,10 @@ export default {
   url: new URL('../models/boss_gotanda.glb', import.meta.url).href,
   surface: { // Felt は UV を持たないので、かならず どれかを付ける
     Felt: ['twill', { size: 0.9, depth: 0.6 }], Tie_Felt: ['silk', { size: 0.55, depth: 0.7 }], Head_Felt: ['skin', { depth: 0.4 }], Jaw_Felt: ['skin', { depth: 0.1 }], HandL_Felt: ['skin', { depth: 0.4 }], HandR_Felt: ['skin', { depth: 0.4 }],
-    LidL_Felt: ['coat', { depth: 0.4 }], LidR_Felt: ['coat', { depth: 0.4 }], Stamp_Felt: ['skin', { size: 1.4, depth: 0.3 }], Stamp_Shiny: ['wood', { size: 1.6, depth: 0.2 }],
+    Stamp_Felt: ['skin', { size: 1.4, depth: 0.3 }], Stamp_Shiny: ['wood', { size: 1.6, depth: 0.2 }],
     Leather: ['leather', { size: 0.8, depth: 0.12 }], Paper: ['paper', { depth: 0.4 }], Gold: ['metal', { depth: 0.5 }],
   },
   bones,
-  glow: 0xf0953a, // 目玉のふちに うつる、顔の色
-  eye: { x: 0.205, y: 1.585, z: 0.395, r: 0.155, tilt: 0.087, glint: '0.13' }, // Blender の側の EYE_AT・EYE_R と同じ。glint: 窓の光の高さ (まぶたに切られない所)
   drops: { low: { bone: 'Papers', size: 3.3, from: [-2.4, 3.4] }, wall: { bone: 'Stamp', size: 4.5, from: [2.2, 2.6] } }, // 手に持っている物と同じ形を、大きくして道に置く。from: 手もとの [横, 高さ]
   rig,
 };

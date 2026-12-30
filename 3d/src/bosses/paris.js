@@ -1,13 +1,12 @@
 // パンやの クマ (パリ)。背中のかごの バゲットを、つぎつぎ投げてくる。10 回よけきると パンがなくなり、白い旗をふる。
-import { Group, InstancedMesh, Matrix4, Mesh, Object3D, Quaternion, Vector3 } from 'three';
+import { Bone, BufferAttribute, Group, InstancedMesh, Matrix4, Mesh, Object3D, Quaternion, Skeleton, SkinnedMesh, Vector3 } from 'three';
 import { near, mix } from './ease.js';
 
 const bones = {
   Body: null, Knot: 'Body', Basket: 'Body', Head: 'Body', Hat: 'Head', MusL: 'Head', MusR: 'Head',
-  BrowL: 'Head', BrowR: 'Head', LidL: 'Head', LidR: 'Head',
+  EyeL: 'Head', EyeR: 'Head', CheekL: 'Head', CheekR: 'Head',
   FootL: null, FootR: null,
 };
-const face = { L: { lid: [-0.34, 0.34], brow: [0.34, 0.03] }, R: { lid: [-0.40, 0.46], brow: [0.50, 0.012] } }; // ねむたそうな おもいまぶたで、にらむ
 const D = Math.PI / 180;
 const SIZE = 3.4; // ゲームでの大きさ。足が すべらないように、進む速さを直すのに使う
 const V = (x, y, z) => new Vector3(x, y, z);
@@ -82,7 +81,51 @@ function specks(geo, material, count, gravity) {
   };
 }
 
-function rig({ bones, eyeUniforms, geoOf, material, piece }) {
+const HAIRS = 11; // まゆの骨の数
+const BROW = { y: 1.465 - 0.98, z: -0.02, wide: 0.44 }; // Head から見た、まゆの場所
+/** 頭の表面の、前後の場所 (だ円)。まゆが上下しても、おでこから はなれないように */
+const foreheadZ = (x, y) => 0.435 * Math.sqrt(Math.max(0.10, 1 - (x / 0.52) ** 2 - ((y + 0.98 - 1.30) / 0.425) ** 2));
+/** つながった 1 本まゆ。横にならべた骨で 波打たせる。shape(u) = 高さ。u: -1 = 画面の左はし、1 = 右はし */
+function unibrow(geo, material) {
+  const at = (i) => ((i / (HAIRS - 1)) * 2 - 1) * BROW.wide;
+  if (!geo.attributes.skinIndex) {
+    const { position } = geo.attributes;
+    const index = new Uint16Array(position.count * 4);
+    const weight = new Float32Array(position.count * 4);
+    for (let i = 0; i < position.count; i++) {
+      const v = Math.min(HAIRS - 1.001, Math.max(0, (position.getX(i) / BROW.wide + 1) * 0.5 * (HAIRS - 1)));
+      const k = Math.floor(v);
+      index.set([k, k + 1, 0, 0], i * 4);
+      weight.set([1 - (v - k), v - k, 0, 0], i * 4);
+    }
+    geo.setAttribute('skinIndex', new BufferAttribute(index, 4));
+    geo.setAttribute('skinWeight', new BufferAttribute(weight, 4));
+  }
+  const mesh = new SkinnedMesh(geo, material);
+  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.frustumCulled = false;
+  mesh.position.set(0, BROW.y, BROW.z);
+  const list = Array.from({ length: HAIRS }, (_, i) => {
+    const b = new Bone();
+    b.position.x = at(i);
+    mesh.add(b);
+    return b;
+  });
+  mesh.bind(new Skeleton(list, list.map((_, i) => new Matrix4().makeTranslation(-at(i), 0, 0))), new Matrix4());
+  return {
+    mesh,
+    set(shape, out) {
+      list.forEach((b, i) => {
+        const u = (i / (HAIRS - 1)) * 2 - 1;
+        b.position.y = shape(u);
+        b.position.z = foreheadZ(at(i), BROW.y + b.position.y) - foreheadZ(at(i), BROW.y) + out;
+        b.rotation.z = Math.atan2(shape(u + 0.05) - shape(u - 0.05), 0.1 * BROW.wide);
+      });
+    },
+  };
+}
+
+function rig({ bones, geoOf, material, piece }) {
   const { Body, Head, Hat, Knot, Basket } = bones;
   const root = Body.parent;
   const arms = [-1, 1].map((s) => {
@@ -123,7 +166,31 @@ function rig({ bones, eyeUniforms, geoOf, material, piece }) {
     return { p, x: x_, y: y_, z: z_, at: i * 0.37 };
   });
 
-  const st = { wind: 0, what: 'low', look: 0, land: false, foot: 0, dust: 0, hurt: 0, time: 0, run: 0, phase: 0, roar: 0, up: 0, toss: 0, both: false, dizzy: 0, kind: 0 };
+  const brow = unibrow(geoOf('Brow'), material('Coat', 'Brow'));
+  Head.add(brow.mesh);
+  const eyes = [[-1, 'L'], [1, 'R']].map(([s, name]) => {
+    const eye = bones[`Eye${name}`];
+    const dot = new Group().add(...eye.children);
+    const cross = piece('Cross');
+    eye.add(dot, cross);
+    return { s, eye, dot, cross, cheek: bones[`Cheek${name}`], mus: bones[`Mus${name}`] };
+  });
+
+  // ほおの赤み。塗りの明るさを すけ具合に使い、ふちを ぼかす
+  Object.assign(material('Blush', 'CheekL'), { transparent: true, depthWrite: false, roughness: 0.9 });
+  for (const name of ['CheekL', 'CheekR']) {
+    const geo = geoOf(name);
+    const { color } = geo.attributes;
+    if (!geo.userData.soft) {
+      geo.userData.soft = true;
+      const soft4 = new Float32Array(color.count * 4);
+      for (let i = 0; i < color.count; i++) soft4.set([0.86, 0.07, 0.05, 0.8 * color.getX(i)], i * 4);
+      geo.setAttribute('color', new BufferAttribute(soft4, 4));
+    }
+    for (const mesh of bones[name].children) mesh.castShadow = false;
+  }
+
+  const st = { puff: 0, jump: 0, peek: 0, wind: 0, what: 'low', look: 0, land: false, foot: 0, dust: 0, hurt: 0, time: 0, run: 0, phase: 0, roar: 0, up: 0, toss: 0, both: false, dizzy: 0, kind: 0 };
   const [a, d, pole, elbow, x, y, z] = Array.from({ length: 7 }, () => new Vector3());
   const m = new Matrix4();
   const q = new Quaternion();
@@ -170,7 +237,6 @@ function rig({ bones, eyeUniforms, geoOf, material, piece }) {
     st.dizzy = near(st.dizzy, dizzy ? 1 : 0, 10, dt);
     st.kind = near(st.kind, kind ? 1 : 0, 6, dt);
     const { run, dizzy: dz, kind: k } = st;
-    const open = Math.max(dz, k, hurt);
     const wind = st.wind * (1 - dz) * (1 - k) * (st.toss > 0 ? 0 : 1);
     const lob = st.what === 'bar';
     // とうじょう: どすんと とびおりて 粉がまい、両手をあげて いばる
@@ -317,20 +383,49 @@ function rig({ bones, eyeUniforms, geoOf, material, piece }) {
       o.p.visible = Boolean(fret) && dz < 0.5;
     }
 
-    // --- 顔 ---
-    const worry = 0.8 * Math.max(st.look, level >= 2 ? 0.45 * (1 - wind) : 0);
-    for (const [s, name] of [[-1, 'L'], [1, 'R']]) {
-      const blink = open < 0.1 && Math.sin(t * 0.9) > 0.997 ? 1 : 0;
-      bones[`Lid${name}`].rotation.set(mix(mix(face[name].lid[0] + 0.12 * wind - 0.16 * worry, -1.25, open), 0.5, blink), 0, s * face[name].lid[1] * (1 - open));
-      const brow = bones[`Brow${name}`];
-      brow.rotation.z = s * mix(face[name].brow[0] + 0.10 * wind + 0.06 * level * (1 - worry), -0.25, Math.max(open, worry));
-      brow.position.y = brow.userData.rest.y - mix(face[name].brow[1], -0.02, Math.max(open, 0.6 * worry));
-      bones[`Mus${name}`].rotation.z = s * (0.05 * Math.sin(t * 3.1) + 0.07 * run * drop + 0.16 * st.roar + 0.12 * wind + 0.2 * boast - 0.42 * Math.max(dz, k)); // 負けると、ひげも たれる
+    // --- 顔。目は動かない点。1 本まゆの波で、気もちを ぜんぶ 出す ---
+    const calm = (1 - dz) * (1 - k);
+    st.jump = near(st.jump, Math.max(hurt > 0.2 ? 1 : 0, 0.45 * toss) * calm, 22, dt);
+    st.peek = near(st.peek, st.look ? -1 : wind > 0.1 || st.roar > 0.5 ? 0 : Math.sign(Math.sin(t * 0.8)) * (Math.abs(Math.sin(t * 0.8)) > 0.75 ? 1 : 0), 14, dt);
+    const worry = calm * (1 - wind) * st.look;
+    const cocky = calm * (1 - worry) * Math.max(level >= 1 ? 0.75 + 0.25 * Math.sin(t * 2.6) : 0, 0.7 * st.roar, st.up) * (1 - 0.6 * wind); // 怒ると、かた方だけ 上がる
+    const blink = calm > 0.9 && hurt < 0.1 && Math.sin(t * 0.9) > 0.995 ? 1 : 0;
+    const glare = calm * (1 - st.jump) * (1 - worry); // ふだんから、まん中の下がった V の字で にらむ。怒るほど 急になる
+    const steep = 0.135 + 0.045 * level + 0.05 * st.roar + 0.02 * wind;
+    const press = calm * (0.004 * wind + 0.006 * st.roar + 0.018 * blink) * (1 - st.jump);
+    brow.set((u) => {
+      const far = Math.abs(u);
+      const v = Math.min(1, Math.max(0, (u - 0.28) / 0.45));
+      const temple = Math.min(1, Math.max(0, (far - 0.62) / 0.38));
+      const y = 0.004 * Math.sin(u * 3 - t * 2.2) - press
+        + glare * (-0.032 - 0.004 * level + steep * (Math.min(0.66, Math.sqrt(u * u + 0.004)) - 0.34))
+        + 0.016 * wind * Math.sin(u * 5 - t * 15) + 0.020 * boast * Math.sin(u * 4 - t * 18)
+        + cocky * 0.050 * v * v * (3 - 2 * v)
+        + st.jump * (0.095 + 0.018 * Math.cos(u * 3))
+        + worry * 0.050 * (0.8 - 1.7 * far)
+        + dz * (1 - k) * (0.030 + 0.042 * Math.sin(u * 5.5 - t * 7))
+        + k * (0.062 - 0.050 * u * u + 0.006 * Math.sin(t * 5));
+      return y * (1 - 0.75 * temple * temple * (3 - 2 * temple)); // はしは こめかみに ついたまま
+    }, 0.030 * st.jump);
+    for (const { s, eye, dot, cross, cheek, mus } of eyes) {
+      const size = 1 + 0.45 * st.jump + 0.18 * k + 0.10 * worry - 0.14 * wind;
+      dot.scale.set(size, size * (blink ? 0.12 : 1), 1);
+      dot.visible = dz * (1 - k) < 0.5;
+      eye.position.x = eye.userData.rest.x + 0.016 * st.peek * calm;
+      cross.visible = !dot.visible;
+      cross.rotation.z = 0.25 * s * Math.sin(t * 7);
+      cheek.scale.setScalar(Math.max(0.001, k * (1 + 0.05 * Math.sin(t * 5))));
+      cheek.visible = k > 0.02;
+      mus.rotation.z = s * (0.035 * Math.sin(t * 3.1) + 0.05 * run * drop + 0.10 * st.roar + 0.08 * wind * Math.sin(t * 15) + 0.14 * boast + 0.16 * st.jump - 0.20 * Math.max(dz, k)); // 負けると、ひげも たれる
     }
-    eyeUniforms.uEyeMood.value.set(k, Math.max(hurt * (1 - dz), 0.3) * (1 - k) * (1 - dz), dz * (1 - k));
-    eyeUniforms.uSpin.value = (t * 0.9) % 1;
+    // 怒ると、鼻から ふんっと 粉をふく
+    st.puff = level >= 1 && calm > 0.9 && enter >= 1 ? st.puff + dt : 0;
+    if (st.puff > 1.7) {
+      st.puff = 0;
+      for (const s of [-1, 1]) flour.puff(a.set(s * 0.12, 1.16 + Body.position.y - Body.userData.rest.y, 0.80), 4, 0.35, -0.10, 1.5, 0.6);
+    }
   }
-  act.dispose = () => { flour.mesh.dispose(); crumbs.mesh.dispose(); };
+  act.dispose = () => { flour.mesh.dispose(); crumbs.mesh.dispose(); brow.mesh.skeleton.dispose(); };
   return act;
 }
 
@@ -352,13 +447,11 @@ export default {
   url: new URL('../models/boss_paris.glb', import.meta.url).href,
   surface: {
     Coat: ['coat', { size: 0.52, depth: 1.0 }], Skin: ['cotton', { size: 0.8, depth: 0.7 }], Leg_Skin: 'twill',
-    MusL_Leather: ['coat', { size: 0.35, depth: 0.5 }], MusR_Leather: ['coat', { size: 0.35, depth: 0.5 }], Body_Leather: ['leather', { size: 0.6 }],
+    MusL_Leather: ['coat', { size: 0.35, depth: 0.5 }], MusR_Leather: ['coat', { size: 0.35, depth: 0.5 }], Brow_Coat: ['coat', { size: 0.35, depth: 0.5 }], Body_Leather: ['leather', { size: 0.6 }],
     Crust: 'crust', Loaf_Crust: ['crust', { size: 0.7 }], Wood: ['wood', { size: 0.7 }], Wicker: ['wood', { size: 0.35, depth: 0.6 }], Gold: 'metal', Steel: ['metal', { size: 0.5 }],
   },
   sway: 1.1,
   bones,
-  glow: 0xb8743c,
-  eye: { r: 0.140, tilt: 0.087, glint: '0.13' },
   drops: {
     low: { make: rolling, from: [-2.4, 3.2] },
     bar: { bone: 'Rack', size: 1, from: [-2.4, 2.4] },

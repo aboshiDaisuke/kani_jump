@@ -1,14 +1,14 @@
 // きゅうびの キツネ (京都)。扇子をふって、分身のキツネを道に走らせる。しっぽを ふっている 本物を 4 回ふむと勝ち。
 import * as THREE from 'three';
+import { toyKit } from '../mikuchan.js';
 import { near, mix } from './ease.js';
 import { createLimb } from './limb.js';
 
 const bones = {
-  Body: null, Head: 'Body', BrowL: 'Head', BrowR: 'Head', LidL: 'Head', LidR: 'Head', LowL: 'Head', LowR: 'Head', Hat: 'Head', Tas: 'Head', Bell: 'Body',
+  Body: null, Head: 'Body', Eyes: 'Head', BrowL: 'Head', BrowR: 'Head', Gape: 'Head', Hat: 'Head', Tas: 'Head', Bell: 'Body',
   ArmL: 'Body', HandL: 'ArmL', Fire: 'HandL', TsuyuL: 'ArmL', ArmR: 'Body', HandR: 'ArmR', Fan: 'HandR', FanT: 'Fan', TsuyuR: 'ArmR',
   LegL: null, FootL: null, LegR: null, FootR: null,
 };
-const face = { lid: [-0.40, 0.40], low: [0.60, 0.26], brow: [0.50, 0.03] };
 const D = Math.PI / 180;
 const LEG = 0.395; // 足の付け根から足首まで
 const STRIDE = 0.23; // 足をつく所の、前後のはば
@@ -41,6 +41,68 @@ const glow = () => (fire ??= (() => {
   };
   m.customProgramCacheKey = () => 'kyoto-fire';
   return m;
+})());
+
+// 糸目。顔にそった 1 枚の面に、目の線・紅・金の ひとみを かく。線が そのまま 上下に ひらいて、目になる
+// uOpen: ひらき / uJoy: 本当の笑顔 / uSqueeze: ＞＜ / uLook: ひとみの よこ / uRoll: ひとみの まわり / uGlow: 光
+const eyeLook = { uOpen: { value: 0 }, uJoy: { value: 0 }, uSqueeze: { value: 0 }, uLook: { value: 0 }, uRoll: { value: 0 }, uGlow: { value: 1 } };
+let eyes = null;
+const eyePaint = () => (eyes ??= (() => {
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.4, transparent: true, depthWrite: false });
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, eyeLook);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vEye; varying float vEyeSide;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vEyeSide = position.x < 0.0 ? - 1.0 : 1.0;
+        vEye = vec2( abs( position.x ) - 0.235, position.y - 1.465 ); // x: 鼻から外へ`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', /* glsl */ `#include <common>
+      varying vec2 vEye; varying float vEyeSide;
+      uniform float uOpen, uJoy, uSqueeze, uLook, uRoll, uGlow;
+      const float EYE_W = 0.165;
+      /** 目の線の高さ。u: 目頭 -1 〜 目じり 1。way: 上まぶた 1、下まぶた -1 */
+      float eyeLid( float u, float way ) {
+        float p = max( 0.0, 1.0 - u * u );
+        float sly = 0.050 * u + 0.030 * ( 1.0 - u * u ) + 0.040 * smoothstep( 0.5, 1.3, u );
+        float glare = 0.046 * u + 0.022 * smoothstep( 0.6, 1.3, u );
+        float line = mix( mix( sly, glare, min( 1.0, uOpen ) ), 0.095 * ( 1.0 - u * u ) - 0.040, uJoy );
+        return line + uOpen * ( way > 0.0 ? 0.082 * pow( p, 0.62 ) : - 0.056 * pow( p, 0.80 ) );
+      }
+      float eyeFar( float u, float y, float way ) { // 線からの遠さ。+ = 上
+        float slope = ( eyeLid( u + 0.03, way ) - eyeLid( u - 0.03, way ) ) / ( 0.06 * EYE_W );
+        return ( y - eyeLid( u, way ) ) / sqrt( 1.0 + min( 1.2, slope * slope ) );
+      }`)
+      .replace('#include <color_fragment>', /* glsl */ `
+        float eu = vEye.x / EYE_W, soft = fwidth( vEye.y ) * 0.8 + 0.0006;
+        float dTop = eyeFar( eu, vEye.y, 1.0 ), dLow = eyeFar( eu, vEye.y, - 1.0 );
+        float tail = mix( 1.28, 1.04, uJoy );
+        float thick = smoothstep( - 1.10, - 0.55, eu ) * ( 1.0 - smoothstep( mix( 0.45, 0.70, uJoy ), tail, eu ) );
+        float inside = step( abs( eu ), 1.0 ) * smoothstep( soft, - soft, dTop ) * smoothstep( - soft, soft, dLow ) * step( 0.02, uOpen );
+        float ink = 1.0 - smoothstep( - soft, soft, abs( dTop ) - 0.0225 * thick );
+        ink = max( ink, ( 1.0 - smoothstep( - soft, soft, abs( dLow ) - 0.0100 * thick ) ) * step( abs( eu ), 1.0 ) );
+        ink *= step( - 1.10, eu ) * step( eu, tail );
+        // 紅: 目じりに こく。まぶたと いっしょに動く
+        float redTop = 0.056 * smoothstep( - 0.55, 0.55, eu ) * ( 1.0 - smoothstep( 0.80, 1.24, eu ) );
+        float redLow = 0.036 * smoothstep( 0.05, 0.70, eu ) * ( 1.0 - smoothstep( 0.80, 1.18, eu ) );
+        float red = max( step( 0.0, dTop ) * ( 1.0 - smoothstep( - soft, soft, dTop - redTop ) ) * smoothstep( 0.004, 0.016, redTop ), step( dLow, 0.0 ) * ( 1.0 - smoothstep( - soft, soft, - dLow - redLow ) ) * smoothstep( 0.004, 0.016, redLow ) );
+        // 金の ひとみ
+        vec2 at = vEye - vec2( vEyeSide * uLook, 0.012 );
+        float rs = sin( uRoll ), rc = cos( uRoll );
+        vec2 slit = mat2( rc, - rs, rs, rc ) * at;
+        float far = length( at / vec2( 1.5, 1.0 ) ) / 0.080;
+        vec3 gold = mix( vec3( 1.0, 0.80, 0.16 ), vec3( 0.95, 0.30, 0.01 ), smoothstep( 0.35, 1.15, far ) );
+        float cat = 1.0 - smoothstep( - soft, soft, abs( slit.x ) - 0.0165 * max( 0.0, 1.0 - slit.y * slit.y / 0.0050 ) );
+        // ＞＜
+        float vee = abs( abs( vEye.y ) - 0.076 * ( eu + 0.72 ) / 1.44 ) / 1.05;
+        float wince = ( 1.0 - smoothstep( - soft, soft, vee - 0.0200 ) ) * step( - 0.80, eu ) * step( eu, 0.76 );
+        float hard = step( 0.5, uSqueeze );
+        ink = mix( ink, wince, hard ); inside *= 1.0 - hard; red *= 1.0 - hard;
+        float shine = inside * ( 1.0 - ink ) * ( 1.0 - cat );
+        diffuseColor.a = max( ink, max( inside, red ) );
+        if ( diffuseColor.a < 0.01 ) discard;
+        diffuseColor.rgb = mix( mix( vec3( 0.68, 0.022, 0.012 ), mix( gold * 0.35, vec3( 0.012 ), cat ), inside ), vec3( 0.010, 0.008, 0.014 ), ink );`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n        totalEmissiveRadiance += gold * shine * uGlow;');
+  };
+  return toyKit().finish(m, 'kyoto-eyes');
 })());
 
 /** ぶら下がる物。もとの部品が動いた分だけ おくれて、ぶらぶら もどる */
@@ -90,7 +152,8 @@ function sparks(count, color) {
   };
 }
 
-function rig({ bones, eyeUniforms, geoOf, material }) {
+function rig({ bones, geoOf, material }) {
+  for (const o of bones.Eyes.children) Object.assign(o, { material: eyePaint(), castShadow: false });
   const tails = Array.from({ length: 9 }, (_, i) => {
     const limb = createLimb(geoOf('Tail'), material('Skin', 'Tail'), 8);
     const fan = (i - 4) * 19.5; // 0 = まっすぐ上、左右へ扇のように
@@ -110,7 +173,7 @@ function rig({ bones, eyeUniforms, geoOf, material }) {
   const dust = sparks(16, 0x7fdcff);
   bones.Body.add(dust.mesh);
   const hang = { tas: dangle(bones.Tas, 70), fan: dangle(bones.FanT, 80), tl: dangle(bones.TsuyuL, 75), tr: dangle(bones.TsuyuR, 75) };
-  const st = { time: 0, phase: 0, run: 0, roar: 0, up: 0, toss: 0, dizzy: 0, kind: 0, stuck: 0, wind: 0, last: '', twist: 0, hat: 0, hatV: 0, hurt: 0, level: 0 };
+  const st = { time: 0, phase: 0, run: 0, roar: 0, up: 0, toss: 0, dizzy: 0, kind: 0, stuck: 0, wind: 0, last: '', twist: 0, hat: 0, hatV: 0, hurt: 0, level: 0, open: 0, wince: 0 };
   const tip = new THREE.Vector3();
 
   function act(dt, { walk = 0, roar = 0, raise = 0, slam = false, throwing = false, hurt = 0, dizzy = false, kind = false, stuck = 0, enter = 1, windup = 0, next = '', level = 0 }) {
@@ -132,7 +195,6 @@ function rig({ bones, eyeUniforms, geoOf, material }) {
     st.stuck = near(st.stuck, kind ? 0 : stuck, 5, dt);
     st.level = near(st.level, kind ? 0 : level, 4, dt);
     const { run, dizzy: d, kind: k } = st;
-    const open = Math.max(d, k, hurt);
     const pillar = st.last === 'wall'; // 火の柱か、分身か
     const tossed = Math.sin(st.toss ** 1.6 * Math.PI) * (1 - d);
     const slap = pillar ? tossed : 0; // 上げた手を ふりおろす
@@ -169,16 +231,9 @@ function rig({ bones, eyeUniforms, geoOf, material }) {
       foot.position.set(foot.userData.rest.x, foot.userData.rest.y + lift, z);
       foot.rotation.x = pitch;
 
-      // 目: ためるときは ほそめ、投げる瞬間に かっと開く。いらいらすると 片方の まぶたが ぴくつく
-      const blink = open < 0.1 && Math.sin(t * 0.9) > 0.997 ? 1 : 0;
-      const shut = Math.max(blink, 1 - wake);
-      const squint = 0.22 * wind - 0.25 * tossed + 0.10 * mad * (s > 0) * Math.max(0, Math.sin(t * 23)) * (Math.sin(t * 1.3) > 0.4);
-      bones[`Lid${name}`].rotation.set(mix(mix(face.lid[0] + squint, -1.25, open), 0.5, shut), 0, s * face.lid[1] * (1 - open));
-      bones[`Low${name}`].rotation.set(mix(mix(face.low[0] - squint * 0.8, 1.15, Math.max(d, hurt)), 0.55, k), 0, s * face.low[1] * (1 - open));
-      const brow = bones[`Brow${name}`];
-      const jump = 0.03 * tossed + 0.035 * open - 0.012 * wind + (s > 0 ? 0.022 * pose : 0);
-      brow.rotation.z = s * mix(face.brow[0] + 0.14 * wind + 0.10 * mad, -0.25, open);
-      brow.position.y = brow.userData.rest.y - face.brow[1] * (1 - open) + jump;
+      const brow = bones[`Brow${name}`]; // まろまゆ。目が ひらくと、ぴょこんと上がる
+      brow.position.y = brow.userData.rest.y + 0.022 * Math.max(st.open, hurt, 0.6 * k) + (s > 0 ? 0.012 * pose : 0) - 0.010 * mad;
+      brow.rotation.z = s * (0.30 * Math.min(1, st.open) * (1 - d) - 0.25 * Math.max(hurt, k));
     }
 
     // うで: 走るときは足と反対にふる。扇は、うしろへ引いてから前をはらう。火の柱の前は、火を高くかかげて ふりおろす
@@ -203,7 +258,7 @@ function rig({ bones, eyeUniforms, geoOf, material }) {
     const fury = 0.012 * mad * Math.sin(t * 31) * (Math.sin(t * 1.9) > 0.2);
     Body.position.set(-0.035 * run * side + fury, Body.userData.rest.y + run * 0.042 * bob + 0.008 * breath - 0.045 * pull + 0.030 * lift - 0.05 * slap, 0);
     Body.rotation.set(0.10 * run + 0.12 * st.roar - 0.14 * lift + 0.05 * pull + 0.16 * toss + 0.26 * slap - 0.26 * hurt + 0.20 * k * Math.max(0, Math.sin(t * 2.2)) + 0.10 * (1 - wake), -0.10 * run * side + st.twist, 0.055 * run * side + 0.10 * d * (1 - k) * Math.sin(t * 3.4) + 0.05 * pull);
-    Head.rotation.set(0.03 * breath - 0.08 * run + 0.05 * st.roar - 0.10 * lift + 0.10 * pull - 0.08 * slap - 0.20 * hurt + 0.34 * (1 - wake) - 0.06 * pose, 0.09 * run * side - st.twist * 0.8 + 0.10 * toss + 0.05 * Math.sin(t * 1.3), 0.05 * Math.sin(t * 1.7) - 0.05 * run * side + 0.18 * d * (1 - k) * Math.sin(t * 3.4 + 0.8) + 0.10 * k * Math.sin(t * 5) - 0.10 * pose - 0.07 * pull);
+    Head.rotation.set(0.03 * breath - 0.08 * run + 0.05 * st.roar - 0.10 * lift + 0.10 * pull - 0.08 * slap + 0.12 * hurt + 0.34 * (1 - wake) - 0.06 * pose, 0.09 * run * side - st.twist * 0.8 + 0.10 * toss + 0.05 * Math.sin(t * 1.3), 0.05 * Math.sin(t * 1.7) - 0.05 * run * side + 0.18 * d * (1 - k) * Math.sin(t * 3.4 + 0.8) + 0.10 * k * Math.sin(t * 5) - 0.10 * pose - 0.07 * pull);
     Bell.rotation.set(-0.12 * run * (1 + bob) - 0.3 * hurt + 0.25 * slap, 0, 0.16 * Math.sin(t * 4.6) + 0.18 * run * side - 0.5 * st.twist);
     // えぼし: 当たると ぽんと とびあがる。負けが近いほど ずれていく
     if (hurt > st.hurt + 0.2) st.hatV = 1.5;
@@ -259,8 +314,21 @@ function rig({ bones, eyeUniforms, geoOf, material }) {
       p.add(tip.set((Math.random() - 0.5) * 0.12, 0.06, (Math.random() - 0.5) * 0.10));
     });
 
-    eyeUniforms.uEyeMood.value.set(k, Math.max(hurt * (1 - d), 0.3) * (1 - k) * (1 - d), d * (1 - k));
-    eyeUniforms.uSpin.value = (t * 0.9) % 1;
+    // 目: ふだんは にんまり閉じた糸目。技の ためのときだけ、すっと ひらいて 金色に光る。いかると ひらきっぱなし
+    st.wince = Math.max(hurt > 0.25 ? 1 : 0, st.wince - dt * 2.5);
+    const rage = ease(st.level, 1.3, 1.9);
+    const want = Math.max(st.wind, st.up, 0.9 * tossed, 0.85 * rage, pose * ease(enter, 0.45, 0.60), d) * (1 - k);
+    st.open = near(st.open, want, want > st.open ? 13 : 7, dt);
+    const peek = Math.max(0, Math.sin(t * 0.8) - 0.94) * 4 * (1 - k); // ときどき、うす目で ようすを見る
+    eyeLook.uOpen.value = Math.max(st.open * (1 + 0.12 * tossed - 0.18 * rage * (0.5 + 0.5 * Math.sin(t * 6))), peek);
+    eyeLook.uJoy.value = k;
+    eyeLook.uSqueeze.value = st.wince * (1 - k); // 先に ＞＜、そのあと 目を回す
+    eyeLook.uLook.value = 0.018 * Math.sin(t * 1.3) * (1 - st.wind);
+    eyeLook.uRoll.value = d > 0.02 ? d * t * 7 : 0; // 目を回すと、ひとみが 針のように まわる
+    eyeLook.uGlow.value = 0.80 + 0.35 * st.wind + 0.12 * Math.sin(t * 9);
+    const gape = Math.max(st.wince * (1 - k), 0.8 * d * (1 - k), k);
+    bones.Gape.visible = gape > 0.05;
+    bones.Gape.scale.set(0.6 + 0.4 * gape + 0.25 * k, Math.max(0.01, gape), 1);
   }
   act.dispose = () => { [...tails, flame].forEach((l) => l.dispose()); dust.dispose(); };
   return act;
@@ -338,8 +406,6 @@ export default {
   },
   sway: 1.1,
   bones,
-  glow: 0xf5a623,
-  eye: { r: 0.142, tilt: 0.087, glint: '0.13' },
   drops: {
     critter: { make: fox(true), from: [1.6, 2.4] },
     decoy: { make: fox(false), from: [1.6, 2.4] },

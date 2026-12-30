@@ -6,7 +6,9 @@
 Cape・Arm・Fore・Scepter・Drop と、道に出す Roll・Spikes・Arch は、原点を付け根にして置く (骨ではない)。
 Mini は、まけたあとの小さな雪だるま。
 
-材質: Skin 雪 / Leather 氷 / Iceglass すける氷 / Icelight 氷の中の光 / Bark 枝 / Carrot / Coal 炭 / Fur 王さまの毛皮 / Silk マントの布 / Knit 毛糸 / Leaf 葉
+目は、くぼみ (EyeL・EyeR) の中で もえる火 (FlameO・FlameM・FlameC)。火は原点が根もとで、高さ 1。
+
+材質: Skin 雪 / Leather 氷 / Iceglass すける氷 / Icelight 氷の中の光 / Bark 枝 / Carrot / Coal 炭 / Fur 王さまの毛皮 / Silk マントの布 / Knit 毛糸 / Leaf 葉 / Glow 光る物・くぼみの やみ
 """
 
 import math
@@ -179,40 +181,71 @@ def make_crown(bn, seat, k=1.0, n=10, shed=None):
             put(bn, "Skin", ball("snow", seat, d * 0.338 + (0, 0.137, 0), (0.078, 0.026 + 0.012 * (i % 3), 0.050), mats["Skin"], SNOW, 11, 6))
 
 
-def lids(tree):
-    """つららの まつ毛の付いた、雪の おもたいまぶた。まゆは、雪をかぶった こげ茶の枝"""
-    eyelids(tree, 0.182, 1.510, 0.140, srgb(0x4F8FDC), srgb(0x16306E), "Leather", BARK, sink=0.20)
-    r = 0.140
-    for s, k in ((-1, "L"), (1, "R")):
-        parts.pop(("Brow" + k, "Leather"))
-        e = pivots["Lid" + k]
-        d = parts[("Lid" + k, "Leather")][0].modifiers.new("d", "DECIMATE")
-        d.ratio = 0.5
-        apply_modifiers(parts[("Lid" + k, "Leather")][0])
-        for o in parts[("Lid" + k, "Leather")]:  # 上は雪の白、ふちへ 青く
-            if o.name.startswith("lid"):
-                paint(o, lambda p: mix(srgb(0x3A78CC), srgb(0xBFE0FA), clamp((p[1] - e[1]) / (r * 1.1) + 0.25 * speckle(p, 22))))
-        shell = lambda a, q, h: e + r * h * np.array((-math.cos(a), math.sin(a) * math.sin(q), math.sin(a) * math.cos(q)))
-        A = np.linspace(0.10, math.pi - 0.10, 20)
-        put("Lid" + k, "Skin", tube("ledge", O, [shell(a, 0.30 + 0.05 * math.sin(a * 5 + s), 1.12) for a in A], 0.030 * np.sin(np.linspace(0.45, math.pi - 0.45, 20)) * (1 + 0.22 * np.sin(A * 9 + s)), mats["Skin"], SNOW, nv=8))
-        for i, a in enumerate((0.38, 0.66, 0.96)):  # まつ毛 (外がわ)
-            a = a if s < 0 else math.pi - a
-            c = shell(a, -0.03, 1.09)
-            out = unit(c - e) * (1, 0, 1)
-            icicle("Lid" + k, O, c, 0.075 - 0.014 * i, 0.016, (out[0] * 0.05, out[2] * 0.045), lambda t: ice(0.35 + 0.6 * t), n=6, nv=6)
-        for q, w, c in ((-0.80, 0.022, SHADE), (-1.02, 0.013, srgb(0x4D86CC))):  # 目の下の、ふくらみと くま
-            A2 = np.linspace(0.45, math.pi - 0.45, 16)
-            put("Head", "Skin", tube("bag", O, [shell(a, q, 1.055) for a in A2], w * np.sin(np.linspace(0.3, math.pi - 0.3, 16)), mats["Skin"], c, nv=7))
-        c = pivots["Brow" + k]
-        z = lambda dx: max(0.05, on(tree, c[0] + dx, c[1])[2] - c[2])
-        n = 16
-        path = spline([c + (-s * 0.150, -0.036, z(-s * 0.15) + 0.030), c + (-s * 0.04, 0.012, z(-s * 0.04) + 0.040), c + (s * 0.06, 0.018, z(s * 0.06) + 0.034), c + (s * 0.175, 0.030, z(s * 0.175) + 0.012)], n)
-        ts = np.linspace(0, 1, n)
-        tone = lambda p: mix(srgb(0x1B110E), srgb(0x5A3822), clamp(0.35 + 0.9 * speckle(np.array(p) * (0.5, 2, 2), 26)))
-        put("Brow" + k, "Bark", paint(tube("brow", O, path, np.interp(ts, [0, 0.06, 0.25, 1], [0.030, 0.052, 0.050, 0.020]) * (1 + 0.10 * np.sin(ts * 23)), mats["Skin"], BARK, nv=10), tone))
-        for t, dx, dy, w in ((10, 0.055, 0.085, 0.019), (13, 0.075, -0.030, 0.014)):  # とびだした小枝
-            put("Brow" + k, "Bark", paint(tube("twig", O, [path[t], path[t] + (s * dx * 0.55, dy * 0.5, 0.030), path[t] + (s * dx, dy, 0.034)], [w, w * 0.75, w * 0.35], mats["Skin"], BARK, nv=7), tone))
-        put("Brow" + k, "Skin", tube("snow", O, [p + (0, 0.046 - 0.024 * t, 0.022) for p, t in zip(path[2:12], ts[2:12])], 0.026 * np.sin(np.linspace(0.35, 2.9, 10)) * (1 + 0.3 * np.sin(np.arange(10) * 2.2)), mats["Skin"], SNOW, nv=7, flat=0.8))
+# 目のくぼみ [まん中, 半分の幅と高さ, かたむき, ゆがみ]。左右で大きさも形もちがう
+PITS = {"L": ((-0.182, 1.552), (0.148, 0.150), 0.35, 1), "R": ((0.178, 1.562), (0.108, 0.116), -0.5, 4)}
+
+
+def rim_at(k, a, t=1.0):
+    """くぼみの ふちの (x, y)。t: 0 = まん中"""
+    (cx, cy), (rx, ry), turn, seed = PITS[k]
+    q = t * (1 + 0.075 * math.sin(3 * a + seed) + 0.040 * math.sin(5 * a + seed * 2))
+    x, y = math.cos(a) * rx * q, math.sin(a) * ry * q
+    return cx + x * math.cos(turn) - y * math.sin(turn), cy + x * math.sin(turn) + y * math.cos(turn)
+
+
+def carve(head, tree):
+    """頭の雪を、くぼみの形に くりぬく"""
+    n = 40
+    for k in PITS:
+        ring = [rim_at(k, a, 1.0) for a in circle(n)]
+        z = min(on(tree, x, y)[2] for x, y in ring)
+        vs = [(x, y, 0.75) for x, y in ring] + [(x, y, z - 0.19) for x, y in ring]
+        c = new_object("cut", vs, [tuple(range(n)), tuple(range(n, 2 * n))] + [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)], mats["Skin"])
+        outward(c)
+        m = head.modifiers.new("cut", "BOOLEAN")
+        m.operation, m.object, m.solver = "DIFFERENCE", c, "EXACT"
+        apply_modifiers(head)
+        boss_kit.bpy.data.objects.remove(c)
+    head.data.shade_smooth()
+
+
+def make_eyes(tree):
+    """雪の くぼみの おくで もえる、青白い火"""
+    for k, ((cx, cy), (rx, ry), _, seed) in PITS.items():
+        A = circle(40)
+        edge = [on(tree, *rim_at(k, a)) for a in A]
+        bone("Eye" + k, np.array((cx, cy - ry * 0.70, on(tree, cx, cy - ry * 0.70)[2] - 0.075)))
+        # やみの おわん。下は 火の光で青い
+        T = np.linspace(0, 1.03, 9)
+        vs = [on(tree, *rim_at(k, a, q)) - (0, 0, 0.165 * (1 - min(1, q) ** 3) + 0.004) for q in T for a in A]
+        o = new_object("pit", vs, grid_faces(9, 40, close_v=True), mats["Skin"])
+        if sum(g(f.normal)[2] for f in o.data.polygons) < 0:
+            o.data.flip_normals()
+        foot = np.array((cx, cy - ry * 0.45))
+        put("Eye" + k, "Glow", paint(o, lambda p: mix(srgb(0x2C7BEA), srgb(0x101F58), clamp(np.linalg.norm((np.array(p)[:2] - foot) / (rx, ry)) / 0.95) ** 0.7)))
+        # もりあがった雪の ふち。上は おもく かぶさる
+        up = np.array([max(0, p[1] - cy) / ry for p in edge])
+        put("Head", "Skin", paint(tube("rim", O, [p + (0, 0.010 * u, 0.004 + 0.020 * u) for p, u in zip(edge, up)], (0.019 + 0.024 * up) * (1 + 0.20 * np.sin(A * 7 + seed)), mats["Skin"], SNOW, nv=8, close=True), lambda p: mix(srgb(0x9CC8F4), SNOW, clamp((p[2] - on(tree, p[0], p[1])[2] + 0.012) / 0.030))))
+        for a, long in (((1.05, 0.075), (1.55, 0.050), (2.15, 0.090)) if k == "L" else ((1.2, 0.050), (2.35, 0.065))):  # ほらあなの つらら
+            icicle("Head", O, on(tree, *rim_at(k, a, 0.94), 0.012), long, 0.018, n=6, nv=7)
+    # かた目を ふさぐ、石炭の かけら
+    for a, q, r in ((-0.50, 0.86, 0.064), (0.12, 1.12, 0.034)):
+        p = on(tree, *rim_at("R", a, q))
+        coal("Head", p + (0, 0, 0.012), (0.35, 0.1 * q, 1), r, int(r * 900))
+    # 火。3 つの色を重ねる
+    def tongue(bn, foot, tip, r, z, c0, c1, bend=0.0):
+        ts = np.linspace(0, 1, 13)
+        foot, tip = np.array((*foot, z)), np.array((*tip, z * 0.6))
+        path = [foot + (tip - foot) * q + (bend * math.sin(math.pi * q), 0, 0) for q in ts]
+        o = tube("flame", O, path, r * np.interp(ts, [0, 0.10, 0.28, 0.5, 0.75, 1], [0.35, 0.80, 1.0, 0.76, 0.36, 0.01]), mats["Skin"], ICE, nv=12, flat=0.55)
+        put(bn, "Glow", paint(o, lambda p: mix(c0, c1, clamp((p[1] - foot[1]) / (tip[1] - foot[1])))))
+    blue, deep, sky, pale, white = srgb(0x2F9BFF), srgb(0x1A4FF0), srgb(0x5CD2FF), srgb(0xB8F2FF), srgb(0xFFFFFF)
+    tongue("FlameO", (0, 0), (0.05, 1.0), 0.34, 0.0, blue, deep, -0.07)
+    tongue("FlameO", (-0.16, 0.02), (-0.40, 0.66), 0.20, 0.0, blue, deep, -0.05)
+    tongue("FlameO", (0.16, 0.02), (0.42, 0.55), 0.19, 0.0, blue, deep, 0.05)
+    tongue("FlameM", (0, 0.03), (0.03, 0.72), 0.245, 0.16, pale, sky, -0.04)
+    tongue("FlameC", (0, 0.07), (0.01, 0.46), 0.150, 0.27, white, pale)
+    put("Wisp", "Glow", ball("wisp", O, (0, 0, 0), 1.0, mats["Skin"], srgb(0x9CEBFF), 8, 6))
 
 
 PATS = [((0.30, 1.72, 0.26), 0.11), ((-0.42, 1.44, 0.18), 0.10), ((0.44, 1.40, 0.10), 0.09), ((0.10, 1.60, -0.45), 0.15), ((-0.25, 1.38, -0.38), 0.13), ((0.34, 1.62, -0.26), 0.10), ((-0.36, 1.66, -0.10), 0.12)]
@@ -232,34 +265,30 @@ def make_head():
     shape = lambda p: p * (1 + 0.10 * clamp(0.3 - p[1] / 0.38) - 0.05 * clamp(p[1] / 0.38), 1, 0.96)
     head = pats(lump("head", HEAD, np.array((0.465, 0.385, 0.455)), 3, 50, 32, 0.024, shape), HEAD, PATS)
     tree = bvh_of([head])
+    carve(head, tree)
     base = frost(HEAD, 0.385, 2)
     put("Head", "Skin", paint(head, lambda p: mix(base(p), srgb(0x86B8EA), 0.55 * clamp(1.5 - dent(p, PATS) * 1.5))))
-    lids(tree)
-    grin(tree, "Head", 1.290, 0.245, 0.120, srgb(0x1B3A7A), teeth=7, lift=0.045)
-    parts[("Head", "Leather")] = parts.get(("Head", "Leather"), []) + parts.pop(("Head", "Felt"))
-    k = 0
-    for o in parts[("Head", "Shiny")]:
-        if o.name.startswith("tooth"):  # 長さの ふぞろいな、つららの歯
-            top = max(v.co.z for v in o.data.vertices)
-            long = (0.9, 1.45, 0.95, 1.15, 0.85, 1.5, 0.9)[k % 7]
-            k += 1
-            reshape(o, lambda p: np.array((p[0], top + (p[1] - top) * long, p[2] + 0.10 * (top - p[1]) * (long > 1.3))))
-            paint(o, lambda p, top=top: mix(srgb(0xF2FBFF), srgb(0x6DB9F2), clamp((top - p[1]) / 0.09)))
+    make_eyes(tree)
+    # 石炭の つぶを ならべた、ぎざぎざの口。かた方だけ上がる
+    for i, u in enumerate(np.linspace(-1, 1, 9)):
+        x, y = u * 0.270, 1.262 + 0.050 * u * u + 0.026 * u + (0.024 if i % 2 else -0.022)
+        p = on(tree, x, y)
+        coal("Head", p + (0, 0, 0.010), on(tree, x, y, 0.1) - p, (0.043, 0.037, 0.046, 0.039)[i % 4], i)
     # つららの あごひげ。まん中は短く、マントの とめ金を かくさない
     for i, u in enumerate(np.linspace(-1.06, 1.06, 11)):
         x = u * 0.245
-        y = 1.290 + 0.0735 * u * u + 0.045 * u - 0.120 * max(0, 1 - u * u) ** 0.6 - 0.012
+        y = 1.272 + 0.0735 * u * u + 0.045 * u - 0.095 * max(0, 1 - u * u) ** 0.6 - 0.012
         p = on(tree, x, y, 0.006)
         length = (0.13, 0.20, 0.15, 0.18, 0.125, 0.105, 0.12, 0.18, 0.15, 0.21, 0.13)[i]
         icicle("Head", O, p, length, 0.031 if i % 2 else 0.025, (x * 0.35, 0.165 - 0.10 * abs(u)), lambda t: ice(0.10 + 0.85 * t), n=9, nv=8)
         put("Head", "Skin", ball("root", O, p + (0, 0.004, 0), (0.034, 0.022, 0.026), mats["Skin"], SNOW, 9, 6))
-    z = on(tree, 0, 1.420)[2]
-    nose = bone("Nose", (0, 1.420, z))
-    carrot("Nose", [(0, 1.420, z - 0.05), (0.005, 1.435, z + 0.10), (-0.055, 1.465, z + 0.22), (-0.150, 1.455, z + 0.31), (-0.235, 1.400, z + 0.34)], 0.074, 40)
+    z = on(tree, 0, 1.405)[2]
+    nose = bone("Nose", (0, 1.405, z))
+    carrot("Nose", [(0, 1.405, z - 0.05), (0.005, 1.412, z + 0.10), (-0.050, 1.422, z + 0.22), (-0.135, 1.408, z + 0.31), (-0.215, 1.355, z + 0.34)], 0.074, 40)
     put("Head", "Skin", tube("socket", O, [nose + (math.cos(a) * 0.076, math.sin(a) * 0.076 + 0.003, 0.010 + 0.006 * math.sin(3 * a)) for a in circle(22)], 0.021 * (1 + 0.3 * np.sin(circle(22) * 5)), mats["Skin"], SNOW, nv=7, close=True))
     # とけて たれる しずく。はじめは頭の中に かくれている
     bone("HeadDrip", HEAD)
-    drips("HeadDrip", tree, HEAD, [(0.62, 1.59, 0.23), (-0.70, 1.57, 0.27), (1.25, 1.57, 0.30), (-1.35, 1.55, 0.24), (2.2, 1.62, 0.30), (-2.3, 1.62, 0.26), (3.1, 1.59, 0.32)])
+    drips("HeadDrip", tree, HEAD, [(0.98, 1.56, 0.22), (-1.02, 1.55, 0.25), (1.45, 1.57, 0.30), (-1.50, 1.55, 0.24), (2.2, 1.62, 0.30), (-2.3, 1.62, 0.26), (3.1, 1.59, 0.32)])
     bone("Crown", (0, 1.780, -0.01))
     make_crown("Crown", Seat((0, 1.780, -0.01), back=7, roll=-5), shed={2: "ShardA", 8: "ShardB"})
 
@@ -575,12 +604,14 @@ def make_mini():
     put("Mini", "Skin", paint(body, frost(low, 0.42, 4)))
     put("Mini", "Skin", paint(head, frost(top, 0.42, 5)))
     tree, chest = bvh_of([head]), bvh_of([body])
-    for s in (-1, 1):  # にこにこの目と ほっぺ
-        put("Mini", "Shiny", tube("eye", O, [on(tree, s * 0.135 + 0.058 * math.cos(a), 0.895 + 0.052 * math.sin(a), 0.006) for a in np.linspace(0, math.pi, 14)], 0.0175, mats["Shiny"], COAL, nv=8))
+    for s in (-1, 1):  # まるい石炭の目と ほっぺ
+        put("Mini", "Shiny", ball("eye", O, on(tree, s * 0.125, 0.905, 0.004), (0.045, 0.050, 0.030), mats["Shiny"], COAL, 16, 10))
         p = on(tree, s * 0.215, 0.800)
         m = facing(p, on(tree, s * 0.215, 0.800, 0.1) - p)
         put("Mini", "Leaf", ball("cheek", m, (0, 0, 0), (0.048, 0.034, 0.010), mats["Skin"], srgb(0xFF9DB4), 18, 8))
-    put("Mini", "Shiny", tube("smile", O, [on(tree, 0.095 * math.sin(a), 0.795 - 0.060 * math.cos(a), 0.005) for a in np.linspace(-1.35, 1.35, 18)], 0.0145, mats["Shiny"], COAL, nv=8))
+    for i, a in enumerate(np.linspace(-1.25, 1.25, 6)):  # 石炭の にっこり
+        p = on(tree, 0.115 * math.sin(a), 0.800 - 0.066 * math.cos(a))
+        put("Mini", "Shiny", ball("smile", O, p + (0, 0, 0.004), (0.0175, 0.0175, 0.013), mats["Shiny"], COAL, 10, 6))
     z = on(tree, 0, 0.845)[2]
     carrot("Mini", [(0, 0.840, z - 0.03), (0.0, 0.850, z + 0.09), (-0.015, 0.865, z + 0.20)], 0.046, 18)
     for i, y in enumerate((0.40, 0.27)):
@@ -653,4 +684,4 @@ make_arms()
 make_melt()
 make_mini()
 make_drops()
-finish({"Head": ("Head", "BrowL", "BrowR", "LidL", "LidR", "Crown"), "LidL": ("LidL", "Head"), "LidR": ("LidR", "Head"), "Crown": ("Crown",), "Brow": ("Head",), "Torso": ("Torso", "Head"), "Puddle": ("Puddle",)})
+finish({"Head": ("Head", "Crown"), "Crown": ("Crown",), "Torso": ("Torso", "Head"), "Puddle": ("Puddle",)})

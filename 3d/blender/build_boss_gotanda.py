@@ -8,7 +8,7 @@
 glb に入るもの
   <骨>_<材質>   骨ごとの部品。材質は Pelt (短い毛) / Felt (フェルト) / Cloth (背広の布) / Gold / Leather / Shiny (つや)。頂点の色に、重なりの影を焼きこんである
   Pivot_<骨>    骨の付け根の場所 (親は src/boss.js の BONES)
-  目の玉は、みくちゃんの物をゲーム側で使う (場所は boss.js の EYES)
+  めがねのレンズ (Lens) は形だけ。光は bosses/gotanda.js がつける
 """
 
 import math
@@ -26,7 +26,7 @@ from build_mikuchan import (  # noqa: E402
     FELT_SIZE, OUT, Seat, activate, apply_modifiers, b, ball, box_uv, bvh_of, g, grid_faces, join, lathe, make_image, material, new_object, outward, paint, srgb, tris, tube, unit,
 )
 
-ORANGE, STRIPE, WHITE, BROWN = range(4)
+ORANGE, STRIPE, WHITE = range(3)
 
 NAVY, NAVY_DARK, NAVY_LIGHT = srgb(0x33426F), srgb(0x1A2850), srgb(0x313F66)
 GREY, SHIRT, THREAD = srgb(0x56607A), srgb(0xF4F1EA), srgb(0xF2E3BE)
@@ -474,12 +474,15 @@ def blend(objs, voxel, smooth):
 # --- 頭 ---------------------------------------------------------------------
 
 HEAD = np.array((0, 1.50, 0.02))
-EYE_AT, EYE_R = np.array((0.205, 1.585, 0.395)), 0.155
+LENS, LENS_R = np.array((0.245, 1.630, 0.565)), 0.215  # めがねのレンズ。bosses/gotanda.js の LENS と同じ
+EYE = (0.190, 1.700)  # めがねの うしろの、小さな猫目
+DARK = srgb(0x4A2010)
 
 
 def make_head():
     bone("Head", (0, 1.16, 0.0))
-    bone("Glasses", (0, 1.60, 0.52))
+    bone("Glasses", LENS * (0, 1, 1))
+    bone("Lens", LENS * (0, 1, 1))
     lumps = [ball("skull", O, HEAD, (0.600, 0.430, 0.470), None, WHITE_C, 32, 22),
              ball("chin", O, (0, 1.275, 0.18), (0.36, 0.145, 0.27), None, WHITE_C, 24, 14)]
     for s in (-1, 1):
@@ -494,6 +497,10 @@ def make_head():
             lumps.append(tube("ruff", O, [np.array((s * (x + dx * q), y + dy * q - 0.03 * q * q, z + dz * q)) for q in t], w * (1 - t) ** 0.8 + 0.012, None, WHITE_C, nv=14, flat=0.75, up=(0, 0, 1)))
     fur_shapes["Head"] = blend(lumps, 0.019, 5)
     head = bvh_of([fur_shapes["Head"]])
+
+    def face(x, y, out=0.0):
+        """顔の表面で、正面から見て (x, y) にある点"""
+        return g(head.ray_cast(b((x, y, 3)), b((0, 0, -1)))[0]) + (0, 0, out)
 
     for s, k in ((-1, "L"), (1, "R")):
         # 耳の内がわ (うすい桃色のフェルト)
@@ -515,68 +522,41 @@ def make_head():
         box_uv(o, FELT_SIZE)
         put("Head", "Felt", paint(o, PINK))
 
-        e = EYE_AT * (s, 1, 1)
-        bone("Lid" + k, e)
-        bone("Brow" + k, e + (0, 0.20, 0.03))
-        # まぶた: 毛と同じ色のフェルトの半分の玉。骨を前へ回すと閉じる
-        vs, nu, nv = [], 26, 12
-        for i in range(nu):
-            for j in range(nv):
-                a, q = math.pi * i / (nu - 1), math.pi * 0.62 * j / (nv - 1)
-                r = EYE_R * 1.075
-                vs.append(e + r * np.array((-math.cos(a), math.sin(a) * math.sin(q), math.sin(a) * math.cos(q))))
-        o = new_object("lid", vs, grid_faces(nu, nv), felt)
-        sol = o.modifiers.new("t", "SOLIDIFY")
-        sol.thickness, sol.offset = 0.018, 0
-        apply_modifiers(o)
-        outward(o)
-        o.data.shade_smooth()
-        box_uv(o, FELT_SIZE)
-        put("Lid" + k, "Felt", paint(o, BASE[ORANGE]))
-        put("Lid" + k, "Felt", tube("lash", O, [e + EYE_R * 1.085 * np.array((-math.cos(a), 0, math.sin(a))) for a in np.linspace(0.04, math.pi - 0.04, 22)], 0.016, felt, srgb(0x5B2C12), nv=6))
-        # 太いまゆ
-        c = pivots["Brow" + k]
-        path = spline([c + (-s * 0.120, -0.030, 0.050), c + (0, 0.022, 0.055), c + (s * 0.150, 0.000, -0.030)], 12)
-        tufts = [tube("brow", O, path, 0.064 * np.linspace(1, 0.62, 12) * np.sin(np.linspace(0.50, 3.00, 12)) + 0.006, None, WHITE_C, nv=14, flat=0.62, up=(0, 0, 1))]
-        for i, dx, dy, w in ((5, 0.036, 0.044, 0.030), (8, 0.060, 0.044, 0.030), (10, 0.074, 0.010, 0.026)):  # はねた毛先
-            q = path[i] + (0, 0.004, 0)
-            tufts.append(tube("tuft", O, spline([q - (s * dx * 0.5, dy * 0.25, 0), q + (s * dx * 0.35, dy * 0.55, -0.020), q + (s * dx, dy, -0.065)], 8), w * np.array([0.4, 0.9, 1, 0.95, 0.8, 0.58, 0.34, 0.12]), None, WHITE_C, nv=10, flat=0.7, up=(0, 0, 1)))
-        fur_shapes["Brow" + k] = blend(tufts, 0.0095, 2)
+        # めがねを外すと出てくる、つぶらな 縦長の猫目
+        e = bone("Eye" + k, face(s * EYE[0], EYE[1]))
+        put("Eye" + k, "Shiny", ball("rim", O, e, (0.050, 0.066, 0.018), shiny, DARK, 22, 12), ball("iris", O, e + (0, 0, 0.006), (0.041, 0.057, 0.020), shiny, srgb(0xC6E04A), 22, 12),
+            ball("slit", O, e + (0, 0, 0.016), (0.0125, 0.046, 0.0135), shiny, srgb(0x15110C), 14, 10), ball("spark", O, e + (0.014, 0.026, 0.022), 0.0085, shiny, WHITE_C, 8, 6))
+        # 負けたあとの、にっこり
+        bone("Joy" + k, e)
+        put("Joy" + k, "Felt", tube("joy", O, [face(s * EYE[0] + 0.082 * q, EYE[1] - 0.095 + 0.075 * (1 - q * q), 0.008) for q in np.linspace(-1, 1, 18)], 0.0165 * np.sin(np.linspace(0.45, 2.69, 18)) ** 0.5, felt, DARK, nv=8))
 
-        # ねぶそくの くま
-        for rr, w, sp in ((1.10, 0.017, 0.92), (1.27, 0.010, 0.62)):
-            arc = []
-            for q in np.linspace(-sp, sp, 14):
-                x, y = e[0] + math.sin(q) * EYE_R * rr, e[1] - math.cos(q) * EYE_R * rr
-                hit = head.ray_cast(b((x, y, 3)), b((0, 0, -1)))[0]
-                arc.append(g(hit) + (0, 0, -0.002))
-            put("Head", "Felt", tube("bag", O, arc, w * np.sin(np.linspace(0.3, 2.84, 14)) + 0.001, felt, srgb(0xB9571C) if rr < 1.2 else srgb(0xCB6A28), nv=7, flat=0.7))
-        # みけんの しわ
-        crease = [g(head.ray_cast(b((s * (0.030 + 0.012 * math.sin(q * 3)), 1.665 + 0.085 * q, 3)), b((0, 0, -1)))[0]) for q in np.linspace(0, 1, 9)]
-        put("Head", "Felt", tube("crease", O, crease, 0.012 * np.sin(np.linspace(0.3, 2.84, 9)), felt, srgb(0x6E2E0C), nv=6, flat=0.6))
-
-        # めがね
-        rim = EYE_R * 1.13
-        gc = e + (s * 0.004, -0.012, 0.115)
-        put("Glasses", "Gold", tube("rim", O, [gc + (rim * math.cos(a) * 1.03, rim * math.sin(a), -0.055 * max(0, s * math.cos(a)) ** 2) for a in np.linspace(0, 2 * math.pi, 44, endpoint=False)], 0.0185, gold, GOLD, nv=8, close=True))
-        put("Glasses", "Gold", tube("temple", O, spline([gc + (s * rim * 1.03, 0.01, -0.055), gc + (s * (rim + 0.100), 0.012, -0.130), gc + (s * (rim + 0.200), 0.010, -0.330), gc + (s * (rim + 0.205), -0.02, -0.52)], 16), 0.0155, gold, GOLD, nv=8))
-        for y in (-0.012, 0.012):  # 鼻あて
-            put("Glasses", "Gold", ball("pad", O, (s * 0.052, 1.545 + y, 0.505), (0.012, 0.016, 0.010), gold, srgb(0xFFE0A0), 8, 6))
+        # 大きな丸めがね。レンズは 外がわが うしろへ まがり、まん中が ふくらむ
+        bend = lambda x, y, s=s: LENS * (s, 1, 1) + (LENS_R * x, LENS_R * y, -0.055 * max(0, s * x) ** 2 + 0.030 * (1 - x * x - y * y))
+        put("Glasses", "Gold", tube("rim", O, [bend(math.cos(a), math.sin(a)) for a in np.linspace(0, 2 * math.pi, 52, endpoint=False)], 0.0225, gold, GOLD, nv=9, close=True))
+        glass = new_object("lens", [bend(r * math.cos(a), r * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 37) for r in np.linspace(0, 1, 7)], grid_faces(37, 7), shiny)
+        if sum(g(f.normal)[2] for f in glass.data.polygons) < 0:
+            glass.data.flip_normals()
+        glass.data.shade_smooth()
+        box_uv(glass, FELT_SIZE)
+        put("Lens", "Shiny", paint(glass, WHITE_C))
+        put("Glasses", "Gold", tube("temple", O, spline([bend(s * 1.02, 0.05), (s * 0.545, 1.645, 0.395), (s * 0.604, 1.645, 0.200), (s * 0.612, 1.620, 0.020)], 16), 0.0170, gold, GOLD, nv=8))
         # ひげ
         bone("Whisk" + k, (s * 0.215, 1.375, 0.535))
         for i, (dy, up) in enumerate(((0.030, 0.050), (0.0, -0.005), (-0.030, -0.065))):
             p0 = np.array((s * 0.215, 1.375 + dy, 0.545))
             put("Whisk" + k, "Shiny", tube("whisker", O, spline([p0, p0 + (s * 0.17, up * 0.8 + 0.01, 0.030), p0 + (s * 0.37, up * 1.7, -0.020)], 10), np.linspace(0.0085, 0.003, 10), shiny, srgb(0xFFF6E6), nv=6))
-        # 口: 鼻の下から左右へ。かた方だけ高く上がる、ニヤリとした線
-        lift = 0.050 if s > 0 else 0.0
-        lip = spline([(0, 1.405, 0.590), (s * 0.012, 1.345, 0.605), (s * 0.080, 1.293, 0.600), (s * 0.175, 1.300 + lift * 0.4, 0.565), (s * 0.255, 1.362 + lift, 0.490)], 20)
-        # キバ
-        fang = lathe("fang", Seat((s * 0.082, 1.300, 0.585), back=-8, roll=s * 6), [(0, -0.088), (0.010, -0.070), (0.021, -0.036), (0.026, 0.0), (0.0, 0.006)], 16, shiny, srgb(0xFFFBEF), closed=True)
-        put("Head", "Shiny", fang)
-        put("Head", "Felt", tube("lip", O, lip, 0.0135, felt, srgb(0x5B2C12), nv=7))
-    gc = EYE_AT + (0, -0.012, 0.115)
-    x = EYE_AT[0] - EYE_R * 1.13 * 1.03
-    put("Glasses", "Gold", tube("bridge", O, spline([(-x - 0.004, gc[1] + 0.03, gc[2]), (0, gc[1] + 0.058, gc[2] + 0.012), (x + 0.004, gc[1] + 0.03, gc[2])], 10), 0.0165, gold, GOLD, nv=8))
+    x = LENS[0] - LENS_R
+    put("Glasses", "Gold", tube("bridge", O, spline([(-x - 0.006, LENS[1] + 0.045, LENS[2]), (0, LENS[1] + 0.075, LENS[2] + 0.014), (x + 0.006, LENS[1] + 0.045, LENS[2])], 10), 0.0200, gold, GOLD, nv=8))
+    # 口: への字に むすぶ。下から キバが 1 本だけ はみ出す
+    bone("Frown", (0, 1.32, 0.56))
+    bone("Smile", (0, 1.32, 0.56))
+    line = lambda name, pts, n=26: put(name, "Felt", tube("lip", O, [face(x, y, 0.004) for x, y, _ in spline([(*q, 0) for q in pts], n)], 0.0170 * np.sin(np.linspace(0.40, 2.74, n)) ** 0.5, felt, DARK, nv=8))
+    line("Frown", [(-0.205, 1.258), (-0.150, 1.300), (-0.070, 1.336), (0, 1.346), (0.070, 1.336), (0.150, 1.300), (0.205, 1.258)], 34)
+    line("Smile", [(-0.205, 1.372), (-0.165, 1.322), (-0.095, 1.300), (-0.030, 1.318), (0, 1.350)])
+    line("Smile", [(0.205, 1.372), (0.165, 1.322), (0.095, 1.300), (0.030, 1.318), (0, 1.350)])
+    put("Head", "Felt", tube("philtrum", O, [face(0, y, 0.003) for y in np.linspace(1.410, 1.345, 7)], 0.0125, felt, DARK, nv=7))
+    for name, more, z, color in (("fang", 0.0, 0.010, srgb(0xFFFBEF)), ("edge", 0.0085, -0.006, DARK)):  # 白い口もとでも見えるように、ふちどる
+        put("Frown", "Shiny", lathe(name, Seat(face(0.098, 1.312, z), back=4, roll=-9), [(0, -0.004), (0.031 + more, 0.0), (0.029 + more, 0.030), (0.018 + more, 0.070), (0.006 + more, 0.100 + more * 0.5), (0.0, 0.106 + more * 1.4)], 18, shiny, color, closed=True))
     # 鼻
     nose = ball("nose", O, (0, 1.442, 0.590), (0.070, 0.050, 0.046), felt, PINK, 22, 14)
     for v in nose.data.vertices:
@@ -596,9 +576,9 @@ def make_head():
     put("Head", "Shiny", tube("pencil", O, [q(t) for t in (0.0, 0.02, 0.5, 0.80, 0.81)], [0.020, 0.027, 0.027, 0.027, 0.020], shiny, srgb(0xD2202B), nv=6))
     put("Head", "Shiny", tube("tip", O, [q(t) for t in (0.80, 0.93)], [0.026, 0.010], shiny, srgb(0xE9C48C), nv=8), tube("lead", O, [q(t) for t in (0.92, 0.985)], [0.0115, 0.002], shiny, srgb(0xD2202B), nv=8))
     put("Head", "Gold", tube("cap", O, [q(t) for t in (-0.055, -0.05, 0.05, 0.055)], [0.018, 0.029, 0.029, 0.020], gold, GOLD, nv=10))
-    # あごが下がると見える口の中
-    bone("Jaw", (0, 1.30, 0.44))
-    put("Jaw", "Felt", ball("mouth", O, (0.006, 1.268, 0.500), (0.128, 0.066, 0.078), felt, srgb(0x6B1020), 22, 12), ball("tongue", O, (0.006, 1.232, 0.545), (0.062, 0.026, 0.042), felt, srgb(0xF0687E), 16, 10))
+    # どなったときに あく口
+    c = bone("Jaw", face(0, 1.285, -0.010))
+    put("Jaw", "Felt", ball("mouth", O, c, (0.100, 0.052, 0.034), felt, srgb(0x6B1020), 24, 12), ball("tongue", O, c + (0, -0.022, 0.014), (0.056, 0.022, 0.026), felt, srgb(0xF0687E), 16, 10))
 
 
 # --- しっぽ -----------------------------------------------------------------
@@ -695,8 +675,6 @@ def coat(bone_name, p):
     """毛の色の番号"""
     if bone_name.startswith("Hand"):
         return WHITE
-    if bone_name.startswith("Brow"):
-        return BROWN
     if bone_name.startswith("Tail"):
         i = int(np.argmin(np.linalg.norm(make_tail.path - p, axis=1)))
         return WHITE if i >= 34 else STRIPE if i % 9 >= 6 else ORANGE
@@ -720,7 +698,7 @@ def coat(bone_name, p):
 
 
 # 部品ごとの、影を落としてくる骨 (書いていない骨は、自分の部品だけ)
-SHADE = {"Body": ("Body", "Tie", "Head"), "Tie": ("Body", "Tie", "Head"), "Head": ("Head", "BrowL", "BrowR", "LidL", "LidR", "Jaw", "Glasses"), "LidL": ("LidL", "Head"), "LidR": ("LidR", "Head"),
+SHADE = {"Body": ("Body", "Tie", "Head"), "Tie": ("Body", "Tie", "Head"), "Head": ("Head",), "Lens": (),
          "FootL": ("FootL", "Body"), "FootR": ("FootR", "Body")}
 
 
@@ -751,12 +729,12 @@ def bake_shade():
                 c.color = (c.color[0] * f, c.color[1] * f ** 1.06, c.color[2] * f ** 1.03, 1)
 
 
-BASE = {ORANGE: srgb(0xF08A2C), STRIPE: srgb(0x8A3C10), WHITE: srgb(0xFBF1E2), BROWN: srgb(0x3A1A0C)}
+BASE = {ORANGE: srgb(0xF08A2C), STRIPE: srgb(0x8A3C10), WHITE: srgb(0xFBF1E2)}
 
 
 def dress(name, o):
     """毛のある所を、なめらかな短い毛の 1 枚の面にする。しまは、まわりの点とならして、ふちをきれいにする"""
-    limit = {"Head": 13500, "Hand": 2100, "Brow": 1000, "Tail": 1300}[name.rstrip("LR1234")]
+    limit = {"Head": 13500, "Hand": 2100, "Tail": 1300}[name.rstrip("LR1234")]
     if tris(o) > limit:
         d = o.modifiers.new("d", "DECIMATE")
         d.ratio = limit / tris(o)

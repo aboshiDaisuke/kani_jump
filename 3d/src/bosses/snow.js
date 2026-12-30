@@ -1,19 +1,21 @@
 // ゆきだるま だいおう (雪)。下の雪玉を ころがして追ってきて、雪玉を横一列に ころがす。とびこえるたびに とけて、小さくなる。
-import { BufferAttribute, InstancedMesh, Object3D, Matrix4, SkinnedMesh } from 'three';
+import { BufferAttribute, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Object3D, SkinnedMesh } from 'three';
 import { near, mix } from './ease.js';
 import { createLimb } from './limb.js';
 
 const bones = {
   Body: null, Base: 'Body', Ball: 'Base', Torso: 'Body', TorsoDrip: 'Torso', Head: 'Torso', HeadDrip: 'Head', Nose: 'Head', Crown: 'Head', ShardA: 'Crown', ShardB: 'Crown',
-  BrowL: 'Head', BrowR: 'Head', LidL: 'Head', LidR: 'Head',
+  EyeL: 'Head', EyeR: 'Head',
   Puddle: null, Slush: 'Puddle', Mini: null, MiniL: 'Mini', MiniR: 'Mini',
 };
-const face = { L: { lid: [-0.52, 0.34], brow: [0.36, 0.040] }, R: { lid: [-0.34, 0.46], brow: [0.54, 0.004] } }; // かた目を ほそめて、もう かたほうの まゆを上げる
 const D = Math.PI / 180;
 const ROUND = 0.52 * 3.4; // 下の雪玉の半径 (m)。道の上を すべらないように ころがす
 const DRIPS = [[-0.36, 0.95, 0.42], [0.40, 0.90, 0.36], [0.06, 1.0, 0.50], [-0.50, 0.7, 0.10], [0.52, 0.72, 0.16], [-0.22, 1.0, 0.46], [0.30, 1.05, 0.42], [-0.44, 0.6, 0.34], [0.46, 0.62, 0.34], [0.20, 0.7, 0.50]]; // しずくの落ちる所
 const POOLS = [[0.95, 0.78, 1.1], [-1.12, 0.55, 0.9], [1.22, 0.10, 0.8], [-0.62, 1.12, 0.75], [0.25, 1.26, 0.6]]; // とけるたびに ふえる水たまり [x, z, 大きさ]
 const FLAKES = 30;
+const WISPS = 6; // 片目の 火の粉の数
+// 目の火。大きさ (よこ・たて)、くぼみの まん中 [横, 高さ] と まわる半径
+const FIRE = [{ name: 'EyeL', wide: 0.250, tall: 0.300, mid: [0, 0.105], orbit: 0.086 }, { name: 'EyeR', wide: 0.172, tall: 0.235, mid: [-0.012, 0.090], orbit: 0.060 }];
 const TAU = Math.PI * 2;
 const hash = (i, k) => { const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v); };
 /** 技ごとの うで [ひらき (0 = 真上、90 = 真横), ひじ, 前へ おし出す角度]。[左, 右 (王しゃく)] */
@@ -29,7 +31,22 @@ const HIT = {
 };
 const smooth = (v) => { const t = Math.min(1, Math.max(0, v)); return t * t * (3 - 2 * t); };
 
-function rig({ bones, eyeUniforms, geoOf, material, piece }) {
+/** もえて ゆれる火の材質。根もとは動かず、先ほど 大きく ゆれる */
+function burning(phase) {
+  const uniforms = { uTime: { value: 0 } };
+  const m = new MeshBasicMaterial({ vertexColors: true });
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uTime = uniforms.uTime;
+    s.vertexShader = `uniform float uTime;\n${s.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+      float high = max(position.y, 0.0);
+      transformed.x += high * (0.16 * sin(high * 5.0 - uTime * 9.0 + ${phase.toFixed(1)} + position.x * 3.0) + 0.05 * sin(high * 11.0 - uTime * 17.0));
+      transformed.y *= 1.0 + 0.13 * sin(uTime * 12.0 + ${phase.toFixed(1)} + position.x * 9.0) * high;`);
+  };
+  m.customProgramCacheKey = () => `snow-fire-${phase}`;
+  return { m, uniforms };
+}
+
+function rig({ bones, geoOf, material, piece }) {
   const cape = createLimb(geoOf('Cape'), material('Silk', 'Cape'), 6);
   cape.root.rotation.x = Math.PI; // さかさに作ってあるので、下へ たらす
   cape.root.position.y = 1.125 - 0.68; // Torso の付け根から
@@ -56,6 +73,19 @@ function rig({ bones, eyeUniforms, geoOf, material, piece }) {
   flakes.frustumCulled = false;
   bones.Body.parent.add(flakes);
   const flake = new Object3D();
+  // 目: 暗い くぼみの おくの火と、火の粉
+  const eyes = FIRE.map((o, i) => {
+    const bone = bones[o.name];
+    const pit = new MeshBasicMaterial({ vertexColors: true });
+    for (const mesh of bone.children) Object.assign(mesh, { material: pit, castShadow: false });
+    const { m, uniforms } = burning(i * 2.4);
+    const flame = new Object3D().add(...['FlameO', 'FlameM', 'FlameC'].map((name) => new Mesh(geoOf(name), m)));
+    const wisps = new InstancedMesh(geoOf('Wisp'), new MeshBasicMaterial({ vertexColors: true }), WISPS);
+    wisps.frustumCulled = false;
+    bone.add(flame, wisps);
+    return { ...o, pit, m, uniforms, flame, wisps, fire: 0, lean: 0 };
+  });
+  const glare = { x: 0 };
   const arms = [-1, 1].map((side) => {
     const arm = piece('Arm');
     const fore = piece('Fore');
@@ -110,7 +140,6 @@ function rig({ bones, eyeUniforms, geoOf, material, piece }) {
     st.kind = near(st.kind, kind ? 1 : 0, 6, dt);
     st.pop = kind ? Math.min(1, st.pop + dt * 1.5) : 0;
     const { dizzy: d, run, phase: f } = st;
-    const open = Math.max(d, hurt);
     // 投げる: ぐっと ちぢんで → とびあがり → どすんと落ちて つぶれる
     const p = 1 - st.toss;
     const live = st.toss > 0;
@@ -152,8 +181,8 @@ function rig({ bones, eyeUniforms, geoOf, material, piece }) {
     bones.TorsoDrip.scale.setScalar(mix(0.84, 1.02, smooth(m * 1.9)));
     const slip = smooth((m - 0.12) / 0.8);
     const crown = bones.Crown;
-    crown.position.set(-0.05 * slip, crown.userData.rest.y - 0.115 * slip + 0.012 * bump(1.8) + 0.05 * hop + 1.2 * (1 - inCrown ** 2), crown.userData.rest.z + 0.095 * slip);
-    crown.rotation.set(0.24 * slip + 0.03 * bump(1.8), 0, 0.36 * slip + 0.03 * sway(1.6) + 0.06 * d * Math.sin(t * 6.4));
+    crown.position.set(-0.05 * slip, crown.userData.rest.y - 0.065 * slip + 0.012 * bump(1.8) + 0.05 * hop + 1.2 * (1 - inCrown ** 2), crown.userData.rest.z + 0.095 * slip);
+    crown.rotation.set(0.10 * slip + 0.03 * bump(1.8), 0, 0.36 * slip + 0.03 * sway(1.6) + 0.06 * d * Math.sin(t * 6.4));
     crown.scale.set(1 + 0.26 * slip, 1 + 0.05 * slip, 1 + 0.26 * slip);
 
     if (inCrown < 1) crown.scale.setScalar(seen(inCrown));
@@ -217,17 +246,41 @@ function rig({ bones, eyeUniforms, geoOf, material, piece }) {
     flakes.instanceMatrix.needsUpdate = true;
     light.emissiveIntensity = (0.55 + 0.15 * Math.sin(t * 2.6)) * (1 - 0.5 * m) + 1.5 * wind + 0.8 * fling;
 
-    // 目もと。とけるほど、いばった まゆが こまった まゆに なる
-    const worry = smooth((m - 0.55) / 0.45) * 0.75;
-    for (const [s, name] of [[-1, 'L'], [1, 'R']]) {
-      const blink = open < 0.1 && Math.sin(t * 0.9) > 0.997 ? 1 : 0;
-      bones[`Lid${name}`].rotation.set(mix(mix(mix(face[name].lid[0] + 0.12 * wind, -1.25, open), -0.75, worry * (1 - open)), 0.5, blink), 0, s * face[name].lid[1] * (1 - open) * (1 - worry));
-      const brow = bones[`Brow${name}`];
-      brow.rotation.z = s * mix(face[name].brow[0] + 0.08 * st.roar + 0.08 * wind, -0.28, Math.max(open, worry));
-      brow.position.y = brow.userData.rest.y - mix(face[name].brow[1], -0.03, Math.max(open, worry)) - 0.070 * slip + 0.012 * bump(1.5);
-    }
-    eyeUniforms.uEyeMood.value.set(0, Math.max(hurt * (1 - d), 0.3) * (1 - d), d);
-    eyeUniforms.uSpin.value = (t * 0.9) % 1;
+    // 目の火。ための間は 大きく もえあがり、当たると消えて、また つく。目を回すと 火の玉になって まわる
+    const alert = Math.max(wind, 0.5 * st.roar, fling);
+    glare.x = near(glare.x, alert > 0.3 ? 0 : Math.sign(Math.sin(t * 0.7)) * Math.max(0, Math.sin(t * 1.4)) ** 0.3, 6, dt); // ときどき 横目
+    eyes.forEach((o, i) => {
+      const blink = Math.sin(t * 0.9) > 0.997 ? 0.75 : 0;
+      const cough = i && level >= 2 ? 0.55 * Math.max(0, Math.sin(t * 7) * Math.sin(t * 2.3)) : 0; // とけると、小さい火は 消えそうになる
+      const lit = come(0.46, 0.58) * (1 + 0.5 * Math.sin(Math.PI * come(0.46, 0.80))); // 頭が乗ると、ぼっと つく
+      const goal = hurt > 0.25 ? 0 : (1 + 0.16 * level + 0.65 * wind + 0.30 * st.roar + 0.5 * fling) * (1 - blink) * (1 - cough) * lit;
+      o.fire = near(o.fire, goal, hurt > 0.25 ? 30 : 12, dt);
+      o.lean = near(o.lean, -0.25 * glare.x + 0.8 * twist - 0.35 * sway(1.4), 8, dt);
+      const size = o.fire * (1 - d);
+      o.flame.visible = size > 0.02;
+      o.flame.scale.set(o.wide * Math.sqrt(size), o.tall * size, o.wide * 0.55);
+      o.flame.position.set(0.018 * glare.x, 0, 0.14 * Math.max(0, size - 1));
+      o.flame.rotation.set(0.50 - 0.40 * fling, 0, o.lean);
+      o.uniforms.uTime.value = t * (1 + 0.5 * alert);
+      o.pit.color.setScalar(0.35 + 0.65 * Math.min(1.5, Math.max(o.fire, 0.8 * d)));
+      for (let j = 0; j < WISPS; j++) {
+        const up = (hash(j, 8 + i) + t * (0.55 + 0.4 * alert)) % 1; // のぼる 火の粉
+        const a = (i ? -1 : 1) * t * 9 - j * 0.60 * (i ? -1 : 1); // しっぽを引いて まわる
+        const far = 0.7 * o.wide * (hash(j, 5) - 0.5);
+        flake.position.set(
+          mix(far * (1 - 0.4 * up) + 0.02 * Math.sin(t * 5 + j), o.mid[0] + Math.cos(a) * o.orbit, d),
+          mix(o.tall * (0.35 + 1.15 * up), o.mid[1] + Math.sin(a) * o.orbit, d),
+          mix(0.05 + 0.15 * up, 0.080, d),
+        );
+        const spark = hurt > 0.25 ? (j ? 0 : 1.6) : Math.min(1, o.fire) * Math.sin(Math.PI * up) * 0.7; // 消えても、火だねが 1 つ のこる
+        if (hurt > 0.25 && !j) flake.position.set(0, 0.03, 0.03);
+        flake.rotation.set(0, 0, 0);
+        flake.scale.setScalar(Math.max(0.0001, o.wide * mix(0.085 * spark, 0.13 * (1 - j / (WISPS + 1)), d)));
+        flake.updateMatrix();
+        o.wisps.setMatrixAt(j, flake.matrix);
+      }
+      o.wisps.instanceMatrix.needsUpdate = true;
+    });
 
     // まけたら、大きな体が しゅっと消えて、小さな雪だるまが ぽんと出る
     const gone = smooth(st.pop / 0.22);
@@ -244,7 +297,16 @@ function rig({ bones, eyeUniforms, geoOf, material, piece }) {
     bones.MiniR.rotation.z = 0.55 + 0.42 * Math.sin(t * 10);
     bones.MiniL.rotation.z = 0.10 + 0.10 * Math.sin(t * 5);
   }
-  act.dispose = () => { cape.dispose(); flakes.dispose(); };
+  act.dispose = () => {
+    cape.dispose();
+    flakes.dispose();
+    for (const { pit, m, wisps } of eyes) {
+      pit.dispose();
+      m.dispose();
+      wisps.material.dispose();
+      wisps.dispose();
+    }
+  };
   return act;
 }
 
@@ -269,13 +331,10 @@ export default {
     Skin: ['snow', { size: 0.8, depth: 0.8 }], Leather: ['ice', { depth: 0.8 }], Iceglass: ['ice', { size: 0.7, depth: 0.5 }],
     Bark: ['wood', { size: 0.6 }], Coal: ['stone', { size: 0.5 }], Carrot: ['skin', { size: 0.7 }],
     Fur: ['coat', { size: 0.45 }], Silk: 'silk', Knit: 'cotton', Gold: 'metal',
-    LidL_Leather: ['ice', { size: 1.6, depth: 0.4 }], LidR_Leather: ['ice', { size: 1.6, depth: 0.4 }],
   },
   sway: 1.0,
   shrink: 0.65,
   bones,
-  glow: 0x9cd0ff,
-  eye: { r: 0.140, tilt: 0.087, glint: '0.13' }, // 場所は、まぶたの骨と同じ
   drops: {
     mover: { bone: 'Roll', size: 1, from: [0, 1.6], roll: 0.67 }, // roll: ころがる玉の半径
     low: { bone: 'Spikes', size: 1, rise: 1.1 }, // 雪の中から つき出る

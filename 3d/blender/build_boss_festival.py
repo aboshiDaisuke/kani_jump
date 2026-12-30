@@ -2,9 +2,9 @@
 
     blender -b --factory-startup -P blender/build_boss_festival.py -- src/models/boss_festival.glb
 
-胴のまん中で さけて口になった、大きな赤ちょうちん。はっぴ・ねじりはちまき・うちわ・下駄の 1 本足。
+まん中に もえる目が 1 つ、胴は さけて口になった、大きな赤ちょうちん。はっぴ・ねじりはちまき・うちわ・下駄の 1 本足。
 下の胴 Low (口の高さまで) は、ゲーム側で じゃばらのように のびちぢみさせる。
-Low・Tongue・Arm・Sleeve・Hand・Grip と、道に出す Lamp・Wisp・Wall・Orb・Lick は、原点を付け根にして置く (骨ではない)。
+Low・Tongue・Arm・Sleeve・Hand・Grip・Wick (まつげの火) と、道に出す Lamp・Wisp・Wall・Orb・Lick は、原点を付け根にして置く (骨ではない)。
 """
 
 import glob
@@ -224,49 +224,66 @@ env_u = lambda y: float(np.interp(y, ENV_U[:, 1], ENV_U[:, 0]))
 env_l = lambda y: float(np.interp(y, ENV_L[:, 1], ENV_L[:, 0]))
 
 
-def make_eyes(tree, x=0.222, y=1.425, r=0.178):
-    """目。まぶたも ちょうちんの じゃばら。まゆは、炭になって もえている"""
-    for s, k in ((-1, "L"), (1, "R")):
-        e = on(tree, s * x, y) * (1, 0, 1) + (0, y, -r * 0.22)
-        bone("Lid" + k, e)
-        c = bone("Brow" + k, e + (0, r * 1.30, r * 0.2))
-        nu, folds = 28, 5
-        qs = [(i + t) / folds * math.pi * 0.62 for i in range(folds) for t in (0, 0.22, 0.5, 0.78)] + [math.pi * 0.62]
-        fold = lambda q: abs(math.sin(q / (math.pi * 0.62) * folds * math.pi)) ** 0.6
-        vs = []
-        for i in range(nu):
-            for q in qs:
-                a = math.pi * i / (nu - 1)
-                vs.append(e + r * (1.070 + 0.075 * fold(q) * math.sin(a)) * np.array((-math.cos(a), math.sin(a) * math.sin(q), math.sin(a) * math.cos(q))))
-        o = new_object("lid", vs, grid_faces(nu, len(qs)), mats["Felt"])
+def make_eye(tree, y=1.385, r=0.272):
+    """紙を やぶって のぞく、大きな目 1 つ。目玉の火は ゲーム側で えがく。まぶたは ちょうちんの じゃばら、まつげは 炭になって先が もえている"""
+    e = bone("Eye", on(tree, 0, y) * (1, 0, 1) + (0, y, -r * 0.40))
+    folds, end = 5, math.pi * 0.60
+    fold = lambda q: abs(math.sin(q / end * folds * math.pi)) ** 0.6
+    qs = [(i + t) / folds * end for i in range(folds) for t in (0, 0.22, 0.5, 0.78)] + [end]
+    nu = 40
+    for name, way, k, dip in (("LidU", 1, 1.075, 0.20), ("LidD", -1, 1.055, -0.05)):
+        bone(name, e)
+
+        def dome(a, q, up=1.0):
+            q2 = q - dip * math.sin(a) ** 3 * (1 - q / end)  # 上のふちは、まん中が さがった V の形
+            return e + r * k * up * np.array((-math.cos(a), way * math.sin(a) * math.sin(q2), math.sin(a) * math.cos(q2)))
+        o = new_object("lid", [dome(math.pi * i / (nu - 1), q, 1 + 0.060 * fold(q) * math.sin(math.pi * i / (nu - 1))) for i in range(nu) for q in qs], grid_faces(nu, len(qs)), mats["Felt"])
         t = o.modifiers.new("t", "SOLIDIFY")
         t.thickness, t.offset = 0.016, 0
         apply_modifiers(o)
         outward(o)
         o.data.shade_smooth()
-        box_uv(o, FELT_SIZE)
 
-        def lid(p):
-            q = math.atan2(p[1] - e[1], max(1e-4, p[2] - e[2]))
-            return mix(tuple(np.array(DEEP) * 0.30), mix(srgb(0xC22018), DEEP, clamp(q / 1.6)), clamp(fold(q) * 1.6))
-        put("Lid" + k, "Leather2", paint(o, lid))
-        n = 26  # まつげの線は、こげた紙のふち。太さが ふぞろい
-        put("Lid" + k, "Shiny", tube("lash", O, [e + r * 1.095 * np.array((-math.cos(a), 0, math.sin(a))) for a in np.linspace(0.04, math.pi - 0.04, n)], [0.019 + 0.005 * math.sin(i * 2.4) for i in range(n)], mats["Felt"], INK, nv=7))
-        # 目の下の 墨の くま
-        for q, w, a0, a1 in ((1.16, 0.017, 200, 330), (1.42, 0.012, 215, 312)):
-            line = [on(tree, e[0] + s * math.cos(a * D) * r * q, e[1] + math.sin(a * D) * r * q * 0.92, 0.005) for a in np.linspace(a0, a1, 16)]
-            put("Head", "Ink", tube("kuma", O, line, w * np.sin(np.linspace(0.12, math.pi - 0.12, 16)) ** 0.8 + 0.001, mats["Felt"], INK, nv=6, flat=0.35, up=(0, 0, 1)))
-        # まゆ: ごつごつした炭
-        z = lambda dx: on(tree, c[0] + dx, c[1])[2] - c[2]
-        path = spline([c + (-s * 0.150, -0.032, max(0.05, z(-s * 0.150) + 0.03)), c + (-s * 0.02, 0.020, max(0.05, z(0) + 0.040)), c + (s * 0.165, 0.016, z(s * 0.165) + 0.025)], 15)
-        w = 0.070 * np.linspace(1, 0.62, 15) * np.sin(np.linspace(0.55, 2.95, 15)) ** 0.8 + 0.004
-        o = tube("brow", O, path, w, mats["Felt"], INK, nv=12, flat=0.66, up=(0, 0, 1))
-        reshape(o, lambda p: p + 0.010 * np.array([speckle(p, 22, i * 5.0) for i in range(3)]))
-        put("Brow" + k, "Shiny", paint(o, lambda p: mix(INK, srgb(0xFF5A10), clamp(speckle(p, 30, 2.0) * 3.2 - 0.9) * clamp((p[1] - c[1] + 0.02) / 0.05))))
-        bone("Blaze" + k, c)
-        for i, (t, tall, wide) in enumerate(((0.22, 0.12, 0.034), (0.36, 0.17, 0.042), (0.51, 0.14, 0.040), (0.66, 0.185, 0.040), (0.80, 0.135, 0.032), (0.90, 0.090, 0.022))):
-            q = path[min(14, int(t * 14))]
-            flame("Blaze" + k, "Flame", q + (0, -0.004, -0.010), wide, tall, lambda t, p: mix(srgb(0xFFE060), mix(srgb(0xFFA014), srgb(0xF04A04), clamp(t * 1.8 - 0.6)), clamp(t * 2.8 - 0.2)), (s * 0.07, -0.02), 9, 9, 0.7)
+        def color(p):
+            q = math.atan2(way * (p[1] - e[1]), max(1e-4, p[2] - e[2]))
+            return mix(tuple(np.array(DEEP) * 0.30), mix(srgb(0xC22018), DEEP, clamp(q / 1.6)), clamp(fold(max(0, q)) * 1.6))
+        put(name, "Leather2", paint(o, color))
+        n = 34  # こげた紙のふち。太さが ふぞろい
+        put(name, "Shiny", tube("rim", O, [dome(a, 0, 1.02) for a in np.linspace(0.04, math.pi - 0.04, n)], [(0.021 if way > 0 else 0.015) + 0.005 * math.sin(i * 2.4) for i in range(n)], mats["Felt"], INK, nv=7))
+        if way < 0:
+            continue
+        for i, u in enumerate((-0.98, -0.64, -0.32, 0.0, 0.32, 0.64, 0.98)):  # まつげ
+            a = math.pi / 2 + u
+            root = dome(a, 0.03, 1.03)
+            out = unit(np.array((math.sin(u) * 0.95, 0.30, 0.75 * math.cos(u) + 0.15)))
+            long = 0.150 - 0.022 * abs(u)
+            path = spline([root - out * 0.02, root + out * long * 0.55 + (0, long * 0.10, 0), root + out * long * 0.88 + (0, long * 0.62, 0)], 9)
+            put(name, "Shiny", tube("lash", O, path, np.linspace(0.024, 0.009, 9), mats["Felt"], INK, nv=8))
+            bone(f"Lash{i}", path[-1] - (0, 0.012, 0))
+    flame("Wick", "Flame", (0, 0, 0), 0.030, 0.125, lambda t, p: mix(srgb(0xFFE060), mix(srgb(0xFFA014), srgb(0xF04A04), clamp(t * 1.8 - 0.6)), clamp(t * 2.8 - 0.2)), (0, 0), 10, 9)
+    # やぶれた紙の ふち。外へ めくれて、内がわが こげている
+    n = 26
+    rnd = np.random.default_rng(12)
+    at = lambda a, k, out: on(tree, math.sin(a) * r * k, y + math.cos(a) * r * k) + np.array((math.sin(a) * 0.35, 0, 0.94)) * out
+    put("Head", "Cotton", tube("burnt", O, [at(i / 60 * 2 * math.pi, 1.07, 0.010) for i in range(60)], 0.022, mats["Felt"], SCORCH, nv=7, close=True))
+    for i in range(n):
+        a0, a1 = i / n * 2 * math.pi, (i + 1) / n * 2 * math.pi
+        am, k = (a0 + a1) / 2 + rnd.uniform(-0.05, 0.05), rnd.uniform(0.13, 0.27)
+        vs = [at(a0, 1.09, 0.022), at(a1, 1.09, 0.022), at(a1 * 0.8 + am * 0.2, 1.09 + k * 0.5, 0.050), at(a0 * 0.8 + am * 0.2, 1.09 + k * 0.5, 0.050), at(am, 1.09 + k, 0.040)]
+        o = new_object("flap", vs, [(0, 1, 2, 3), (3, 2, 4)], mats["Felt"])
+        if sum(g(q.normal)[2] for q in o.data.polygons) < 0:
+            o.data.flip_normals()
+        root = (vs[0] + vs[1]) / 2
+        put("Head", "Cotton", paint(o, lambda p, root=root: mix(SCORCH, srgb(0xF6A06A), clamp(np.linalg.norm(p - root) / 0.055 - 0.15))))
+    # 筆で かいた、かぶきの くまどり。目じりから はね上がる線と、ほほへ さがる線
+    for s in (-1, 1):
+        for pts, w in ((((1.30, 0.20), (1.66, 0.42), (2.02, 1.02)), 0.050), (((1.26, -0.42), (1.66, -0.40), (2.10, 0.08)), 0.040)):
+            q = np.linspace(0, 1, 24)
+            line = []
+            for x, v in spline(pts, 24):  # 紙の段の、いちばん高い所を つないで のせる
+                az, h = s * x * r / 0.64, y + v * r
+                line.append(np.array((math.sin(az), 0, math.cos(az))) * (env_u(h) + 0.026) + (0, h, 0))
+            put("Head", "Ink", tube("kuma", O, line, w * np.interp(q, [0, 0.10, 0.40, 1], [0.30, 0.90, 1.0, 0.06]), mats["Felt"], INK, nv=9, flat=0.26, up=(s * 0.75, 0, 0.66)))
 
 
 def make_head():
@@ -279,7 +296,7 @@ def make_head():
     frame("Head", 1.845, 0.115, 0.385, 1)
     put("Head", "Shiny", tube("handle", O, spline([(-0.235, 1.95, 0), (-0.215, 2.05, 0), (0, 2.125, 0), (0.215, 2.05, 0), (0.235, 1.95, 0)], 28), 0.026, mats["Felt"], BLACK, nv=12))
     put("Head", "Gold", ball("knob", O, (0, 2.135, 0), (0.052, 0.050, 0.052), mats["Felt"], GOLD, 14, 8))
-    make_eyes(tree)
+    make_eye(tree)
 
     # 口のふち・歯・中の炎
     lip = srgb(0x5E0A12)
@@ -624,4 +641,4 @@ for objs in parts.values():  # 絵を貼らないので、UV は いらない (�
     for o in objs:
         while o.data.uv_layers:
             o.data.uv_layers.remove(o.data.uv_layers[0])
-finish({"Head": ("Head", "BrowL", "BrowR", "LidL", "LidR"), "LidL": ("LidL", "Head"), "LidR": ("LidR", "Head"), "BlazeL": (), "BlazeR": (), "Leg": ("Leg", "Body"), "Foot": ("Foot", "Leg")})
+finish({"Head": ("Head", "LidU", "LidD"), "LidU": ("LidU", "Head"), "LidD": ("LidD", "Head"), "Leg": ("Leg", "Body"), "Foot": ("Foot", "Leg")})

@@ -2,7 +2,7 @@
 
     blender -b --factory-startup -P blender/build_boss_beach.py -- src/models/boss_beach.glb
 
-つるんとした肌のタコに、船長の帽子とスカーフ。古い船のり らしく、傷・フジツボ・いかりのいれずみ・つぎはぎを付ける。足 (Leg) は まっすぐな 1 本だけ作り、ゲーム側で 8 本に増やして曲げる。
+片目に大きな黄色い目、もう片方は眼帯、つき出た筒の口。つるんとした肌のタコに、船長の帽子とスカーフ。古い船のり らしく、傷・フジツボ・いかりのいれずみ・つぎはぎを付ける。足 (Leg) は まっすぐな 1 本だけ作り、ゲーム側で 8 本に増やして曲げる。
 Leg・Foot・Wheel・Glass・Wrap・Band・Rope・Drop は原点を付け根にして置く (骨ではない)。
 """
 
@@ -26,6 +26,8 @@ TATTOO = np.array((0.545, 1.47, 0.16))  # いかりの いれずみの まん中
 SPOTS = [((x, y, z), r) for x, y, z, r in ((0.36, 1.66, 0.36, 0.060), (-0.44, 1.60, 0.28, 0.080), (-0.54, 1.38, 0.18, 0.090), (-0.30, 1.73, 0.34, 0.045), (-0.36, 1.50, 0.40, 0.032), (0.24, 1.72, 0.42, 0.030),
                                           (0.50, 1.50, -0.25, 0.10), (-0.48, 1.45, -0.30, 0.10), (0.15, 1.55, -0.55, 0.12), (-0.20, 1.25, -0.52, 0.09), (0.28, 1.15, -0.45, 0.07), (0.0, 1.78, -0.38, 0.08), (-0.30, 1.62, -0.44, 0.05), (0.34, 1.34, -0.44, 0.05))]
 CENTER = np.array((0, 1.16, 0.0))
+EYE, EYE_R = (0.185, 1.250), 0.225  # 見えている目 (画面の右)
+PATCH = (-0.300, 1.245)  # 眼帯の まん中。下に かわいい目が かくれている
 
 
 def skin(p):
@@ -37,6 +39,8 @@ def skin(p):
         d = np.linalg.norm(q - o)
         c = mix(c, DEEP, 0.55 * clamp(1 - abs(d - r - 0.026) / 0.026))  # まだらの まわりを こく
         c = mix(c, SPOT, clamp((r - d) / 0.030 + 0.5))
+    if p[2] > 0:
+        c = mix(c, DEEP, 0.75 * clamp(1.9 - math.hypot(p[0] - EYE[0], p[1] - EYE[1]) / (EYE_R * 0.95)))  # 目のまわりの、こい くま
     return c
 
 
@@ -44,7 +48,7 @@ def head_at(d):
     """まん中から d の向きにある、頭の表面までの距離。玉を なめらかに つないだ形を、式のまま解く (段々が出ない)"""
     lumps = [((0, 1.40, -0.06), (0.610, 0.620, 0.560)), ((0, 1.05, 0.08), (0.540, 0.350, 0.450)), ((0, 0.76, 0.02), (0.400, 0.260, 0.360))]
     lumps += [((s * 0.30, 0.98, 0.26), (0.220, 0.180, 0.200)) for s in (-1, 1)]
-    lumps += [((s * 0.20, 1.395, 0.40), (0.150, 0.050, 0.110)) for s in (-1, 1)]  # まゆの下の、出っぱった骨
+    lumps += [((EYE[0], EYE[1], 0.34), (0.310, 0.300, 0.270)), ((0, 0.94, 0.36), (0.190, 0.150, 0.190))]  # 目の台と、口の台
 
     def far(p):
         out = None
@@ -65,7 +69,7 @@ def head_at(d):
         low, high = np.where(inside, m, low), np.where(inside, high, m)
     p = CENTER + d * low[:, None]
     front = np.clip(p[:, 2] / 0.30, 0, 1)
-    for y, k in ((1.535, 0.010), (1.600, 0.007)):  # ひたいの しわ
+    for y, k in ((1.640, 0.008),):  # ひたいの しわ
         bow = y + 0.05 * np.cos(p[:, 0] * 7)
         low = low - k * front * np.exp(-((p[:, 1] - bow) / 0.012) ** 2) * np.clip(1.4 - np.abs(p[:, 0]) / 0.22, 0, 1)
     return low
@@ -90,52 +94,112 @@ def barnacle(name, c, n, r):
     put(name, "Stone", paint(o, lambda p: mix(srgb(0x4A3A58), SHELL, clamp(np.linalg.norm(np.array(p) - top) / (r * 0.42) - 0.25))))
 
 
+def lid(name, e, r, way, color, edge, folds):
+    """目玉に かぶさる、肉の厚いまぶた。way: 1 = 上、-1 = 下。目の まん中を軸に回す"""
+    top = math.pi * 0.60
+    dome = lambda a, q, up=1.0: e + r * up * np.array((-math.cos(a), way * math.sin(a) * math.sin(q), math.sin(a) * math.cos(q)))
+    nu, nv = 36, 16
+    roll = lambda t: 1 + 0.050 * math.exp(-((t - 0.10) / 0.09) ** 2) + sum(0.022 * math.exp(-((t - q) / 0.045) ** 2) for q in folds)
+    o = new_object("lid", [dome(math.pi * i / (nu - 1), top * j / (nv - 1), roll(j / (nv - 1))) for i in range(nu) for j in range(nv)], grid_faces(nu, nv), mats["Felt"])
+    sol = o.modifiers.new("t", "SOLIDIFY")
+    sol.thickness, sol.offset = 0.022, 0
+    apply_modifiers(o)
+    outward(o)
+    o.data.shade_smooth()
+    put(name, "Skin", paint(o, lambda p: mix(edge, color, clamp(way * (p[1] - e[1]) / (r * 0.45)))))
+    put(name, "Skin", tube("rim", O, [dome(a, 0.02, 1.012) for a in np.linspace(0.03, math.pi - 0.03, 28)], 0.021, mats["Felt"], edge, nv=8))
+
+
 def eyes(tree):
-    """眠そうな重いまぶたと、先が くるんと まいたまゆ。右目 (画面の右) は、古い傷で まゆが切れている"""
-    x, y, r = 0.215, 1.235, 0.165
-    lid, dark = mix(SKIN, DEEP, 0.45), srgb(0x2C0F48)
-    for s, k in ((-1, "L"), (1, "R")):
-        e = on(tree, s * x, y) * (1, 0, 1) + (0, y, -r * 0.20)
-        bone("Lid" + k, e)
-        c = bone("Brow" + k, e + (0, r * 1.30, r * 0.2))
-        dome = lambda a, q, up=1.0: e + r * 1.075 * up * np.array((-math.cos(a), math.sin(a) * math.sin(q), math.sin(a) * math.cos(q)))
-        nu, nv = 30, 14
-        o = new_object("lid", [dome(math.pi * i / (nu - 1), math.pi * 0.62 * j / (nv - 1), 1 + 0.030 * math.exp(-((j / (nv - 1) - 0.13) / 0.10) ** 2)) for i in range(nu) for j in range(nv)], grid_faces(nu, nv), mats["Felt"])
-        sol = o.modifiers.new("t", "SOLIDIFY")
-        sol.thickness, sol.offset = 0.018, 0
-        apply_modifiers(o)
-        outward(o)
-        o.data.shade_smooth()
-        put("Lid" + k, "Skin", paint(o, lambda p, e=e: mix(srgb(0x4B1C78), mix(lid, HAZE, 0.35), clamp((p[1] - e[1]) / (r * 0.75)))))
-        put("Lid" + k, "Skin", tube("lash", O, [dome(a, 0, 1.01) for a in np.linspace(0.04, math.pi - 0.04, 24)], 0.018, mats["Felt"], dark, nv=7))
-        for q, w in ((0.42, 0.0060), (0.66, 0.0045)):  # まぶたの しわ
-            put("Lid" + k, "Skin", tube("fold", O, [dome(a, q, 1.012) for a in np.linspace(0.45, math.pi - 0.45, 16)], w * np.sin(np.linspace(0.3, 2.84, 16)), mats["Felt"], dark, nv=5))
-        # 目の下の、たるみ
-        for rr, w, sp in ((1.17, 0.017, 0.95), (1.36, 0.011, 0.70)):
-            arc = [(e[0] + math.sin(q) * r * rr, e[1] - math.cos(q) * r * rr) for q in np.linspace(-sp, sp, 16)]
-            put("Head", "Skin", tube("bag", O, [on(tree, px, py, -0.003) for px, py in arc], w * np.sin(np.linspace(0.25, 2.9, 16)) + 0.001, mats["Felt"], mix(SKIN, DEEP, 0.75), nv=7, flat=0.7))
-        path = spline([(-0.150, -0.040), (-0.02, 0.012), (0.105, 0.040), (0.185, 0.085), (0.205, 0.145), (0.165, 0.180), (0.128, 0.155), (0.138, 0.122)], 40)
-        w = np.interp(np.linspace(0, 1, 40), [0, 0.06, 0.28, 0.55, 0.80, 0.97, 1], [0.012, 0.040, 0.060, 0.044, 0.030, 0.020, 0.004])
-        pts = np.array([on(tree, c[0] + s * px, c[1] + py, 0.012 + h * 0.45) for (px, py), h in zip(path, w)])
-        cut = [(0, 40)] if s < 0 else [(0, 16), (20, 40)]
-        for i, j in cut:
-            q = w[i:j].copy()
-            q[-1 if i == 0 and s > 0 else 0] *= 0.35
-            put("Brow" + k, "Skin", paint(tube("brow", O, pts[i:j], q, mats["Felt"], dark, nv=14, flat=0.72), lambda p, c=c: mix(dark, srgb(0x5A2A86), clamp((p[1] - c[1]) / 0.20))))
-    # 傷。まゆの切れ目から ほほまで
-    pale = srgb(0xE3B4E6)
-    for a, c in (((0.262, 1.640), (0.318, 1.410)), ((0.335, 1.030), (0.350, 0.930))):
-        q = [on(tree, a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t, 0.001) for t in np.linspace(0, 1, 9)]
-        put("Head", "Skin", tube("scar", O, q, 0.013 * np.sin(np.linspace(0.3, 2.84, 9)), mats["Felt"], pale, nv=7, flat=0.6))
-        for t in ((0.16, 0.36) if a[1] > 1.5 else (0.30, 0.68)):
-            m = np.array(a) + (np.array(c) - a) * t
-            put("Head", "Skin", tube("sew", O, [on(tree, m[0] + d, m[1] + d * 0.25, 0.003) for d in np.linspace(-0.034, 0.034, 5)], 0.0065, mats["Felt"], dark, nv=6, flat=0.7))
+    """見えている目は、肉の台から ぎょろりと飛び出す。まゆは ない。目玉そのものは ゲーム側で作る"""
+    r = EYE_R
+    e = bone("Eye", on(tree, *EYE) * (1, 0, 1) + (0, EYE[1], -r * 0.38))
+    for name, way, k, folds in (("LidU", 1, 1.075, (0.34, 0.56)), ("LidD", -1, 1.055, (0.38,))):
+        bone(name, e)
+        lid(name, e, r * k, way, mix(SKIN, HAZE, 0.30), srgb(0x3A1560), folds)
+    # 台の ふちの、輪になった しわ
+    ring = [e + (math.sin(a) * r * 1.23, math.cos(a) * r * 1.23, r * 0.20) for a in np.linspace(0, 2 * math.pi, 56, endpoint=False)]
+    ring = [np.array((p[0], p[1], max(p[2], on(tree, p[0], p[1])[2]))) for p in ring]
+    for _ in range(3):
+        ring = [(ring[i - 1] + ring[i] * 2 + ring[(i + 1) % 56]) / 4 for i in range(56)]
+    put("Head", "Skin", tube("socket", O, ring, [0.030 * (1 + 0.16 * math.sin(i * 2 * math.pi / 56 * 11)) for i in range(56)], mats["Felt"], mix(SKIN, DEEP, 0.55), nv=9, close=True))
+    # 目の下の、たるみ
+    bag = [on(tree, e[0] + math.sin(a) * r * 1.44, e[1] - math.cos(a) * r * 1.44, -0.003) for a in np.linspace(-0.45, 0.95, 22)]
+    put("Head", "Skin", tube("bag", O, bag, 0.020 * np.sin(np.linspace(0.15, 3.0, 22)) + 0.001, mats["Felt"], mix(SKIN, DEEP, 0.70), nv=8, flat=0.7))
+
+
+def patch(tree):
+    """黒い革の眼帯。上のふちを軸に めくれる。ひもは 頭をななめに ひとまわり"""
+    black, edge = srgb(0x1C1A22), srgb(0x3B3644)
+    x0, y0 = PATCH
+    c = np.array((x0, y0, 0))
+    shape = lambda a: (0.178 * math.sin(a) * (1 - 0.16 * math.cos(a + math.pi)), 0.180 * math.cos(a) + 0.012 * math.cos(2 * a))  # 上が広い、たての形
+    lift = lambda k: 0.020 + 0.072 * math.sqrt(max(0.0, 1 - k * k))
+    at = lambda a, k, out=0.0: on(tree, x0 + shape(a)[0] * k, y0 + shape(a)[1] * k) + np.array((-0.25, 0, 0.97)) * (lift(k) + out)
+    bone("Patch", at(0, 1.0))
+    na, nk = 40, 9
+    vs = [at(0, 0)] + [at(i / na * 2 * math.pi, j / (nk - 1)) for j in range(1, nk) for i in range(na)]
+    fs = [(0, 1 + i, 1 + (i + 1) % na) for i in range(na)] + [(1 + j * na + i, 1 + (j + 1) * na + i, 1 + (j + 1) * na + (i + 1) % na, 1 + j * na + (i + 1) % na) for j in range(nk - 2) for i in range(na)]
+    o = new_object("patch", vs, fs, mats["Felt"])
+    sol = o.modifiers.new("t", "SOLIDIFY")
+    sol.thickness, sol.offset = 0.016, 0
+    apply_modifiers(o)
+    outward(o)
+    o.data.shade_smooth()
+    put("Patch", "Leather", paint(o, lambda p: mix(black, edge, clamp(math.hypot((p[0] - x0) / 0.19, (p[1] - y0) / 0.19) * 2.2 - 1.5))))
+    put("Patch", "Leather", tube("piping", O, [at(i / 48 * 2 * math.pi, 1.0) for i in range(48)], 0.017, mats["Felt"], edge, nv=8, close=True))
+    put("Patch", "Felt", *stitches([at(i / 80 * 2 * math.pi, 0.84, 0.010) for i in range(81)], 0.026, 0.020, 0.0058, srgb(0xC9A968)))
+    # いかりの印。どくろではない
+    f = lambda x, y: on(tree, x0 + x, y0 + y) + np.array((-0.25, 0, 0.97)) * (lift(math.hypot(x / 0.178, y / 0.180)) + 0.012)
+    T = lambda pts, w: put("Patch", "Gold", tube("anchor", O, [f(*p) for p in pts], w, mats["Gold"], GOLD, nv=8))
+    T([(0, 0.058 - 0.014 * i) for i in range(11)], 0.0125)
+    T([(-0.045 + 0.0225 * i, 0.034) for i in range(5)], 0.0110)
+    T([(math.sin(a) * 0.076, -0.012 - math.cos(a) * 0.072) for a in np.linspace(-1.3, 1.3, 18)], [0.004] + [0.0130] * 16 + [0.004])
+    T([(math.sin(a) * 0.021, 0.080 + math.cos(a) * 0.021) for a in np.linspace(0, 2 * math.pi, 15)], 0.0085)
+    # ひも。眼帯の上のふちから、目の上を通って 帽子の下へ
+    loop = []
+    for a in np.linspace(0, 2 * math.pi, 100, endpoint=False):
+        d = np.array((math.sin(a), 0, math.cos(a)))
+        y = 1.515
+        for _ in range(4):  # 頭の表面で、横の位置に合わせて高さを決める
+            p = g(tree.ray_cast(b(d * 3 + (0, y, 0)), b(-d))[0])
+            y = 1.545 + 0.28 * p[0] - 0.02 * clamp(-p[2])
+        loop.append(p + d * 0.008)
+    put("Head", "Leather", tube("strap", O, loop, 0.012, mats["Felt"], black, nv=9, close=True, flat=2.3, up=(0, 1, 0)))
+    # かくれている目。眼帯の下だけ、日に やけていない
+    near = [on(tree, x0, y0, 0.004)] + [on(tree, x0 + shape(i / na * 2 * math.pi)[0] * k, y0 + shape(i / na * 2 * math.pi)[1] * k, 0.004 if k < 0.9 else -0.002) for k in (0.25, 0.5, 0.75, 0.90) for i in range(na)]
+    pale = outward(new_object("pale", near, [f for f in fs if max(f) <= 4 * na], mats["Felt"]))
+    if sum(g(q.normal)[2] for q in pale.data.polygons) < 0:
+        pale.data.flip_normals()
+    put("Head", "Skin", paint(pale, srgb(0xD9A6EE)))
+    bone("Eye2", on(tree, x0, y0) + (0.0, 0.0, -0.075))
+
+
+def spout(tree):
+    """つき出た、筒の口。すみは ここから ふく。歯は ない"""
+    c = bone("Mouth", on(tree, 0.0, 0.925) + (0, 0, -0.05))
+    n = np.array((0.0, 0.10, 1.0))
+    m = facing(c, n)
+    lip = srgb(0xFF9FB4)
+    prof = [(0.185, -0.04), (0.150, 0.030), (0.122, 0.075), (0.110, 0.105), (0.117, 0.122), (0.106, 0.140), (0.101, 0.165), (0.109, 0.182), (0.103, 0.205), (0.112, 0.235), (0.137, 0.250), (0.150, 0.272), (0.146, 0.298), (0.118, 0.314), (0.086, 0.304), (0.070, 0.275), (0.064, 0.200), (0.0, 0.180)]
+    pr = spline(prof, 52)
+    pr[:, 0] = np.maximum(pr[:, 0], 0)
+    o = lathe("spout", lambda v: m(np.asarray(v)[:, [0, 2, 1]] * (1, -1, 1)), pr, 36, mats["Felt"], SKIN, closed=True)
+
+    def color(p):
+        q = np.array(p) - c
+        z = float(q @ unit(n))
+        r = float(np.linalg.norm(q - unit(n) * z))
+        if z > 0.17 and r < 0.095:
+            return mix(srgb(0x14061F), srgb(0xB04A78), clamp((r - 0.066) / 0.030) * clamp((z - 0.26) / 0.03))
+        return mix(mix(DEEP, SKIN, clamp(z / 0.10 + 0.15)), lip, clamp((z - 0.225) / 0.035))
+    put("Mouth", "Skin", paint(o, color))
 
 
 def make_head():
     bone("Body", (0, 0.30, 0))
     bone("Head", (0, 0.72, 0))
-    head = ball("head", O, (0, 0, 0), 1.0, mats["Felt"], SKIN, 124, 88)
+    head = ball("head", O, (0, 0, 0), 1.0, mats["Felt"], SKIN, 112, 78)
     d = unit(np.array([g(v.co) for v in head.data.vertices]))
     for v, p in zip(head.data.vertices, CENTER + d * head_at(d)[:, None]):
         v.co = b(p)
@@ -144,9 +208,13 @@ def make_head():
     tree = bvh_of([head])
     put("Head", "Skin", paint(head, skin))
     eyes(tree)
-    grin(tree, "Head", 0.965, 0.255, 0.125, srgb(0x2C0F48), teeth=7, lift=0.045, gold=5)
-    for x, y, h in ((0.300, 1.045, 0.055), (-0.292, 0.968, 0.040)):  # 口のはしの、笑いじわ
-        put("Head", "Skin", tube("dimple", O, [on(tree, x + math.copysign(0.022, x) * math.cos(q), y + h * math.sin(q), 0.0) for q in np.linspace(-1.4, 1.4, 12)], 0.011 * np.sin(np.linspace(0.25, 2.9, 12)), mats["Felt"], DEEP, nv=6))
+    patch(tree)
+    spout(tree)
+    # 傷。眼帯の下から ほほまで
+    q = [on(tree, -0.330 - 0.030 * t, 1.055 - 0.150 * t, 0.001) for t in np.linspace(0, 1, 9)]
+    put("Head", "Skin", tube("scar", O, q, 0.013 * np.sin(np.linspace(0.3, 2.84, 9)), mats["Felt"], srgb(0xE3B4E6), nv=7, flat=0.6))
+    for t in (0.35, 0.70):
+        put("Head", "Skin", tube("sew", O, [on(tree, -0.330 - 0.030 * t + d, 1.055 - 0.150 * t + d * 0.25, 0.003) for d in np.linspace(-0.034, 0.034, 5)], 0.0065, mats["Felt"], srgb(0x2C0F48), nv=6, flat=0.7))
 
     # いれずみ
     hit, n, _, _ = tree.find_nearest(b(TATTOO))
@@ -157,7 +225,7 @@ def make_head():
     T([(math.sin(a) * 0.078, -0.002 - math.cos(a) * 0.075) for a in np.linspace(-1.25, 1.25, 16)], [0.004] + [0.0125] * 14 + [0.004])
     T([(math.sin(a) * 0.021, 0.082 + math.cos(a) * 0.021) for a in np.linspace(0, 2 * math.pi, 15)], 0.0080)
     # フジツボ
-    for x, y, z, r in ((-0.52, 1.24, -0.22, 0.060), (-0.50, 1.33, -0.30, 0.042), (-0.45, 1.20, -0.36, 0.038), (-0.55, 1.13, -0.10, 0.034), (0.20, 1.40, -0.60, 0.056), (0.30, 1.46, -0.55, 0.038), (0.25, 1.30, -0.58, 0.034), (-0.41, 1.10, 0.36, 0.030), (-0.455, 1.145, 0.31, 0.022)):
+    for x, y, z, r in ((-0.52, 1.17, -0.22, 0.060), (-0.51, 1.27, -0.27, 0.036), (-0.45, 1.12, -0.36, 0.038), (-0.55, 1.07, -0.10, 0.034), (0.20, 1.40, -0.60, 0.056), (0.30, 1.46, -0.55, 0.038), (0.25, 1.30, -0.58, 0.034), (-0.45, 1.00, 0.30, 0.030), (-0.49, 1.045, 0.25, 0.022)):
         hit, k, _, _ = tree.find_nearest(b((x, y, z)))
         barnacle("Head", g(hit), g(k), r)
 
@@ -379,4 +447,4 @@ make_leg()
 make_foot()
 make_goods()
 make_worn()
-finish({"Head": ("Head", "BrowL", "BrowR", "LidL", "LidR", "Hat", "Scarf"), "Hat": ("Hat", "Head"), "Scarf": ("Scarf", "Head"), "LidL": ("LidL", "Head"), "LidR": ("LidR", "Head"), "Body": ("Body", "Head")})
+finish({"Head": ("Head", "LidU", "LidD", "Mouth", "Hat", "Scarf"), "Hat": ("Hat", "Head"), "Scarf": ("Scarf", "Head"), "Mouth": ("Mouth", "Head"), "Patch": ("Patch",), "Body": ("Body", "Head")})

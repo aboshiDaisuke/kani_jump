@@ -325,7 +325,7 @@ const EYE_FRAGMENT = /* glsl */ `
 `;
 
 /** 目玉。つやのある玉に黒目と、くっきりした映りこみを描く */
-function makeEyeMaterial(uniforms, eye = EYE) {
+function makeEyeMaterial(uniforms) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.10, metalness: 0, transparent: true }); // 縁の殻だけ少し透ける
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
@@ -337,13 +337,13 @@ function makeEyeMaterial(uniforms, eye = EYE) {
         varying vec2 vLook;
         varying float vEyeId;`)
       .replace('#include <begin_vertex>', `
-        vec3 eyeC = vec3( uv.x < 0.5 ? -${eye.x} : ${eye.x}, ${eye.y}, ${eye.z} );
+        vec3 eyeC = vec3( uv.x < 0.5 ? -${EYE.x} : ${EYE.x}, ${EYE.y}, ${EYE.z} );
         vec3 eyeP = position - eyeC;
         vEyeId = uv.x;
-        vEyePos = eyeP / ${eye.r};
+        vEyePos = eyeP / ${EYE.r};
         // 真横から見たときは、手前の目の黒目が外がわへ転がって丸く見え、奥の目は手前の目のうしろに隠れる
         vec3 cam = ( inverse( modelMatrix ) * vec4( cameraPosition, 1.0 ) ).xyz;
-        float sideways = cam.x / length( vec2( cam.x, cam.z - ${eye.z} ) );
+        float sideways = cam.x / length( vec2( cam.x, cam.z - ${EYE.z} ) );
         float outward = uv.x < 0.5 ? - 1.0 : 1.0;
         float profile = smoothstep( 0.62, 0.97, abs( sideways ) );
         bool nearEye = sideways * outward > 0.0;
@@ -354,7 +354,7 @@ function makeEyeMaterial(uniforms, eye = EYE) {
         vEyeCam = cam - transformed;`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-        #define SEAM_AXIS vec3( 0.0, ${Math.sin(eye.tilt).toFixed(4)}, ${Math.cos(eye.tilt).toFixed(4)} )
+        #define SEAM_AXIS vec3( 0.0, ${Math.sin(EYE.tilt).toFixed(4)}, ${Math.cos(EYE.tilt).toFixed(4)} )
         uniform vec3 uEyeMood, uBounce;
         uniform float uSpin;
         uniform mat3 normalMatrix;
@@ -365,7 +365,7 @@ function makeEyeMaterial(uniforms, eye = EYE) {
           vec2 d = abs( p - c ) - h;
           return 1.0 - smoothstep( -soft, soft, max( d.x, d.y ) );
         }`)
-      .replace('#include <map_fragment>', eye === EYE ? EYE_FRAGMENT : EYE_FRAGMENT.replace('vec3( 0.80, 0.22, 0.26 )', 'uBounce')) // 手足の赤がうつるのは、みくちゃんだけ
+      .replace('#include <map_fragment>', EYE_FRAGMENT)
       .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
         radiance *= 0.05 + 0.5 * graze * graze; // 世界の映りこみは縁だけ強く (下で描く窓の光が主役)`)
       .replace('#include <emissivemap_fragment>', `
@@ -375,9 +375,9 @@ function makeEyeMaterial(uniforms, eye = EYE) {
         vec2 nv = N.xy - home;
         nv.x += nv.y * 0.12;
         vec2 small = vec2( nv.x, nv.y + 0.12 * nv.x );
-        float glint = pane( small, vec2( -0.15, ${eye.glint ?? '0.40'} ), vec2( 0.115, 0.075 ), 0.020 );
-        glint = max( glint, pane( small, vec2( 0.17, ${eye.glint ?? '0.41'} ), vec2( 0.075, 0.065 ), 0.020 ) );
-        glint *= 1.0 - ${eye.glint ? '1.0' : '0.8'} * uEyeMood.x;
+        float glint = pane( small, vec2( -0.15, 0.40 ), vec2( 0.115, 0.075 ), 0.020 );
+        glint = max( glint, pane( small, vec2( 0.17, 0.41 ), vec2( 0.075, 0.065 ), 0.020 ) );
+        glint *= 1.0 - 0.8 * uEyeMood.x;
         float arch = length( N.xy - vec2( home.x * 0.45, 0.0 ) );
         float glow = pane( vec2( N.x - home.x * 0.45, arch ), vec2( 0.0, 0.60 ), vec2( 0.46, 0.19 ), 0.07 ) * smoothstep( 0.20, 0.36, N.y ) * 0.85;
         float horizon = smoothstep( 0.03, -0.03, nv.y + 0.02 + 0.10 * nv.x * nv.x );
@@ -390,7 +390,7 @@ function makeEyeMaterial(uniforms, eye = EYE) {
       .replace('#include <normal_fragment_maps>', 'normal = normalize( normal + 0.8 * ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );');
     wrapLight(s, 0.6);
   };
-  return finish(m, eye === EYE ? 'eye' : `eye-${eye.x}-${eye.y}`);
+  return finish(m, 'eye');
 }
 
 // ---------------------------------------------------------------------------
@@ -474,16 +474,13 @@ function prepare(gltf) {
   }
 }
 
-/** ほかの子 (ボス) を作るための材料。loadMikuchan() のあとで使う。eye(uniforms, 場所と大きさ): 目玉の材質。eyeGeo・eyeAt は、みくちゃんの目玉の形と場所 */
+/** ほかの子 (ボス) を作るための材料。loadMikuchan() のあとで使う。*/
 export const toyKit = () => ({
   felt: assets.lib.Soft,
   pelt: () => makeFelt({ vertexColors: true, normalScale: new THREE.Vector2(0.35, 0.35) }, 0.55, 0.22), // なめらかな短い毛
   cloth: (map, normalMap) => makeFelt({ vertexColors: true, map, normalMap, normalScale: new THREE.Vector2(0.6, 0.6) }, 0.3, 1),
   finish,
   isLite: () => lite,
-  eye: makeEyeMaterial,
-  eyeGeo: assets.eyeGeo,
-  eyeAt: EYE,
   drop: (m) => { all.delete(m); m.dispose(); },
 });
 

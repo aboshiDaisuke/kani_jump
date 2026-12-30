@@ -5,10 +5,9 @@ import { createLimb } from './limb.js';
 
 const bones = {
   Body: null, LitBody: 'Body', ShellL: 'Body', LitShellL: 'ShellL', ShellR: 'Body', LitShellR: 'ShellR',
-  Head: 'Body', LitHead: 'Head', BrowL: 'Head', BrowR: 'Head', LidL: 'Head', LidR: 'Head', Crown: 'Head', JawL: 'Head', JawR: 'Head',
+  Head: 'Body', LitHead: 'Head', EyeL: 'Head', EyeR: 'Head', DotA: 'Head', DotB: 'Head', DotC: 'Head', FeelL: 'Head', FeelR: 'Head', Crown: 'Head', JawL: 'Head', JawR: 'Head',
 };
 const LIT = ['LitBody', 'LitShellL', 'LitShellR', 'LitHead'];
-const face = { lid: [-0.46, 0.40], brow: [0.44, 0.03] };
 const SCALE = 3.4; // ゲームでの大きさ。足が すべらないように、進む速さを直すのに使う
 const SIDES = [[-1, 'L'], [1, 'R']];
 /** ばね。目あてに遅れて追いつき、行きすぎて もどる */
@@ -110,6 +109,149 @@ const streetGlow = (material) => (street ??= (() => {
   return { u, glow: glowing(material('Shiny'), u), holo: hologram(u), solid: Object.fromEntries(KINDS.map((k) => [k, dress(k, material(k), u)])) };
 })());
 
+// ---- 複眼 ----
+
+const EYE = { r: [0.330, 0.238, 0.245], up: 24 * Math.PI / 180, back: 36 * Math.PI / 180 }; // blender の EYE と同じ
+/** 六角のつぶを ならべた、横長の玉。正二十面体を分けて、点ごとに 1 つぶ作る。つぶの まわりに すきまを あける */
+function facets(side) {
+  const ico = new THREE.IcosahedronGeometry(1, 4).attributes.position;
+  const cells = new Map(); // つぶの まん中 → まわりの三角の まん中
+  const key = (v) => v.toArray().map((x) => Math.round(x * 1000)).join();
+  for (let i = 0; i < ico.count; i += 3) {
+    const tri = [0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(ico, i + k));
+    const mid = tri[0].clone().add(tri[1]).add(tri[2]).normalize();
+    for (const v of tri) {
+      if (!cells.has(key(v))) cells.set(key(v), { at: v, ring: [] });
+      cells.get(key(v)).ring.push(mid);
+    }
+  }
+  const { r, up, back } = EYE;
+  const turn = new THREE.Matrix4().makeRotationY(back).multiply(new THREE.Matrix4().makeRotationZ(up));
+  const place = (v) => { const q = v.clone().multiply(size).applyMatrix4(turn); q.x *= side; return q; };
+  const lean = (n) => { const q = n.clone().divide(size).normalize().applyMatrix4(turn); q.x *= side; return q; };
+  const size = new THREE.Vector3(...r);
+  const out = { position: [], normal: [], aCell: [], aMid: [], aIn: [] };
+  const index = [];
+  let id = 0;
+  for (const { at, ring } of cells.values()) {
+    if (at.z < -0.12) continue; // うしろは おわんの中
+    id++;
+    const x = new THREE.Vector3(1, 0, 0).addScaledVector(at, -at.x).normalize(), y = new THREE.Vector3().crossVectors(at, x);
+    const angle = (v) => Math.atan2(v.dot(y), v.dot(x));
+    ring.sort((p, q) => angle(p) - angle(q));
+    const mid = place(at), start = out.position.length / 3;
+    const flat = [mid.x * side / 0.265, mid.y / 0.235, (Math.sin(id * 91.7) * 43758.5) % 1]; // 正面から見た場所と、つぶごとの でたらめ
+    const wide = place(ring[0]).distanceTo(mid);
+    const add = (dir, high, tilt, edge) => {
+      const p = place(dir.clone().multiplyScalar(high));
+      out.position.push(...p);
+      out.normal.push(...lean(at.clone().addScaledVector(dir.clone().sub(at), tilt)));
+      out.aCell.push(flat[0], flat[1], Math.abs(flat[2]));
+      out.aMid.push(...mid);
+      out.aIn.push((p.x - mid.x) / wide, (p.y - mid.y) / wide, edge);
+    };
+    const n = ring.length;
+    add(at, 1.045, 0, 0);
+    for (const [k, high, tilt, edge] of [[0.60, 1.036, 3.2, 0.6], [0.90, 1.006, 7, 0.9], [0.92, 0.955, 9, 1]]) ring.forEach((v) => add(at.clone().lerp(v, k), high, tilt, edge));
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n, face = [start, start + 1 + i, start + 1 + j];
+      for (const g of [0, n]) face.push(start + 1 + i + g, start + 1 + i + g + n, start + 1 + j + g, start + 1 + j + g, start + 1 + i + g + n, start + 1 + j + g + n);
+      if (side < 0) face.reverse();
+      index.push(...face);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  for (const [name, list] of Object.entries(out)) geo.setAttribute(name, new THREE.Float32BufferAttribute(list, 3));
+  geo.setIndex(index);
+  return geo;
+}
+
+/** つぶの 1 つ 1 つが 画面の点になる。色の波・にらみ・ため・文字化け・うず・「^ ^」を、つぶの明るさで描く */
+function createEyes(base, body, letters) {
+  const u = {
+    ...body, uLetters: { value: letters }, uRage: { value: 0 }, uWind: { value: 0 }, uBroken: { value: 0 }, uHit: { value: 0 },
+    uSwirl: { value: 0 }, uKind: { value: 0 }, uShut: { value: 0 },
+  };
+  const material = Object.assign(base.clone(), { vertexColors: false, roughness: 0.16, metalness: 0.1 });
+  material.color.set(0x0a0818);
+  material.onBeforeCompile = (s) => {
+    base.onBeforeCompile(s);
+    Object.assign(s.uniforms, u);
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', /* glsl */ `#include <common>
+        attribute vec3 aCell, aMid, aIn;
+        varying vec3 vCell, vIn;
+        varying float vLost;
+        uniform float uTime, uGlitch, uBroken, uHit;`)
+      .replace('#include <begin_vertex>', /* glsl */ `#include <begin_vertex>
+        vCell = aCell;
+        vIn = aIn;
+        // 欠けた つぶは 中へ ひっこむ
+        float beat = fract( sin( aCell.z * 71.3 + floor( uTime * 10.0 ) * 12.7 ) * 43758.5 );
+        vLost = max( step( aCell.z, uBroken ), step( beat, uHit * 0.22 ) );
+        transformed = mix( transformed, aMid * 0.93 + ( transformed - aMid ) * 0.9, vLost );`)
+      .replace('#include <project_vertex>', SLIP);
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', /* glsl */ `#include <common>
+        varying vec3 vCell, vIn;
+        varying float vLost;
+        uniform sampler2D uLetters;
+        uniform float uTime, uPower, uRage, uWind, uHit, uSwirl, uKind, uShut;
+        float dice( float n ) { return fract( sin( vCell.z * 57.3 + n * 91.7 ) * 43758.5 ); }`)
+      .replace('#include <emissivemap_fragment>', /* glsl */ `
+        vec2 c = vCell.xy; // x は 外がわが +
+        float far = length( c ), turn = atan( c.x, c.y );
+        // ふだん: みどりから青へ、色の波が 走る
+        vec3 ink = mix( vec3( 0.02, 0.95, 0.62 ), vec3( 0.06, 0.42, 1.0 ), smoothstep( -0.7, 0.8, c.y - 0.3 * c.x ) );
+        float wave = pow( 0.5 + 0.5 * sin( c.x * 3.2 + c.y * 2.2 - uTime * 3.2 ), 5.0 );
+        ink = mix( ink, vec3( 1.0, 0.10, 0.62 ), wave * 0.9 );
+        // おこる: 赤と だいだい
+        vec3 fire = mix( vec3( 1.0, 0.05, 0.16 ), vec3( 1.0, 0.55, 0.04 ), max( wave, smoothstep( 0.2, -0.8, c.y ) * 0.8 ) );
+        ink = mix( ink, fire, uRage );
+        // ため: 時計まわりに 1 つぶずつ 黄色く つく
+        float order = fract( turn / 6.2831853 + 0.5 ) + 0.06 * dice( 3.0 );
+        ink = mix( ink, mix( vec3( 1.0, 0.86, 0.10 ), vec3( 1.0, 0.98, 0.75 ), step( 0.5, fract( uTime * 7.0 + far ) ) ), step( order, uWind * 1.12 ) * step( 0.02, uWind ) );
+        // にらみ: 上の つぶを、ななめに 消す
+        float lid = mix( 0.46, 0.20, max( uRage, uWind * 0.6 ) ) + 0.50 * c.x;
+        float on = mix( 1.0, 0.07, smoothstep( lid - 0.03, lid + 0.03, c.y ) * ( 1.0 - uHit ) * ( 1.0 - uSwirl ) );
+        // まばたき: 上から下へ 消えて、また つく
+        on *= mix( 1.0, 0.05, smoothstep( 1.0 - 2.2 * uShut, 1.05 - 2.2 * uShut, c.y ) );
+        on *= 0.86 + 0.14 * sin( uTime * 5.0 + vCell.z * 40.0 );
+        // 目を回す: うず
+        float arms = smoothstep( -0.2, 0.2, sin( turn + far * 7.0 - uTime * 8.0 ) );
+        ink = mix( ink, mix( vec3( 0.20, 0.04, 0.45 ), vec3( 1.0, 0.88, 0.12 ), arms ), uSwirl );
+        // 負けたら「^ ^」
+        float hat = abs( c.y - 0.42 + 1.05 * abs( c.x + 0.02 ) );
+        float smile = step( hat, 0.27 ) * step( abs( c.x + 0.02 ), 0.78 );
+        ink = mix( ink, mix( vec3( 0.0, 0.10, 0.09 ), vec3( 0.75, 1.5, 0.30 ), smile ), uKind );
+        on = mix( on, 1.0, uKind );
+        // つぶの まん中ほど明るい
+        float glow = mix( 1.25, 0.30, smoothstep( 0.15, 0.98, vIn.z ) );
+        // 当たった: 文字化けした字に なる
+        float beat = floor( uTime * 12.0 + vCell.z * 5.0 );
+        float garbled = step( dice( beat ), uHit * 0.6 );
+        float pick = floor( dice( beat + 5.0 ) * 16.0 );
+        vec2 slot = ( vec2( mod( pick, 4.0 ), 3.0 - floor( pick / 4.0 ) ) + clamp( vIn.xy * 0.50 + 0.5, 0.02, 0.98 ) ) / 4.0;
+        float letter = texture2D( uLetters, slot ).a;
+        vec3 wild = dice( beat + 9.0 ) > 0.5 ? vec3( 0.2, 1.0, 0.9 ) : vec3( 1.0, 0.2, 0.5 );
+        ink = mix( ink * glow, mix( wild * 0.10, wild * 2.0, letter ), garbled );
+        totalEmissiveRadiance += ink * on * max( uPower, uHit * 1.1 ) * ( 1.0 - vLost );`);
+  };
+  material.customProgramCacheKey = () => `${base.customProgramCacheKey()}-cyber-eye`;
+  const made = [material];
+  return {
+    u,
+    make(side) {
+      const geo = facets(side);
+      made.push(geo);
+      const mesh = new THREE.Mesh(geo, material);
+      mesh.castShadow = true;
+      return mesh;
+    },
+    dispose() { made.forEach((m) => m.dispose()); },
+  };
+}
+
 // ---- おなかの画面 (ドット絵) ----
 
 const PICTURES = {
@@ -205,7 +347,7 @@ function createGarble(n) {
   const INKS = [[0.18, 1, 0.9], [1, 0.16, 0.45], [1, 0.8, 0.12]];
   let last = -1;
   return {
-    mesh,
+    mesh, map,
     /** power: 0〜1。多いほど、たくさん ちらつく */
     update(t, power) {
       mesh.visible = power > 0.02;
@@ -311,7 +453,7 @@ const CORDS = [ // 抜ける順。side: 左右、x: タップの どの穴か、
 const TAP = V(0.98, 0, -0.16);
 const JOINTS = 9;
 
-function rig({ bones, eyeUniforms, geoOf, material, piece }) {
+function rig({ bones, geoOf, material, piece }) {
   const made = []; // あとで片づける物
   const root = bones.Body.parent;
   const wires = dials();
@@ -345,9 +487,8 @@ function rig({ bones, eyeUniforms, geoOf, material, piece }) {
 
   const feelers = SIDES.map(([s]) => {
     const limb = createLimb(geoOf('Feeler'), material('Leather', 'Feeler'), 5);
-    limb.root.position.set(s * 0.370, 0.505, 0.275);
     limb.root.rotation.order = 'ZXY';
-    bones.Head.add(limb.root);
+    bones[s < 0 ? 'FeelL' : 'FeelR'].add(limb.root);
     const tip = wear(piece('LitTip'), wireMaterial);
     tip.position.y = 0.12;
     limb.bones[4].add(tip);
@@ -380,6 +521,20 @@ function rig({ bones, eyeUniforms, geoOf, material, piece }) {
   const garble = createGarble(16);
   root.add(garble.mesh);
   made.push(garble);
+  // 複眼と、ひたいの小さな目 3 つ
+  const eyes = createEyes(material('Shiny'), wires, garble.map);
+  made.push(eyes);
+  for (const [s, name] of SIDES) bones[`Eye${name}`].add(eyes.make(s));
+  const bead = new THREE.SphereGeometry(1, 20, 14);
+  made.push(bead);
+  const dots = [['DotA', 0.044], ['DotB', 0.034], ['DotC', 0.034]].map(([name, r]) => {
+    const m = new THREE.MeshStandardMaterial({ color: 0x30040f, roughness: 0.12, emissive: 0xff1f4c });
+    const o = new THREE.Mesh(bead, m);
+    o.scale.set(r, r, r * 0.8);
+    bones[name].add(o);
+    made.push(m);
+    return m;
+  });
   // 火花 (四角い ドット)
   const dot = new THREE.BoxGeometry(1, 1, 1), hot = new THREE.MeshBasicMaterial({ color: 0x7dfff0 });
   const sparks = new THREE.InstancedMesh(dot, hot, 14);
@@ -484,12 +639,12 @@ function rig({ bones, eyeUniforms, geoOf, material, piece }) {
       if (a.top) {
         hip.set(s * 0.43, 0.98, 0.10);
         if (s > 0) { // しゃく
-          tip.set(0.80, 0.93 + 0.02 * Math.sin(t * 2.4), 0.36 + 0.05 * along);
-          tip.lerp(p.set(0.70, 1.18, 0.02), st.wind * low).lerp(p.set(0.76, 1.30, 0.26), st.up).lerp(p.set(0.66, 0.92, 0.52), toss).lerp(p.set(0.76, 0.80, 0.30), Math.max(d * 0.8, 0) * (1 - k));
+          tip.set(0.88, 0.93 + 0.02 * Math.sin(t * 2.4), 0.36 + 0.05 * along);
+          tip.lerp(p.set(0.82, 1.16, 0.02), st.wind * low).lerp(p.set(0.86, 1.26, 0.26), st.up).lerp(p.set(0.66, 0.92, 0.52), toss).lerp(p.set(0.76, 0.80, 0.30), Math.max(d * 0.8, 0) * (1 - k));
           pole.set(0.6, -1, -0.2);
         } else { // あいた手。ふだんは「こっちだ」と さそい、負けたら ふる
           tip.set(-0.80, 1.02 + 0.03 * Math.sin(t * 3), 0.36 + 0.05 * along);
-          tip.lerp(p.set(-0.88, 1.24, 0.24), Math.max(st.roar, st.up)).lerp(p.set(-0.80, 1.22, -0.12), st.wind * low).lerp(p.set(-0.55, 1.05, 0.56), fling).lerp(p.set(-0.80, 0.72, 0.22), d * (1 - k)).lerp(p.set(-0.84 + 0.05 * Math.sin(t * 9), 1.30, 0.22), k);
+          tip.lerp(p.set(-0.88, 1.24, 0.24), Math.max(st.roar, st.up)).lerp(p.set(-0.86, 1.18, -0.12), st.wind * low).lerp(p.set(-0.55, 1.05, 0.56), fling).lerp(p.set(-0.80, 0.72, 0.22), d * (1 - k)).lerp(p.set(-0.88 + 0.05 * Math.sin(t * 9), 1.26, 0.22), k);
           pole.set(-0.6, -1, -0.2);
         }
         reach(a.one, a.two, q.copy(hip).sub(inBody), tip.sub(inBody), pole, 0.27, 0.27);
@@ -522,21 +677,25 @@ function rig({ bones, eyeUniforms, geoOf, material, piece }) {
     wing.uTime.value = t;
     wing.uPower.value = Math.min(1, st.open * 1.5) * (1 - 0.55 * stuck);
 
-    // 顔
-    for (const [s, name] of SIDES) {
-      const blink = open < 0.1 && Math.sin(t * 0.9) > 0.997 ? 1 : 0;
-      const squint = 0.10 * st.wind + 0.07 * st.roar + (level > 1 && s < 0 ? 0.10 + 0.05 * Math.sin(t * 17) : 0);
-      bones[`Lid${name}`].rotation.set(mix(mix(mix(face.lid[0] + squint, -1.25, open), 0.5, Math.max(blink, 1 - smooth(enter, 0.4, 0.6))), -0.66, k), 0, s * face.lid[1] * (1 - open));
-      const brow = bones[`Brow${name}`];
-      brow.rotation.z = s * (mix(face.brow[0] + 0.07 * st.wind, -0.25, open) + 0.05 * Math.sin(t * 1.9 + s) * (1 - open));
-      brow.position.y = brow.userData.rest.y - mix(face.brow[1], -0.05, open);
-      const clack = Math.max(st.up, st.wind * (0.7 + 0.3 * Math.sin(t * 34)), 0.9 * fling, st.roar * (0.5 + 0.5 * Math.sin(t * 11)), hurt, d * 0.5) * (1 - k) + 0.12 * Math.sin(t * 2.4);
-      bones[`Jaw${name}`].rotation.set(0.10 * clack, s * 0.34 * clack, 0);
-    }
-    eyeUniforms.uEyeMood.value.set(k, Math.max(hurt * (1 - d), 0.3) * (1 - k) * (1 - d), d * (1 - k));
-    eyeUniforms.uSpin.value = (t * 0.9) % 1;
+    // 顔。左右に ひらく あごと、つぶの目
+    const clack = Math.max(0.9 * st.up, st.wind * (0.65 + 0.35 * Math.sin(t * 34)), 1.1 * fling, st.roar * (0.5 + 0.5 * Math.sin(t * 11)), 1.25 * hurt, d * (0.4 + 0.2 * Math.sin(t * 5))) * (1 - k) + 0.10 + 0.09 * Math.sin(t * 2.4) + 0.16 * k * Math.max(0, Math.sin(t * 9));
+    for (const [s, name] of SIDES) bones[`Jaw${name}`].rotation.set(0.10 * clack, s * 0.62 * clack, 0);
+    const wake = smooth(enter, 0.35, 0.75);
+    const e = eyes.u;
+    e.uRage.value = near(e.uRage.value, k > 0.5 || dizzy ? 0 : Math.max(level > 1 ? 1 : 0.35 * level, 0.9 * roar), 6, dt);
+    e.uWind.value = kind || dizzy ? 0 : windup;
+    e.uHit.value = Math.max(hurt, 0.9 * (1 - wake) * boot, level > 1 && twitch ? 0.25 : 0) * (1 - k) * (1 - d);
+    e.uSwirl.value = d * (1 - k);
+    e.uKind.value = k;
+    e.uShut.value = Math.max(1 - wake, open < 0.1 && st.wind < 0.1 ? Math.max(0, Math.sin(t * 1.3 + 2) - 0.975) / 0.025 : 0);
+    e.uBroken.value = (0.035 * level + 0.10 * smooth(stuck, 0.3, 1)) * (1 - k);
+    dots.forEach((m, i) => {
+      const step = st.wind > 0.1 ? (Math.floor(t * 12) % 3 === i ? 1 : 0.15) : 0.55 + 0.45 * Math.sin(t * 2.2 - i * 2.1);
+      m.emissive.copy(DOT_INK).lerp(tint, k);
+      m.emissiveIntensity = 1.6 * boot * mix(hurt > 0.3 ? (Math.sin(t * 50 + i * 2) > 0 ? 1 : 0) : step, 0.8, k) * (level > 1 && i === 2 ? 0.1 : 1);
+    });
     for (const f of feelers) {
-      f.root.rotation.set(-0.20 + 0.10 * go * Math.sin(beat * 2) + 0.6 * tired, 0, -f.s * (0.62 + 0.05 * Math.sin(t * 2.1 + f.s) + 0.35 * tired));
+      f.root.rotation.set(0.16 + 0.10 * go * Math.sin(beat * 2) + 0.6 * tired, 0, -f.s * (0.50 + 0.05 * Math.sin(t * 2.1 + f.s) + 0.35 * tired));
       f.bones.forEach((b, j) => b.rotation.set(j ? 0.07 * Math.sin(t * 5 - j * 0.8) + 0.10 * tired + 0.05 * go * Math.sin(beat * 2 - j) : 0, 0, j ? -f.s * (0.16 + 0.04 * Math.sin(t * 3 - j * 0.7) + 0.14 * tired) : 0));
     }
 
@@ -598,6 +757,7 @@ function rig({ bones, eyeUniforms, geoOf, material, piece }) {
   act.dispose = () => made.forEach((m) => m.dispose());
   return act;
 }
+const DOT_INK = new THREE.Color(0xff1f4c);
 const tint = new THREE.Color(0.55, 1, 0.45); // 省エネの みどり
 
 // ---- 道に出す物 ----
@@ -628,8 +788,6 @@ export default {
   },
   sway: 0.9,
   bones,
-  glow: 0x5a3cc8,
-  eye: { r: 0.160, tilt: 0.087, glint: '0.13' },
   drops: {
     bar: { make: thing('Cable', ['Carapace', 'Leather', 'Case', 'Shiny', 'Gold', 'Steel']), from: [2.6, 2.4] },
     low: { make: thing('Laser', ['Carapace', 'Leather', 'Gold', 'Steel']), from: [-2.6, 3.2] },

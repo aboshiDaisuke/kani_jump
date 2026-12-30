@@ -3,9 +3,10 @@
     blender -b --factory-startup -P blender/build_boss_paris.py -- src/models/boss_paris.glb
 
 つやのあるチョコレート色の、いばったパン職人。背中のかごに、長いバゲットを 10 本さしている。
+目は小さな点 (EyeL・EyeR)。まゆ (Brow) は つながった 1 本で、原点は (0, 1.465, 0)。ゲーム側で波打たせる。Cross は目を回したときの ×。
 Upper・Fore・Fist・Leg (うで・足) と Loaf・Pin・Flag (持ち物)、道に出す Roll・Rack・Tower は、原点を付け根にして置く (骨ではない)。
 
-材質: Coat 短い毛 / Skin 白い布 / Crust パン / Leather ひも・鼻・ひげ / Wood 木 / Wicker かご / Flour 粉 / Dust まう粉
+材質: Coat 短い毛 / Skin 白い布 / Crust パン / Leather ひも・鼻・ひげ / Wood 木 / Wicker かご / Flour 粉 / Dust まう粉 / Blush ほおの赤み
 """
 
 import math
@@ -16,7 +17,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from boss_kit import *  # noqa: E402,F403
-from boss_kit import mats, pivots  # noqa: E402
+from boss_kit import mats  # noqa: E402
 
 CHOCO, CHOCO_D, CARAMEL, INK = srgb(0xA65C30), srgb(0x6A3218), srgb(0xEDB677), srgb(0x1C0E0A)
 WHITE, NAVY, RED, GOLD = srgb(0xF7F4EC), srgb(0x24407F), srgb(0xD8262F), srgb(0xFFC44A)
@@ -279,6 +280,10 @@ def make_scarf_knot():
             put("Knot", "Skin", tube("end", O, path, 0.015 + 0.015 * q, mats["Skin"], c, nv=7, flat=0.7))
 
 
+EYE = (0.150, 1.378)  # 目の場所
+BROW_Y = 1.465  # まゆの高さ
+
+
 def make_head():
     bone("Head", (0, 0.98, 0.02))
     head = ball("head", O, (0, 1.300, 0.0), (0.500, 0.425, 0.435), mats["Skin"], CHOCO, 56, 38)
@@ -291,40 +296,24 @@ def make_head():
     def pelt(p):
         near = math.sqrt((p[0] / 0.40) ** 2 + ((p[1] - 1.10) / 0.27) ** 2)  # 口のまわりは うすい茶
         c = mix(CHOCO, srgb(0xD9965A), 0.75 * clamp((1.25 - near) / 0.45) * clamp(p[2] / 0.15))
+        c = mix(c, srgb(0xEBB273), 0.90 * clamp((1.25 - math.hypot((abs(p[0]) - EYE[0]) / 0.115, (p[1] - EYE[1] + 0.02) / 0.105)) / 0.5) * clamp(p[2] / 0.15))  # 小さな目が よく見えるように
         c = mix(c, CHOCO_D, 0.75 * clamp((p[1] - 1.42) / 0.20 - 0.4 * max(0, p[2])))
         c = mix(c, CHOCO_D, 0.55 * clamp(0.2 - p[2] * 2.2))
         return fuzz(p, c)
     put("Head", "Coat", paint(head, pelt))
     put("Head", "Coat", paint(muzzle, lambda p: fuzz(p, mix(srgb(0xC98A4C), srgb(0xF2C48C), clamp((p[1] - 0.96) / 0.2)), 5)))
-    for s in (-1, 1):
-        for x, y in ((0.10, 1.095), (0.15, 1.075), (0.135, 1.120), (0.19, 1.105)):  # ひげの はえる 点
-            put("Head", "Leather", ball("dot", O, on(tree, s * x, y - 0.035, -0.001), 0.0085, mats["Skin"], CHOCO_D, 7, 5))
-    eyelids(tree, 0.190, 1.405, 0.140, CHOCO_D, INK, "Leather", INK, sink=0.18)
-    r = 0.140
+    # 小さな 黒い点の目。光は 1 つ
     for s, k in ((-1, "L"), (1, "R")):
-        parts.pop(("Brow" + k, "Leather"))
-        e = pivots["Lid" + k]
-        lid, lash = parts.pop(("Lid" + k, "Leather"))
-        d = lid.modifiers.new("d", "DECIMATE")
-        d.ratio = 0.5
-        apply_modifiers(lid)
-        put("Lid" + k, "Coat", paint(lid, lambda p: fuzz(p, mix(CHOCO_D, srgb(0xB06C3C), clamp((p[1] - e[1]) / r)), 7)))
-        put("Lid" + k, "Leather", lash)
-        shell = lambda a, q, h: e + r * h * np.array((-math.cos(a), math.sin(a) * math.sin(q), math.sin(a) * math.cos(q)))
-        A = np.linspace(0.42, math.pi - 0.42, 15)
-        for q, w in ((0.34, 0.011), (0.66, 0.009)):  # おもたい まぶたの しわ
-            put("Lid" + k, "Coat", tube("fold", O, [shell(a, q, 1.085) for a in A], w * np.sin(np.linspace(0.3, math.pi - 0.3, 15)), mats["Skin"], srgb(0x4A2212), nv=6))
-        for q, w, c in ((-0.74, 0.024, srgb(0xA06A48)), (-0.98, 0.017, srgb(0x7A4630)), (-1.20, 0.010, srgb(0x5A2E1C))):  # 早おきの パンやの、目の下の くま
-            put("Head", "Coat", tube("bag", O, [shell(a, q, 1.05) for a in A], w * np.sin(np.linspace(0.3, math.pi - 0.3, 15)), mats["Skin"], c, nv=7))
-        # 毛の束を かさねた、はねあがる まゆ
-        c = pivots["Brow" + k]
-        z = lambda dx: max(0.045, on(tree, c[0] + dx, c[1])[2] - c[2])
-        put("Brow" + k, "Coat", tube("core", O, spline([c + (-s * 0.13, -0.030, z(-s * 0.13) + 0.018), c + (0, 0.012, z(0) + 0.022), c + (s * 0.12, 0.012, z(s * 0.12) + 0.006)], 10), 0.040 * np.sin(np.linspace(0.6, 2.8, 10)) + 0.004, mats["Skin"], INK, nv=8, flat=0.6))
-        for i in range(8):
-            t = i / 7
-            x = -0.150 + 0.24 * t
-            p = c + (s * x, -0.040 + 0.055 * math.sin(math.pi * min(1, t * 0.9 + 0.12)) - 0.012 * (i % 2), z(s * x) + 0.018)
-            lock("Brow" + k, p, (s * (0.1 + 0.4 * t), 0.15, 1), (s * (0.35 + 0.8 * t), 1.0 - 0.75 * t, 0), 0.115 + 0.030 * (i % 2) + 0.025 * t, 0.034 - 0.006 * t, INK, srgb(0x5C3420), tip=0.030, curl=-s * 0.02)
+        e = bone("Eye" + k, on(tree, s * EYE[0], EYE[1]))
+        put("Eye" + k, "Leather", ball("eye", O, e + (0, 0, 0.006), (0.029, 0.033, 0.024), mats["Skin"], srgb(0x0A0504), 16, 10))
+        put("Eye" + k, "Flour", ball("glint", O, e + (-0.009, 0.010, 0.0245), (0.009, 0.009, 0.006), mats["Skin"], WHITE, 8, 6))
+        cheek = around(tree, s * 0.92, 1.275)[0]
+        bone("Cheek" + k, cheek)
+        blob("Cheek" + k, lambda a, y, out=0.0: around(tree, a, y, out), s * 0.92, 1.275, 0.112, lambda p, c=cheek: (clamp(1.35 - 1.35 * math.hypot(math.hypot(p[0] - c[0], p[2] - c[2]) / 1.35, p[1] - c[1]) / 0.066),) * 3, 0, 1.35, "Blush", 24)  # 色の明るさ = こさ。ふちへ うすくする
+    for s in (-1, 1):
+        put("Cross", "Leather", tube("cross", O, [(-0.048, -0.048 * s, 0.022), (0, 0, 0.028), (0.048, 0.048 * s, 0.022)], 0.0125, mats["Skin"], srgb(0x0A0504), nv=7))
+    unibrow(tree)
+    for s, k in ((-1, "L"), (1, "R")):
         # 耳
         ear = ball("ear", Seat((s * 0.435, 1.615, -0.03), roll=-s * 30), (0, 0, 0), (0.150, 0.150, 0.080), mats["Skin"], CHOCO, 24, 16)
         put("Head", "Coat", paint(ear, lambda p: fuzz(p, mix(CHOCO, CHOCO_D, clamp((p[1] - 1.62) / 0.12)))))
@@ -332,30 +321,36 @@ def make_head():
         put("Head", "Coat", paint(inner, lambda p: fuzz(p, mix(srgb(0xB4703E), CARAMEL, clamp((p[1] - 1.56) / 0.12)))))
         for dx, dy in ((-0.045, -0.050), (0.0, -0.065), (0.045, -0.050)):
             lock("Head", (s * 0.440 + dx, 1.622 + dy, 0.055), (0, 0, 1), (dx * 3 + s * 0.2, 1, 0), 0.085, 0.022, srgb(0xD9965A), srgb(0xFFDDAE))
-        # くるんと はねた 口ひげ。毛の束が ねじれて まとまる
-        c = bone("Mus" + k, (s * 0.025, 1.158, 0.590))
-        path = spline([c + (-s * 0.015, 0.006, -0.012), c + (s * 0.095, -0.020, 0.012), c + (s * 0.215, -0.012, -0.020), c + (s * 0.325, 0.060, -0.050), c + (s * 0.355, 0.135, -0.055), c + (s * 0.300, 0.180, -0.045), c + (s * 0.248, 0.145, -0.036), c + (s * 0.272, 0.102, -0.032)], 34)
-        rad = np.interp(np.linspace(0, 1, 34), [0, 0.06, 0.22, 0.45, 0.8, 1], [0.022, 0.040, 0.052, 0.034, 0.019, 0.010])
+        # 口をかくす、大きな口ひげ。先は くるんと はねる
+        c = bone("Mus" + k, (s * 0.025, 1.140, 0.592))
+        path = spline([c + (-s * 0.022, 0.004, -0.020), c + (s * 0.095, -0.045, 0.018), c + (s * 0.215, -0.078, -0.022), c + (s * 0.335, -0.040, -0.080), c + (s * 0.430, 0.050, -0.120), c + (s * 0.445, 0.150, -0.125), c + (s * 0.385, 0.195, -0.105), c + (s * 0.335, 0.155, -0.090), c + (s * 0.360, 0.112, -0.086)], 40)
+        rad = np.interp(np.linspace(0, 1, 40), [0, 0.07, 0.24, 0.46, 0.78, 1], [0.050, 0.086, 0.106, 0.070, 0.030, 0.014])
         strands("Mus" + k, path, rad, s)
-    grin(tree, "Head", 1.030, 0.190, 0.092, CHOCO_D, teeth=6, lift=0.035, gold=4)
-    parts.setdefault(("Head", "Leather"), []).extend(parts.pop(("Head", "Felt")))  # 口のふちも、つやのある面に
-    k = 0
-    for o in parts[("Head", "Shiny")] + parts[("Head", "Gold")]:  # きば 2 本だけ長く、ほかは まるい前歯
-        if o.name.startswith("tooth"):
-            top = max(v.co.z for v in o.data.vertices)
-            long = 1.40 if k == 1 or o in parts[("Head", "Gold")] else 0.95
-            reshape(o, lambda p: np.array((p[0], top + (p[1] - top) * long, p[2] + 0.12 * (top - p[1]) * (long > 1))))
-            k += 1
-    for s in (-1, 1):  # 口もとの しわ
-        put("Head", "Coat", tube("smirk", O, [on(tree, s * 0.205 + s * 0.022 * math.cos(q), 1.030 + (0.035 if s > 0 else 0) + 0.040 * math.sin(q), 0.002) for q in np.linspace(-1.2, 1.2, 9)], 0.010 * np.sin(np.linspace(0.3, 2.85, 9)), mats["Skin"], CHOCO_D, nv=6))
     face = lambda a, y, out=0.0: around(tree, a, y, out)
-    blob("Head", face, 0.86, 1.235, 0.042, FLOUR, 2, 1.3)  # ほおに ついた粉
-    nose = ball("nose", O, (0, 1.232, 0.555), (0.088, 0.062, 0.058), mats["Skin"], INK, 22, 14)
-    put("Head", "Leather", reshape(nose, lambda p: p * (1 - 0.45 * clamp((1.232 - p[1]) / 0.062), 1, 1)))
-    for s in (-1, 1):  # 鼻のあなと、すじ
-        put("Head", "Leather", ball("nostril", O, (s * 0.034, 1.212, 0.598), (0.017, 0.011, 0.010), mats["Skin"], srgb(0x050302), 10, 6))
-    put("Head", "Leather", tube("line", O, [(0, 1.180, 0.590), (0, 1.150, 0.572), (0, 1.110, 0.566)], 0.008, mats["Skin"], INK, nv=6))
-    put("Head", "Flour", ball("dab", O, (0.030, 1.268, 0.592), (0.030, 0.014, 0.016), mats["Skin"], FLOUR, 12, 7))
+    blob("Head", face, 1.28, 1.150, 0.042, FLOUR, 2, 1.3)  # ほおに ついた粉
+    nose = ball("nose", O, (0, 1.243, 0.580), (0.146, 0.104, 0.104), mats["Skin"], INK, 28, 18)
+    put("Head", "Leather", reshape(nose, lambda p: p * (1 - 0.42 * clamp((1.243 - p[1]) / 0.104), 1, 1)))
+    for s in (-1, 1):  # 鼻のあな
+        put("Head", "Leather", ball("nostril", O, (s * 0.054, 1.206, 0.662), (0.027, 0.017, 0.014), mats["Skin"], srgb(0x050302), 10, 6))
+    put("Head", "Flour", ball("dab", O, (0.052, 1.302, 0.652), (0.044, 0.019, 0.018), mats["Skin"], FLOUR, 12, 7))
+
+
+def unibrow(tree):
+    """はしから はしまで つながった、ふとい 1 本まゆ。毛の束を 2 だんに かさねる"""
+    wrap = 1.22  # こめかみまで まわりこむ角度
+    ends = lambda u: 1 - 0.62 * clamp((abs(u) - 0.45) / 0.55) ** 1.5  # はしへ 細くなる
+    at = lambda u, dy=0.0, out=0.0: around(tree, u * wrap, BROW_Y + dy - 0.045 * clamp((abs(u) - 0.6) / 0.4) ** 2, out)
+    xs = np.linspace(-1, 1, 37)
+    put("Brow", "Coat", tube("core", O, [at(u, 0, 0.004 + 0.016 * ends(u))[0] for u in xs], [0.058 * ends(u) * min(1, (1.02 - abs(u)) / 0.08) ** 0.5 for u in xs], mats["Skin"], srgb(0x2A150C), nv=10, flat=0.7))
+    for row, (n, dy, long, fat) in enumerate(((23, 0.012, 0.100, 0.034), (22, -0.030, 0.092, 0.033))):
+        for i in range(n):
+            u = -0.98 + 1.96 * i / (n - 1)
+            k = ends(u)
+            p, face = at(u, dy * k, (0.034 + 0.012 * row) * k ** 1.5 - 0.004)
+            side = np.cross((0, 1, 0), face)  # 顔にそった 横むき
+            lock("Brow", p, face, side * (1.7 * u + 0.25 * math.sin(i * 2.3) * k) + np.array((0, 1.0 - 0.95 * abs(u), 0)), long * (0.86 + 0.28 * (i % 2)) * (0.55 + 0.45 * k), fat * (0.35 + 0.65 * k), INK, srgb(0x6A3E24), tip=0.026 * k ** 2 + 0.002, curl=0.015 * math.sin(i * 1.7) * k)
+    for o in parts[("Brow", "Coat")]:
+        reshape(o, lambda p: p - (0, BROW_Y, 0))
 
 
 def strands(bn, path, rad, s, lobes=6, nv=18):
@@ -580,5 +575,5 @@ for objs in parts.values():  # 絵を貼らない材質だけなので、UV は�
     for o in objs:
         while o.data.uv_layers:
             o.data.uv_layers.remove(o.data.uv_layers[0])
-head = ("Head", "Hat", "BrowL", "BrowR", "LidL", "LidR")
-finish({"Head": head, "Hat": head, "LidL": ("LidL", "Head"), "LidR": ("LidR", "Head"), "Body": ("Body", "Head", "Knot", "Basket"), "Basket": ("Basket", "Body"), "Knot": ("Knot", "Body", "Head")})
+head = ("Head", "Hat")
+finish({"Head": head, "Hat": head, "Body": ("Body", "Head", "Knot", "Basket"), "Basket": ("Basket", "Body"), "Knot": ("Knot", "Body", "Head")})

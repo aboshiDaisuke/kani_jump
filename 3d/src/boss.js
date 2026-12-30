@@ -38,7 +38,7 @@ export function loadBoss(id) {
       }
     });
     if (cloth) for (const t of [cloth.map, cloth.normalMap]) Object.assign(t, { colorSpace: THREE.NoColorSpace, anisotropy: 4 });
-    loaded[id] = { parts, pivots, weave: cloth, cloth: null, eyes: null };
+    loaded[id] = { parts, pivots, weave: cloth, cloth: null };
   }).catch((err) => { delete loading[id]; throw err; });
   return loading[id];
 }
@@ -137,36 +137,15 @@ export function createBoss(id) {
   };
   for (const name of Object.keys(def.bones)) meshes(name, bones[name]);
 
-  // 目玉は、みくちゃんと同じ作り
-  const eye = { ...data.pivots.LidR, ...def.eye };
-  if (!data.eyes) {
-    data.eyes = kit.eyeGeo.clone();
-    const { position: p, uv } = data.eyes.attributes;
-    const k = eye.r / kit.eyeAt.r;
-    for (let i = 0; i < p.count; i++) {
-      const side = uv.getX(i) < 0.5 ? -1 : 1;
-      p.setXYZ(i, side * eye.x + (p.getX(i) - side * kit.eyeAt.x) * k, eye.y + (p.getY(i) - kit.eyeAt.y) * k, eye.z + (p.getZ(i) - kit.eyeAt.z) * k);
-    }
-    data.eyes.computeBoundingSphere();
-  }
-  const eyeUniforms = {
-    uPupil: { value: new THREE.Vector4(0.05, -0.06, -0.05, -0.06) }, uEyeMood: { value: new THREE.Vector3() }, uSpin: { value: 0 },
-    uEyeScale: { value: new THREE.Vector3(1, 1, 1) }, uBounce: { value: new THREE.Color(def.glow) },
-  };
-  const eyeMaterial = kit.eye(eyeUniforms, eye);
-  const eyes = new THREE.Mesh(data.eyes, eyeMaterial);
-  eyes.position.copy(data.pivots.Head).negate();
-  bones.Head.add(eyes);
-
-  const act = def.rig({ bones, eyeUniforms, geoOf: geoOf(id), material, piece: (name) => meshes(name, new THREE.Group()) });
+  // 目と顔は、ボスごとに自分のファイルで作る。みんな ちがう目にする
+  const act = def.rig({ bones, geoOf: geoOf(id), material, piece: (name) => meshes(name, new THREE.Group()) });
   act(0, {});
   return {
-    root, bones, eyes: eyeUniforms,
+    root, bones,
     update: (dt, pose = {}) => act(dt, pose),
     dispose() {
       root.removeFromParent();
       act.dispose?.();
-      kit.drop(eyeMaterial);
     },
   };
 }

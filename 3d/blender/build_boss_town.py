@@ -99,12 +99,6 @@ def on_face(tree, x, y, out=0.0, up=(0, 1, 0)):
     return facing(p, on(tree, x, y, out + 0.1) - p, up)
 
 
-def dome(e, r, rows, color, nu=26):
-    """目にかぶせる、丸いシャッター。rows: [(上への角度, 半径の倍率)]"""
-    vs = [e + r * k * np.array((-math.cos(a), math.sin(a) * math.sin(q), math.sin(a) * math.cos(q))) for a in np.linspace(0.02, math.pi - 0.02, nu) for q, k in rows]
-    return crisp(sheet(vs, nu, len(rows), color, want=lambda c: c - e, kind="Paint"), 28)
-
-
 def coil(r, L, turns, w, color=STEEL, r1=None):
     """ばね。上 (+y) へのびる"""
     t = np.linspace(0, 1, int(turns * 11) + 1)
@@ -113,36 +107,53 @@ def coil(r, L, turns, w, color=STEEL, r1=None):
 
 
 def make_face(tree):
-    """ゴーグルの目。まぶたは巻き上げシャッター、まゆは折れた鉄の板"""
-    x, y, r = 0.215, 1.475, 0.165
+    """顔は、のびちぢみする大きなカメラのレンズ 1 つ。しぼりと おくの光 (ガラスの面) は、ゲーム側で作る"""
+    c = np.array((0, 1.525, on(tree, 0, 1.525)[2]))
+    turn = lambda v: np.asarray(v, float)[:, [0, 2, 1]] * (1, -1, 1) + c
+    DARK, EDGE = srgb(0x1C2029), srgb(0x515B6C)
+    # 体に ねじどめした台
+    put("Head", "Steel", crisp(lathe("mount", turn, [(0.200, -0.22), (0.300, -0.22), (0.300, 0.026), (0.290, 0.042), (0.258, 0.046), (0.250, 0.034), (0.250, -0.05)], 64, mats["Shiny"], STEEL), 30))
+    for i in range(12):
+        a = (i + 0.5) / 12 * 2 * math.pi
+        put("Head", "Steel", ball("bolt", O, c + (math.sin(a) * 0.275, math.cos(a) * 0.275, 0.044), (0.014, 0.014, 0.009), mats["Shiny"], STEEL_D, 8, 5))
+    # 首をふる じゃばらの筒
+    bone("Lens", c - (0, 0, 0.10))
+    folds = [(0.246 if i % 2 else 0.226, -0.10 + i * 0.0135) for i in range(13)]
+    put("Lens", "Leather", lathe("bellows", turn, [(0.10, -0.10), *folds, (0.228, 0.066), (0.15, 0.066)], 56, mats["Shiny"], BLACK))
+    # 黄色い ピントの輪。ぎざぎざの すべりどめ
+    bone("Focus", c + (0, 0, 0.09))
+    ring = lathe("focus", turn, [(0.216, 0.062), (0.240, 0.064), (0.250, 0.072), (0.250, 0.112), (0.240, 0.120), (0.216, 0.122)], 144, mats["Shiny"], YELLOW)
+
+    def knurl(p):
+        q = p - c
+        r = math.hypot(q[0], q[1])
+        k = 1 + 0.030 * (math.cos(math.atan2(q[0], q[1]) * 36) > 0.1) * (r > 0.245)
+        return c + q * (k, k, 1)
+    ring = reshape(ring, knurl)
+    put("Focus", "Paint", crisp(paint(ring, lambda p: mix(srgb(0xB87A10), YELLOW, clamp((math.hypot(p[0] - c[0], p[1] - c[1]) - 0.247) / 0.008))), 30))
+    put("Focus", "Shiny", ball("mark", O, c + (0, 0.257, 0.092), (0.013, 0.007, 0.018), mats["Shiny"], RED, 8, 5))
+    # 前へ のびる筒と、ひらいた前わく
+    bone("Tube", c)
+    put("Tube", "Paint", crisp(paint(lathe("barrel", turn, [(0.214, -0.12), (0.214, 0.138), (0.250, 0.160), (0.268, 0.172), (0.272, 0.182), (0.272, 0.226), (0.264, 0.236), (0.252, 0.236), (0.246, 0.226), (0.244, 0.186), (0.198, 0.176), (0.194, 0.150), (0.190, 0.10)], 72, mats["Shiny"], DARK), lambda p: mix(DARK, EDGE, clamp((p[2] - c[2] - 0.226) / 0.008))), 30))
+    put("Tube", "Steel", *[tube("line", O, [c + (math.sin(a) * 0.2145, math.cos(a) * 0.2145, z) for a in np.linspace(0, 2 * math.pi, 48, endpoint=False)], 0.0045, mats["Shiny"], STEEL, nv=5, close=True) for z in (0.02, 0.06, 0.10)])
+    put("Tube", "Shiny", tube("red", O, [c + (math.sin(a) * 0.272, math.cos(a) * 0.272, 0.204) for a in np.linspace(0, 2 * math.pi, 56, endpoint=False)], 0.0085, mats["Shiny"], RED, nv=6, close=True))
+    # 前わくの内がわの字
+    for chars, up in (("ゴミさがしレンズ", 1), ("にがさないぞ", -1)):  # 下の字も、正面から正しい向きで読める
+        for i, ch in enumerate(chars):
+            a = (i - (len(chars) - 1) / 2) * 15 * D * up
+            seat = lambda v, a=a, up=up: np.stack([c[0] + np.asarray(v)[:, 0] * math.cos(a) + (np.asarray(v)[:, 1] + 0.221 * up) * math.sin(a), c[1] - np.asarray(v)[:, 0] * math.sin(a) + (np.asarray(v)[:, 1] + 0.221 * up) * math.cos(a), c[2] + 0.1835 + np.asarray(v)[:, 2]], 1)
+            put("Tube", "Shiny", text(ch, seat, 0.034, 0.0, WHITE, depth=0.0012))
+    # 両わきの小さなランプ。上に ひさし
     for s, k in ((-1, "L"), (1, "R")):
-        e = on(tree, s * x, y) * (1, 0, 1) + (0, y, -r * 0.22)
-        bone("Lid" + k, e)
-        c = bone("Brow" + k, e + (0, r * 1.36, r * 0.2))
-        # シャッターの板が 5 枚。下の はしほど出っぱる
-        rows = [q for i in range(5) for q in ((i * 0.40, 1.150 if i == 0 else 1.125), (i * 0.40 + 0.33, 1.085), (i * 0.40 + 0.40, 1.065))]
-        put("Lid" + k, "Paint", paint(dome(e, r, rows, TEAL_D), lambda p, e=e: mix(TEAL_DD, TEAL_L, clamp((np.linalg.norm(p - e) / r - 1.066) / 0.070))))
-        put("Lid" + k, "Leather", tube("lip", O, [e + r * 1.125 * np.array((-math.cos(a), -0.02, math.sin(a))) for a in np.linspace(0.03, math.pi - 0.03, 22)], 0.0165, mats["Shiny"], BLACK, nv=7))
-        for t in (-1, 1):
-            put("Lid" + k, "Steel", tube("hinge", O, [e + (t * r * 1.02, 0, 0.012), e + (t * r * 1.17, 0, 0.012)], 0.026, mats["Shiny"], STEEL, nv=10))
-        # 下のシャッターは、とじかけたまま さびついている
-        low = [(-0.78, 1.10), (-0.80, 1.125), (-1.12, 1.085), (-1.15, 1.065), (-1.16, 1.120), (-1.60, 1.07)]
-        put("Head", "Steel", paint(dome(e, r, low, STEEL), lambda p, e=e: mix(STEEL_D, STEEL, clamp((np.linalg.norm(p - e) / r - 1.06) / 0.05))))
-        # ゴーグルの ふちと、ねじ
-        put("Head", "Steel", tube("rim", O, [on(tree, s * x + math.sin(a) * 0.203, y + math.cos(a) * 0.203, 0.004) for a in np.linspace(0, 2 * math.pi, 40, endpoint=False)], 0.0185, mats["Shiny"], STEEL_D, nv=8, close=True))
-        for a in (50, 130, 180, 230):
-            q = on(tree, s * (x + math.sin(a * D) * 0.203), y + math.cos(a * D) * 0.203, 0.018)
-            put("Head", "Steel", ball("pin", O, q, 0.0115, mats["Shiny"], WHITE, 8, 5))
-        # まゆ: 角ばった、分厚い鉄
-        z = lambda dx: max(0.05, on(tree, c[0] + dx, c[1])[2] - c[2])
-        path = [c + (-s * dx, dy, z(-s * dx) + 0.030) for dx, dy in ((0.150, -0.052), (0.105, -0.022), (0.020, 0.018), (-0.075, 0.018), (-0.165, 0.004))]
-        bar = tube("brow", O, path, [0.036, 0.060, 0.056, 0.042, 0.014], mats["Shiny"], INK, nv=8, flat=0.62, up=(0, 0, 1))
-        put("Brow" + k, "Steel", crisp(paint(bar, lambda p, c=c: mix(INK, srgb(0x586274), clamp((p[1] - c[1] - 0.030) / 0.04))), 30))
-        for i in (1, 2, 3):
-            q = path[i] + (0, 0.006, (0.060, 0.056, 0.042)[i - 1] * 0.60)
-            put("Brow" + k, "Gold", ball("rivet", O, q, (0.0135, 0.0135, 0.009), mats["Shiny"], YELLOW, 10, 6))
-    # 目と目をつなぐ金具
-    put("Head", "Steel", *bolt(on_face(tree, 0, y - 0.02, 0.020), 0.027))
+        m = on_face(tree, s * 0.392, 1.500, 0.0)
+        bone("Wink" + k, m(np.array([(0, 0, 0.022)]))[0])
+        lay = lambda v, m=m: m(np.asarray(v, float)[:, [0, 2, 1]] * (1, -1, 1))
+        put("Head", "Steel", crisp(lathe("seat", lay, [(0.0, -0.03), (0.066, -0.03), (0.066, 0.012), (0.058, 0.022), (0.046, 0.022), (0.044, 0.008), (0.0, 0.008)], 28, mats["Shiny"], STEEL_D), 30))
+        nu, vs = 15, []
+        for a in np.linspace(-1.25, 1.25, nu):
+            for r, z in ((0.056, 0.012), (0.056, 0.074 - 0.030 * abs(a) ** 1.5), (0.063, 0.074 - 0.030 * abs(a) ** 1.5), (0.065, 0.012)):
+                vs.append((math.sin(a) * r, math.cos(a) * r, z))
+        put("Head", "Paint", crisp(sheet(m(np.array(vs)), nu, 4, TEAL_D, want=lambda q, m=m: q - m(np.array([(0, 0.058, 0.04)]))[0], kind="Paint"), 30))
 
 
 def make_body():
@@ -214,7 +225,7 @@ def make_body():
     top_ring = [around(tree, a, 1.790) for a in np.linspace(0, 360, 48, endpoint=False)]
     put("Head", "Shiny", tube("seam", O, top_ring, 0.0055, mats["Shiny"], BLACK, nv=4, close=True))
     # おでこの つぎあて
-    at = face_at(-0.155, 1.765, 0.16)
+    at = face_at(-0.335, 1.735, 0.30)
     put("Head", "Steel", plate(at, 0.170, 0.080, lambda p: mix(STEEL_D, STEEL, clamp(0.6 + speckle(p, 14))), 0.011, kind="Steel"))
     for x, y in ((-0.066, -0.024), (0.066, -0.024), (-0.066, 0.024), (0.066, 0.024)):
         put("Head", "Steel", ball("rivet", O, at(x, y, 0.012), 0.0105, mats["Shiny"], WHITE, 8, 5))
@@ -228,7 +239,7 @@ def make_body():
             k = max(0.0, 1 - (abs(u - 0.5) * 2) ** 1.5) * (1 - v) ** 0.8 * (0 if u in (0, 1) or v == 1 else 1)
             c.color = (*mix(base_of(g(o.data.vertices[i].co)), RUST, min(1, 1.5 * k)), 1)
         put("Head", "Paint", o)
-    for x, y, w, h in ((0.470, 0.668, 0.060, 0.070), (-0.470, 0.785, 0.070, 0.100), (-0.090, 1.735, 0.06, 0.12), (0.060, 1.785, 0.055, 0.12), (0.470, 0.785, 0.055, 0.09)):
+    for x, y, w, h in ((0.470, 0.668, 0.060, 0.070), (-0.470, 0.785, 0.070, 0.100), (0.345, 1.745, 0.055, 0.13), (-0.420, 1.425, 0.045, 0.10), (0.470, 0.785, 0.055, 0.09)):
         rust(face_at(x, y), w, h)
     for az, y, w, h in ((66, 1.222, 7, 0.17), (-50, 1.222, 6, 0.10), (-112, 1.222, 9, 0.22), (112, 1.222, 7, 0.15), (-84, 1.40, 6, 0.13), (50, 1.79, 5, 0.12), (-128, 1.78, 6, 0.2)):
         rust(ring_at(az, y), w, h)
@@ -553,5 +564,5 @@ for (_, kind), objs in parts.items():  # 布のほかは、貼る絵がないの
     for o in objs:
         while kind != "Felt" and o.data.uv_layers:
             o.data.uv_layers.remove(o.data.uv_layers[0])
-head = ("Head", "BrowL", "BrowR", "LidL", "LidR", "Hatch")
-finish({"Head": head, "LidL": ("LidL", "Head"), "LidR": ("LidR", "Head"), "Hatch": ("Hatch",), "Fan": ("Fan", "Head"), "Bag": ("Bag", "Head"), "FootL": ("FootL", "Head"), "FootR": ("FootR", "Head"), "Beam": ("Lamp",), "Scrap": ("Lamp",), "Puff": ("Lamp",)})
+head = ("Head", "Lens", "Focus", "Hatch")
+finish({"Head": head, "Lens": ("Lens", "Focus", "Head"), "Focus": ("Focus", "Lens", "Tube"), "Tube": ("Tube",), "Hatch": ("Hatch",), "Fan": ("Fan", "Head"), "Bag": ("Bag", "Head"), "FootL": ("FootL", "Head"), "FootR": ("FootR", "Head"), "Beam": ("Lamp",), "Scrap": ("Lamp",), "Puff": ("Lamp",)})

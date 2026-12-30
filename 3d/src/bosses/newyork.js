@@ -1,6 +1,6 @@
 // かいとう アライグマ (ニューヨーク)。黄色いタクシーで にげながら、うしろへ物を投げる。落とした宝を 6 つ ひろって追いつくと勝ち。
 // 車は うしろ (トランク) が +z。アライグマは屋根の上で、こちらを ふり向いている。夜の道でも読めるように、ふちに町の明かりを当てる。
-import { AdditiveBlending, CanvasTexture, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, NormalBlending, Quaternion, Euler, Sprite, SpriteMaterial, Vector3 } from 'three';
+import { AdditiveBlending, CanvasTexture, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, NormalBlending, Quaternion, Euler, Sprite, SpriteMaterial, Vector3, Vector4 } from 'three';
 import { toyKit } from '../mikuchan.js';
 import { near, mix } from './ease.js';
 import { createLimb } from './limb.js';
@@ -8,10 +8,24 @@ import { createLimb } from './limb.js';
 const WHEELS = ['WheelFL', 'WheelFR', 'WheelBL', 'WheelBR'];
 const bones = {
   Body: null, Trunk: 'Body', Heap: 'Body', Crown: 'Body', Gems: 'Body', Spill: 'Body',
-  Torso: 'Body', Head: 'Torso', BrowL: 'Head', BrowR: 'Head', LidL: 'Head', LidR: 'Head', Grin: 'Head', Oops: 'Head', Hat: 'Head',
+  Torso: 'Body', Head: 'Torso', EyeL: 'Head', EyeR: 'Head', Mono: 'Head', Lens: 'Mono', Grin: 'Head', Oops: 'Head', Smile: 'Head', Hat: 'Head',
   WheelFL: null, WheelFR: null, WheelBL: null, WheelBR: null,
 };
-const face = { lid: [-0.30, 0.30], brow: [0.20, 0.02] }; // 半分とじた、ずるい目
+const EYE = 0.150; // 目の大きさの もと (build_boss_newyork.py と同じ)
+/**
+ * 覆面の中で光る目の形。[半分の幅, 上のふち, 下のふち, 外上がり, 丸み, 波, 高さ, 明るさ]
+ * 上のふちが下がると三日月、上と下が くっつくと線、上だけ ふくらむと「∩」になる
+ */
+const EYES = {
+  moon: [0.98, -0.34, 1.12, 0.26, 0, 0, 0.62, 1],
+  sly: [1.00, -0.22, 0.72, 0.30, 0, 0, 0.44, 1], // 笑い・横目
+  slit: [1.04, 0.07, 0.24, 0.30, 0, 0, 0.02, 1.15], // ねらいを さだめる・まばたき
+  wild: [1.04, -0.12, 1.30, 0.34, 0, 0, 0.56, 1.2], // 投げる
+  shock: [0.74, 0.74, 0.74, 0, 1, 0, 0, 1.1],
+  fret: [0.86, 0.66, -0.16, -0.34, 0, 0, -0.24, 1], // あせりの「へ」の字
+  daze: [1.00, 0.08, 0.10, 0, 0, 0.20, 0, 0.9],
+  joy: [0.86, 0.98, -0.50, 0, 0.3, 0, -0.40, 1],
+};
 const D = Math.PI / 180;
 const clamp = (v) => Math.min(1, Math.max(0, v));
 const smooth = (v) => clamp(v) ** 2 * (3 - 2 * clamp(v));
@@ -58,7 +72,85 @@ function neon(base, rim, self = 0) {
   })());
 }
 
-function rig({ bones, eyeUniforms, geoOf, material, piece }) {
+/** 光る目を描く材質。形は EYES の 8 つの数で、なめらかに変わる */
+function glowEye(center, side) {
+  const u = { uShape: { value: new Vector4(...EYES.moon) }, uMore: { value: new Vector4(...EYES.moon.slice(4)) }, uTime: { value: 0 }, uTint: { value: 0 } };
+  const m = new MeshBasicMaterial({ transparent: true, depthWrite: false, fog: false });
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, u);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vAt;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vAt = ( position.xy - vec2( ${center.x.toFixed(4)}, ${center.y.toFixed(4)} ) ) * vec2( ${side.toFixed(1)}, 1.0 ) / ${EYE.toFixed(4)};`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+        varying vec2 vAt;
+        uniform vec4 uShape;
+        uniform vec4 uMore;
+        uniform float uTime;
+        uniform float uTint;`)
+      .replace('#include <map_fragment>', `
+        vec2 p = vAt;
+        p.y -= uShape.w * p.x + uMore.z + uMore.y * sin( p.x * 8.0 + uTime * 9.0 );
+        float h = p.x / uShape.x;
+        float k = pow( max( 0.0, 1.0 - h * h ), mix( 0.9, 0.5, uMore.x ) );
+        float d = max( p.y - uShape.y * k, - uShape.z * k - p.y );
+        d /= sqrt( 1.0 + 0.6 * h * h );
+        d = max( d, ( abs( p.x ) - uShape.x ) * 0.8 );
+        float w = fwidth( d ) * 0.75;
+        float fill = 1.0 - smoothstep( - w, w, d );
+        float halo = exp( - max( d, 0.0 ) * 8.0 ) * 0.42;
+        vec2 rim = smoothstep( vec2( 0.0 ), vec2( 0.16, 0.14 ), vec2( 1.10, 0.90 ) - abs( vAt ) );
+        vec3 cool = mix( vec3( 0.36, 0.42, 1.0 ), vec3( 1.0, 0.52, 0.30 ), uTint );
+        diffuseColor.rgb = mix( cool, mix( mix( cool, vec3( 1.0 ), 0.55 ), vec3( 1.0 ), smoothstep( 0.0, 0.13, - d ) ), fill ) * uMore.w;
+        diffuseColor.a = max( fill, halo * rim.x * rim.y );`);
+  };
+  m.customProgramCacheKey = () => `thief-eye-${center.x.toFixed(3)}`;
+  return { m, u };
+}
+
+/** 片めがねの ガラス。こい藍の中で、ひし形の星が光る。uGlass: [星の大きさ, とがり (0.5) → 丸 (2), 回り, 光の帯の場所] */
+function starLens(center) {
+  const u = { uGlass: { value: new Vector4(0.8, 0.5, 0, -2) }, uCrack: { value: 0 }, uFlash: { value: 0 } };
+  const m = new MeshBasicMaterial({ fog: false });
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, u);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vAt;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vAt = vec2( ( position.x - ${center.x.toFixed(4)} ) / ${(0.144 * Math.cos(12 * D)).toFixed(4)}, ( position.y - ${center.y.toFixed(4)} ) / 0.144 );`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+        varying vec2 vAt;
+        uniform vec4 uGlass;
+        uniform float uCrack;
+        uniform float uFlash;
+        float crackLine( vec2 p, vec2 a, vec2 b ) {
+          vec2 e = b - a;
+          float t = clamp( dot( p - a, e ) / dot( e, e ), 0.0, 1.0 );
+          return length( p - a - e * t ) - 0.022 * ( 1.15 - t );
+        }`)
+      .replace('#include <map_fragment>', `
+        float r = length( vAt );
+        vec3 glass = mix( vec3( 0.10, 0.07, 0.34 ), vec3( 0.012, 0.012, 0.055 ), smoothstep( -0.8, 0.9, vAt.y - 0.3 * vAt.x ) );
+        glass += vec3( 0.16, 0.20, 0.62 ) * smoothstep( 0.72, 1.0, r ) * smoothstep( 0.3, -0.9, vAt.y );
+        float c = cos( uGlass.z ), q = sin( uGlass.z );
+        vec2 p = mat2( c, q, - q, c ) * vAt * vec2( 1.22, 1.0 );
+        p = abs( p ) + 1e-4;
+        float d = pow( pow( p.x, uGlass.y ) + pow( p.y, uGlass.y ), 1.0 / uGlass.y ) - uGlass.x;
+        float w = fwidth( d ) * 0.7;
+        float fill = 1.0 - smoothstep( - w, w, d );
+        float halo = exp( - max( d, 0.0 ) * 3.2 ) * ( 0.55 + 0.6 * uFlash );
+        vec3 star = mix( vec3( 0.25, 0.95, 1.0 ), vec3( 1.0 ), smoothstep( 0.0, 0.42, - d ) );
+        diffuseColor.rgb = mix( glass + vec3( 0.10, 0.62, 0.85 ) * halo, star * ( 1.0 + 0.4 * uFlash ), fill );
+        float band = vAt.x * 0.8 + vAt.y * 0.6;
+        float still = smoothstep( 0.05, 0.0, abs( band - 0.70 ) - 0.07 ) + 0.7 * smoothstep( 0.05, 0.0, abs( band - 0.50 ) - 0.02 );
+        diffuseColor.rgb += vec3( 0.42, 0.46, 0.62 ) * still * ( 1.0 - 0.8 * fill ) + vec3( 1.0, 0.98, 0.9 ) * smoothstep( 0.20, 0.0, abs( band - uGlass.w ) - 0.10 );
+        float hurt = min( min( crackLine( vAt, vec2( 0.95, -0.30 ), vec2( 0.28, -0.12 ) ), crackLine( vAt, vec2( 0.28, -0.12 ), vec2( -0.06, -0.52 ) ) ),
+          min( crackLine( vAt, vec2( 0.28, -0.12 ), vec2( 0.16, 0.42 ) ), crackLine( vAt, vec2( 0.56, -0.19 ), vec2( 0.48, -0.66 ) ) ) );
+        diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.93, 0.95, 1.0 ), uCrack * ( 1.0 - smoothstep( 0.0, 0.025, hurt ) ) );`);
+  };
+  m.customProgramCacheKey = () => 'thief-lens';
+  return { m, u };
+}
+
+function rig({ bones, geoOf, material, piece }) {
   const root = bones.Body.parent;
   const car = new Group(); // 登場のときに、車ごと すべりこむ
   root.add(car.add(bones.Body, ...WHEELS.map((w) => bones[w])));
@@ -120,6 +212,18 @@ function rig({ bones, eyeUniforms, geoOf, material, piece }) {
     wall: hold(1, 0.20, [0, -0.2, 0], [0, 0, 0.35], 'Crate'),
     mover: hold(1, 0.30, [0, 0, 0], [0, -1.35, 0], 'Cover', 'Paint'),
   };
+  const eyes = [-1, 1].map((side) => {
+    const bone = bones[side < 0 ? 'EyeL' : 'EyeR'];
+    const mesh = bone.children[0];
+    const center = new Vector3(side * 0.172, 1.655, 0);
+    const { m, u } = glowEye(center, side);
+    Object.assign(mesh, { material: m, castShadow: false, receiveShadow: false });
+    mesh.userData.neon = true;
+    return { side, bone, m, u, now: [...EYES.moon] };
+  });
+  const lens = starLens(new Vector3(0.196, 1.671, 0));
+  Object.assign(bones.Lens.children[0], { material: lens.m, castShadow: false, receiveShadow: false });
+  bones.Lens.children[0].userData.neon = true;
   relight(bones.Hat, 1.0, 0.12);
   relight(bones.Head, 0.45, 0.10);
   relight(bones.Torso, 0.95, 0.10);
@@ -146,14 +250,13 @@ function rig({ bones, eyeUniforms, geoOf, material, piece }) {
     return p;
   });
   const glint = new Sprite(glows().spark);
-  glint.position.copy(bones.LidR.userData.rest).add(new Vector3(0.10, 0.09, 0.20));
-  bones.Head.add(glint);
+  glint.position.copy(bones.Lens.userData.rest).add(new Vector3(0.075, 0.085, 0.09));
+  bones.Mono.add(glint);
 
   const [m4, at, turn, one] = [new Matrix4(), new Vector3(), new Quaternion(), new Vector3()];
   const e3 = new Euler();
   const palm = new Vector3();
-  const rest = eyeUniforms.uPupil.value.clone();
-  const st = { time: 0, spin: 0, roll: 0, roar: 0, wind: 0, toss: 0, trick: 'low', kindOf: 'low', dizzy: 0, kind: 0, stuck: 0, lean: 0, x: null, laugh: 0, enter: 1, coin: 9, hurt: 0, glint: 9, twist: 0, tilt: 0, sway: 0, lost: LOSE.map(() => 0) };
+  const st = { time: 0, spin: 0, roll: 0, roar: 0, wind: 0, toss: 0, trick: 'low', kindOf: 'low', dizzy: 0, kind: 0, stuck: 0, lean: 0, x: null, laugh: 0, enter: 1, coin: 9, hurt: 0, glint: 9, twist: 0, tilt: 0, mono: 0, monoV: 0, star: 0, lost: LOSE.map(() => 0) };
 
   function act(dt, { walk = 0, roar = 0, slam = false, throwing = false, hurt = 0, dizzy = false, kind = false, stuck = 0, enter = 1, windup = 0, next = '' }) {
     const lite = toyKit().isLite();
@@ -190,7 +293,6 @@ function rig({ bones, eyeUniforms, geoOf, material, piece }) {
     const down = d * (1 - k);
     const calm = (1 - k) * (1 - d);
     const worry = clamp((st.stuck - 0.45) / 0.3) * calm; // あせり
-    const open = Math.max(d, k, hurt);
     // 左右へ寄る速さで、車を傾ける
     const { x } = root.position;
     const side = dt > 0 && st.x !== null ? (x - st.x) / dt : 0;
@@ -293,25 +395,51 @@ function rig({ bones, eyeUniforms, geoOf, material, piece }) {
     torso.visible = st.enter >= 0.42;
     torso.rotation.set(bend + 0.05 * ha - 0.20 * hurt, turnTo, -0.12 * st.lean + 0.05 * Math.sin(t * 2.1) + 0.13 * down * Math.sin(t * 3.4 + 0.6) + (st.trick === 'mover' ? -0.16 * st.wind * calm : 0));
     bones.Head.rotation.set(0.06 - 0.07 * ha + 0.10 * st.roar - 0.14 * hurt + 0.10 * k - bend * 0.7, -turnTo * 0.75 + 0.12 * Math.sin(t * 1.3) * (1 - d) + 0.16 * worry * Math.sin(t * 7), 0.09 * Math.sin(t * 1.7) * (1 - d) + 0.16 * down * Math.sin(t * 3.4) + 0.07 * k * Math.sin(t * 5) + 0.10 * st.wind * calm);
-    const oops = Math.max(worry > 0.5 ? 1 : 0, down > 0.5 ? 1 : 0, hurt > 0.3 && !k ? 1 : 0) * (k < 0.5 ? 1 : 0);
-    bones.Oops.visible = oops > 0;
-    bones.Grin.visible = !oops;
+    const oops = k < 0.5 && (worry > 0.5 || down > 0.5 || hurt > 0.3);
+    bones.Smile.visible = k >= 0.5;
+    bones.Oops.visible = oops;
+    bones.Grin.visible = !oops && k < 0.5;
     bones.Grin.position.y = bones.Grin.userData.rest.y + 0.008 * ha;
-    // ときどき、宝を横目で ちらり
-    const glance = (Math.sin(t * 0.7) > 0.75 ? 1 : 0) * calm * 0.03 + 0.035 * worry * Math.sign(Math.sin(t * 5));
-    st.sway = near(st.sway, glance, 16, dt);
-    eyeUniforms.uPupil.value.set(rest.x + st.sway, rest.y - Math.abs(st.sway) * 0.8, rest.z + st.sway, rest.w - Math.abs(st.sway) * 0.8);
-    for (const [s, name] of [[-1, 'L'], [1, 'R']]) {
-      const blink = open < 0.1 && Math.sin(t * 0.9) > 0.997 ? 1 : 0;
-      const wink = s < 0 ? Math.max(smooth((st.enter - 0.78) * 9) * (st.enter < 1 ? 1 : 0), 0.7 * st.wind * calm) : 0; // ねらいを さだめて、片目をほそめる
-      const wide = Math.max(open, worry * 0.75);
-      bones[`Lid${name}`].rotation.set(mix(mix(face.lid[0], -1.25, wide), 0.5, Math.max(blink, wink)), 0, s * face.lid[1] * (1 - wide));
-      const brow = bones[`Brow${name}`];
-      brow.rotation.z = s * mix(face.brow[0] + (s < 0 ? 0.12 : -0.04), -0.34, wide);
-      brow.position.y = brow.userData.rest.y - mix(face.brow[1] + (s < 0 ? 0.012 : 0), -0.040, wide) + 0.012 * ha + (s > 0 ? 0.022 : -0.012) * st.wind * calm;
+    bones.Oops.scale.y = 1 + 0.18 * Math.sin(t * 11);
+
+    // 目。覆面の中で、光の形そのものが変わる
+    const shut = Math.sin(t * 0.9) > 0.992; // まばたき。すっと線になる
+    const glance = Math.sin(t * 0.7) > 0.75 ? 1 : 0; // ときどき、宝を横目で ちらり
+    for (const e of eyes) {
+      const aiming = st.wind > 0.25 && e.side < 0;
+      const name = k > 0.5 ? 'joy' : d > 0.5 ? 'daze' : hurt > 0.12 ? 'shock' : st.enter < 0.82 ? 'slit' : st.toss > 0.45 ? 'wild' : aiming ? 'slit' : shut ? 'slit' : worry > 0.4 ? 'fret' : st.laugh > 0.5 || glance ? 'sly' : 'moon';
+      EYES[name].forEach((v, i) => {
+        e.now[i] = near(e.now[i], v, name === 'shock' ? 40 : 22, dt);
+      });
+      e.u.uShape.value.fromArray(e.now);
+      e.u.uMore.value.fromArray(e.now, 4);
+      e.u.uTime.value = t;
+      e.u.uTint.value = near(e.u.uTint.value, Math.max(k, 0.8 * swing), 8, dt);
+      e.bone.position.copy(e.bone.userData.rest);
+      e.bone.position.x += 0.016 * (glance * calm + worry * Math.sign(Math.sin(t * 5)));
+      e.bone.position.y += 0.007 * worry * Math.sin(t * 31 + e.side) + 0.006 * ha;
     }
-    eyeUniforms.uEyeMood.value.set(k, Math.max(hurt * (1 - d), 0.3) * calm, down);
-    eyeUniforms.uSpin.value = (t * 0.9) % 1;
+
+    // 片めがね。ためで キラン。当たると ぽろりと外れて、くさりで ぶらさがる
+    const loose = Math.max(d, k, hurt > 0.15 ? 1 : 0);
+    const n = Math.max(1, Math.ceil(dt / 0.01));
+    for (let i = 0; i < n; i++) {
+      st.monoV += ((loose - st.mono) * 150 - st.monoV * 13) * (dt / n);
+      st.mono += st.monoV * (dt / n);
+    }
+    const mono = bones.Mono;
+    mono.position.copy(mono.userData.rest);
+    mono.position.x += 0.015 * st.mono;
+    mono.position.y -= 0.015 * st.mono;
+    mono.position.z += 0.03 * st.mono + 0.10 * Math.sin(clamp(st.mono) * Math.PI);
+    mono.rotation.set(0, 0.10 * st.mono, 1.0 * st.mono + (0.16 * Math.sin(t * 3.4 - 0.5) + 0.05 * Math.sin(t * 7)) * clamp(st.mono) + 0.02 * worry * Math.sin(t * 27));
+    bones.EyeR.visible = st.mono > 0.12; // かかっている間は、レンズの うしろの目を出さない
+    const flash = Math.sin(clamp(st.glint / 0.55) * Math.PI);
+    st.star += dt * (0.25 + 9 * flash + 5 * down);
+    const wide = clamp(hurt * 3) * calm;
+    lens.u.uGlass.value.set((0.80 + 0.05 * Math.sin(t * 3.1) + 0.28 * flash + 0.10 * st.wind - 0.26 * worry) * (1 - 0.35 * wide), mix(0.52, 2, wide), st.wind > 0.02 || down > 0.02 ? st.star : 0.14 * Math.sin(t * 1.3), -1.6 + 3.4 * clamp((st.glint < 0.7 ? st.glint : (t * 0.6) % 4) / 0.6));
+    lens.u.uFlash.value = flash;
+    lens.u.uCrack.value = near(lens.u.uCrack.value, st.stuck > 0.45 ? 1 : 0, 12, dt); // 弱ると ひびが入る
     for (const { p, x: sx, y, z, i } of drops) {
       const q = (t * 1.3 + i * 0.37) % 1;
       const show = Math.max(worry, 0.8 * down);
@@ -362,6 +490,7 @@ function rig({ bones, eyeUniforms, geoOf, material, piece }) {
   act.dispose = () => {
     [...arms, tail, ...capes, antenna].forEach((l) => l.dispose());
     smoke.forEach(({ p }) => p.material.dispose());
+    [...eyes, lens].forEach(({ m }) => m.dispose());
     coins.dispose();
   };
   return act;
@@ -475,8 +604,6 @@ export default {
   },
   sway: 1.3,
   bones,
-  glow: 0xffc21e,
-  eye: { r: 0.128, tilt: 0.087, glint: '0.13' },
   drops: {
     token: { make: treasure },
     low: { bone: 'Can', size: 1, from: [-1.9, 5.2] }, // 投げる手のあたり
