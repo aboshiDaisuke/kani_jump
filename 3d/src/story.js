@@ -36,7 +36,7 @@ export const SCENES = [
   {
     id: 'start', world: 'gotanda', title: 'はじまり',
     beats: [
-      say('みくちゃんは、てづくりの ぬいぐるみ。', 'stand', 'happy', 5),
+      say('みくちゃんは、FTLの マスコット。', 'stand', 'happy', 5),
       say('だいじな なふだに、5つの もじ。', 'stand', 'happy', 5),
       say('みくちゃん、おつかい おねがいね。', 'ask', 'normal', 5, 'owner'),
       say('きれいな かいがらを、ひろってきて。', 'ask', 'happy', 5, 'owner'),

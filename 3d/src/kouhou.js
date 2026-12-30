@@ -39,6 +39,7 @@ const POSES = {
  * 手の置き場所。腕の角度は、ここから逆に求める。L = 左手 (モデルの x の + 側)、R = 右手
  *   on: 'shoulder' 肩から / 'lap' 同じ側の太ももの上 / 'miku' みくちゃんの体の表面
  *   at: 手のひらの真ん中、tip: 指先の向き、palm: 手のひらの向き、elbow: ひじを張る向き。どれも、広報ちゃんから見た向き (x 左手側・y 上・z 前)
+ *   swing: 手をふる幅 (ラジアン)。ひじから先をふり、手は少しおくれて ついてくる
  *   curl: 指を手のひらの方へ曲げる角度 (度)
  *   lap は、at = [外へのずれ, 太ももの芯からの高さ, 付け根 0 〜 ひざ 1]。手のひらは太ももの面、指先はひざの向き
  *   miku は、at = 体の真ん中から見て さわる所の向き、tip = 指先の向き (どちらも場面の中の向き)。手のひらは、体の表面にそわせる
@@ -46,7 +47,7 @@ const POSES = {
 const lap = (side) => ({ on: 'lap', at: [0, 0.1, 0.86], tip: [-0.2 * side, 0, 1], curl: 38, elbow: [side, -0.1, -0.3] });
 const LAP = { L: lap(1), R: lap(-1) };
 export const HANDS = {
-  wave: { R: { on: 'shoulder', at: [-0.42, 0.5, 0.16], tip: [-0.12, 1, 0], palm: [0.1, 0, 1], elbow: [-1, -0.9, 0], swing: 0.4 } },
+  wave: { R: { on: 'shoulder', at: [-0.42, 0.5, 0.16], tip: [-0.12, 1, 0], palm: [0.1, 0, 1], elbow: [-1, -0.9, 0], swing: 0.3 } },
   ask: {
     R: { on: 'miku', at: [0.62, 0.5, 0.6], tip: [-1, 0.25, 0.3], elbow: [-0.4, -1, 0] },
     L: LAP.L,
@@ -205,7 +206,6 @@ export function createKouhou({ quality = 'high' } = {}) {
     }
     const flat = () => tip.addScaledVector(palm, -tip.dot(palm)).normalize(); // 指先を、手のひらと同じ面に
     flat();
-    if (swing) tip.applyAxisAngle(palm, Math.sin(time * 9) * swing);
 
     /** 手首をそこへ届かせる、上腕と前腕の向き */
     const reach = () => {
@@ -223,6 +223,13 @@ export function createKouhou({ quality = 'high' } = {}) {
       tip.add(foreDir);
       flat();
       [upDir, foreDir] = reach();
+    }
+    if (swing) { // ひじを支点に、前腕ごとふる。手首だけを動かすと、手が はがれそうに見える
+      const beat = time * 6.4;
+      tip.lerp(foreDir, 0.5);
+      flat();
+      foreDir.applyAxisAngle(palm, Math.sin(beat) * swing);
+      tip.applyAxisAngle(palm, Math.sin(beat) * swing + Math.sin(beat - 0.9) * swing * 0.35);
     }
     const turnTo = (o, dir) => {
       const now = o.getWorldQuaternion(new THREE.Quaternion());
