@@ -133,18 +133,22 @@ export function createBoss(id) {
   bones.Head.add(eyes);
 
   const face = FACES[id];
-  const st = { time: 0, run: 0, up: 0, down: 0, toss: 0, hurt: 0, dizzy: 0, kind: 0 };
+  const st = { time: 0, phase: 0, air: 0, roar: 0, run: 0, up: 0, down: 0, toss: 0, hurt: 0, dizzy: 0, kind: 0 };
   /** 骨を、from から to へ k だけ動かす */
   const lean = (to, k) => { for (const [name, r] of Object.entries(to)) { const e = bones[name].rotation; e.set(mix(e.x, r[0], k), mix(e.y, r[1], k), mix(e.z, r[2], k)); } };
 
   /**
-   * pose: walking: 前へ歩く / raise: はんこを振り上げる 0〜1 / slam: いま押した / throwing: いま書類を投げた
+   * pose: walk: 前へ歩く速さ (m/秒。ボスの大きさで) / air: うしろへ はねて浮いている 0〜1 / roar: 近づいて おどす 0〜1
+   *        raise: はんこを振り上げる 0〜1 / slam: いま押した / throwing: いま書類を投げた
    *       hurt: いま当たった 0〜1 / dizzy: 目を回している / kind: 負けて、いい子になった
    */
-  function act(dt, { walking = false, raise = 0, slam = false, throwing = false, hurt = 0, dizzy = false, kind = false }) {
+  function act(dt, { walk = 0, air = 0, roar = 0, raise = 0, slam = false, throwing = false, hurt = 0, dizzy = false, kind = false }) {
     st.time += dt;
     const t = st.time;
-    st.run = near(st.run, walking ? 1 : 0, 8, dt);
+    st.run = near(st.run, Math.min(1, Math.abs(walk) / 1.5), 10, dt);
+    st.phase += walk * dt * 2.5; // 1 歩で 約 1.25 m
+    st.air = near(st.air, air, 18, dt);
+    st.roar = near(st.roar, roar, 8, dt);
     st.up = near(st.up, raise, 14, dt);
     st.down = slam ? 1 : Math.max(0, st.down - dt * 2.6);
     st.toss = throwing ? 1 : Math.max(0, st.toss - dt * 2.6);
@@ -152,7 +156,7 @@ export function createBoss(id) {
     st.dizzy = near(st.dizzy, dizzy ? 1 : 0, 10, dt);
     st.kind = near(st.kind, kind ? 1 : 0, 6, dt);
     const { run, dizzy: d, kind: k } = st;
-    const step = Math.sin(t * 12); // 右足が上がっているとき +
+    const step = Math.sin(st.phase); // 右足が上がっているとき +
     const breath = Math.sin(t * 2.2);
 
     lean(REST, 1);
@@ -166,8 +170,9 @@ export function createBoss(id) {
     for (const [s, name] of [[-1, 'L'], [1, 'R']]) {
       bones[`Arm${name}`].rotation.z += s * (0.05 * run * step + 0.55 * d * (1 - k) * Math.sin(t * 7 + s)) - s * 0.5 * d * (1 - k);
       const foot = bones[`Foot${name}`];
-      foot.rotation.x = run * 0.55 * s * Math.cos(t * 12);
-      foot.position.y = foot.userData.rest.y + run * 0.13 * Math.max(0, s * step);
+      foot.rotation.x = run * 0.55 * s * Math.cos(st.phase) - st.air * (0.45 + 0.12 * s); // はねているときは、足を前へ なげだす
+      foot.position.y = foot.userData.rest.y + run * 0.13 * Math.max(0, s * step) + st.air * 0.05;
+      bones[`Arm${name}`].rotation.z += s * (0.30 * st.air + 0.45 * st.roar);
       // 目つき: いつもは悪い顔。目を回す・びっくりで開き、負けたらにっこり
       const open = Math.max(d, k, st.hurt);
       const blink = open < 0.1 && Math.sin(t * 0.9) > 0.997 ? 1 : 0;
@@ -181,9 +186,9 @@ export function createBoss(id) {
 
     const { Body, Head, Jaw, Tie, Papers, Stamp } = bones;
     Body.position.y = Body.userData.rest.y + run * 0.06 * Math.abs(step) + 0.008 * breath;
-    Body.rotation.set(-0.10 * st.up + 0.30 * Math.min(1, st.down * 1.2) - 0.3 * st.hurt, 0.05 * run * step, -0.09 * run * step + 0.12 * d * (1 - run * 0.5) * Math.sin(t * 3.4));
+    Body.rotation.set(-0.10 * st.up - 0.12 * st.air + 0.20 * st.roar + 0.30 * Math.min(1, st.down * 1.2) - 0.3 * st.hurt, 0.05 * run * step, -0.09 * run * step + 0.12 * d * (1 - run * 0.5) * Math.sin(t * 3.4));
     Head.rotation.set(0.04 * breath - 0.12 * st.up + 0.10 * st.down - 0.25 * st.hurt, 0, -0.05 * run * step + 0.20 * d * (1 - k) * Math.sin(t * 3.4 + 0.8) + 0.10 * k * Math.sin(t * 5));
-    Jaw.position.y = Jaw.userData.rest.y - 0.035 * Math.max(st.up, st.hurt, d * 0.8);
+    Jaw.position.y = Jaw.userData.rest.y - 0.035 * Math.max(st.up, st.hurt, d * 0.8, st.roar * 1.3);
     Tie.rotation.set(-0.10 * Math.abs(run * step) - 0.25 * st.hurt, 0, 0.06 * Math.sin(t * 4.5));
     Papers.rotation.z = 0.05 * Math.sin(t * 6);
     Papers.scale.setScalar(st.toss > 0.45 || k > 0.1 ? 0.001 : 1); // 投げたら、つぎの山を持ちなおす

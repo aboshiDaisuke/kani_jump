@@ -923,10 +923,11 @@ const hints = {
     const goal = next ? [quest, `${found === LETTERS.length - 1 ? 'さいごの' : 'つぎの'} もじは ${PLACES[next.world]}に あるよ`] : [quest];
     if (usingPad) return ['スティックで えらんで、ボタンで けってい', ...goal];
     if (lobby.mode === 'movie') return [...goal, usingKeys ? '← → ↑ ↓ で うごかして あそべるよ' : 'さわって あそべるよ'];
-    const ability = { pink: usingKeys ? 'スペースを おしっぱなしで ふわふわ' : 'おしっぱなしで ふわふわ とべるよ', yellow: '貝がらが でたら キャッチ！', red: 'ジャンプちゅうに もう1回 ジャンプ！' }[save.data.color];
+    const twice = 'ジャンプちゅうに もう1回 とべるよ';
+    const ability = { pink: usingKeys ? 'スペースを おしっぱなしで ふわふわ' : 'おしっぱなしで ふわふわ とべるよ', yellow: '貝がらが でたら キャッチ！', red: 'ジャンプちゅうに あと 2回 ジャンプ！' }[save.data.color];
     return usingKeys
-      ? ['← → ↑ ↓ で うごかして あそべるよ', 'みくちゃんを クリックで つんつん', 'ボールを おとさず なんかい つづく？', ability, 'Enter で スタート', ...goal]
-      : ['さわって あそべるよ', 'みくちゃんを つんつん してみて', 'ボールを おとさず なんかい つづく？', ability, ...goal];
+      ? ['← → ↑ ↓ で うごかして あそべるよ', 'みくちゃんを クリックで つんつん', 'ボールを おとさず なんかい つづく？', twice, ability, 'Enter で スタート', ...goal]
+      : ['さわって あそべるよ', 'みくちゃんを つんつん してみて', 'ボールを おとさず なんかい つづく？', twice, ability, ...goal];
   },
   show() {
     const list = this.list();

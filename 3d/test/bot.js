@@ -10,7 +10,7 @@
 // wrong: ちがう操作をする割合, random: () => 0〜1 }。難しさの差をくらべるために使う。
 
 import {
-  createPlayer, pressVertical, movePlayerVertical, movePlayerLane, bounceOff, crosses, moverPosition, speedAt,
+  createPlayer, airJumps, pressVertical, movePlayerVertical, movePlayerLane, bounceOff, crosses, moverPosition, speedAt,
 } from '../src/sim.js';
 import { PLAYER, OBSTACLES, COLORS, LANES } from '../src/config.js';
 
@@ -74,7 +74,7 @@ function plan(start, ability, prefer) {
     const options = [null];
     if (p.lane > 0) options.push('left');
     if (p.lane < 2) options.push('right');
-    if (p.mode !== 'air' || (ability === 'doubleJump' && !p.doubled)) options.push('jump');
+    if (p.mode !== 'air' || airJumps(p, ability) > 0) options.push('jump');
     options.push('down');
     if (depth === 0) options.sort((a, b) => prefer(a) - prefer(b));
     for (const action of options) {
@@ -160,7 +160,7 @@ export function createBot({ color = 'pink', greedy = false, reaction = REACTION,
         if (action) actions.push(action);
       }
       if (s.phase === 'run' && s.boss?.last && !s.boss.leaving) { // ふらふらのボスは、近づいたら ふんづける
-        if (s.boss.gap < 4 && !queue.length && s.player.mode !== 'air') press('jump');
+        if (s.boss.gap < 7 && !queue.length && s.player.mode !== 'air') press('jump');
       } else if (s.phase === 'run' && frame >= nextDecision && !(clumsy && queue.length)) {
         press(decide(s, actions));
         nextDecision = frame + GAP * FPS;

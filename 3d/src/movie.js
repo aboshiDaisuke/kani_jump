@@ -203,7 +203,7 @@ export function createTake(shot, color) {
   const acts = shot.acts.map(([t, action]) => ({ at: lead + t, action }));
   const crouches = acts.filter((a) => a.action === 'jump').map((a) => a.at - CROUCH);
   // ふわっと浮かせる所は、色ごとの得意技で
-  if (shot.float && ability === 'doubleJump') acts.push({ at: lead - 0.02, action: 'jump' });
+  if (shot.float && ability === 'tripleJump') acts.push({ at: lead - 0.02, action: 'jump' });
   acts.sort((a, b) => a.at - b.at);
   const seconds = shot.beats * BEAT;
   let sim = 0;

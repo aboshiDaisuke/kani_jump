@@ -119,7 +119,27 @@ test('空中で下を押すと、すぐ落ちてそのまま すべる', () => {
   assert.deepEqual(types(events), ['jumped', 'fastFell', 'landed', 'slid']);
 });
 
-test('3 色の能力: ピンクは滑空、あかは 2 段ジャンプ、きいろは貝がら 1.5 倍', () => {
+test('2 段ジャンプは だれでもできる。あかだけは 3 段で、ボーナスの高さまで とどく', () => {
+  const top = (color, presses) => {
+    const run = emptyRun({ color });
+    let y = 0;
+    const events = [];
+    for (let i = 0; i < 90; i++) {
+      events.push(...run.step(FRAME, { actions: presses.some((t) => Math.round(t / FRAME) === i) ? ['jump'] : [] }));
+      y = Math.max(y, run.state.player.y);
+    }
+    return { y, times: types(events).filter((t) => t === 'doubleJumped').length };
+  };
+  for (const color of ['pink', 'yellow']) {
+    assert.ok(top(color, [0]).y < 2.7);
+    assert.ok(top(color, [0, 0.36]).y > 4.2);
+    assert.equal(top(color, [0, 0.36, 0.65]).times, 1);
+  }
+  assert.equal(top('red', [0, 0.36, 0.65]).times, 2);
+  assert.ok(top('red', [0, 0.36, 0.65]).y > 5.8);
+});
+
+test('3 色の能力: ピンクは滑空、あかは 空中で多くとべる、きいろは貝がら 1.5 倍', () => {
   const airTime = (color, options) => {
     const run = emptyRun({ color });
     const events = [];
@@ -337,7 +357,7 @@ test('鳥の群れ: 立っていても すべっていても平気。跳ぶと�
   assert.ok(types(advance(giant, 1.6)).includes('smashed'));
 });
 
-test('鳥の群れ: あかの 2 段ジャンプが ぴったり決まると、上を越えてボーナス', () => {
+test('鳥の群れ: 2 段ジャンプが ぴったり決まると、上を越えてボーナス', () => {
   const tryAt = (first, second, color) => {
     const run = emptyRun({ startDist: 700, color });
     put(run, 'flock', 1, 1);
@@ -345,12 +365,12 @@ test('鳥の群れ: あかの 2 段ジャンプが ぴったり決まると、�
   };
   const wins = [];
   for (let first = 0.5; first <= 0.9; first += 0.02) {
-    const events = tryAt(first, 0.38, 'red');
+    const events = tryAt(first, 0.38, 'yellow');
     if (events.includes('overFlock')) {
       assert.ok(!events.includes('hit'));
       wins.push(first);
     }
-    assert.ok(!tryAt(first, 0.38, 'yellow').includes('overFlock'));
+    assert.ok(!tryAt(first, 9, 'yellow').includes('overFlock')); // 1 回だけでは越えられない
   }
   assert.ok(wins.length >= 2 && wins.length <= 8, `決まる幅: ${wins.map((w) => w.toFixed(2))}`);
 });

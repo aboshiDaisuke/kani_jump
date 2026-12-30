@@ -8,13 +8,14 @@ export const LANES = [-2.4, 0, 2.4];
 export const PHYSICS = {
   gravity: 36,
   jumpVelocity: 13.6, // 滞空 約 0.76 秒 / 最高 約 2.6 m
-  doubleJumpVelocity: 11.5,
+  doubleJumpVelocity: 11.5, // 空中でもう 1 回。だれでも 1 回、「げんき」は 2 回
   bounceVelocity: 15.5, // 踏みつけたときの跳ね返り
   fastFallVelocity: -24, // 空中で下を押したときの急降下
   glideFallSpeed: 3.2, // ふわふわ滑空の落下速度の上限
   laneSpeed: 24,
   slideTime: 0.62,
   inputBuffer: 0.16, // 着地直前の入力を覚えておく秒数
+  landSoon: 0.11, // 着地まで この秒数を切っていたら、空中ではとばず、着地と同時に とびなおす
   coyote: 0.08, // ぶつかった瞬間から、この秒数のあいだは操作がまだ間に合う
 };
 
@@ -60,7 +61,7 @@ export const PLAYER = { halfX: 0.55, halfZ: 0.4, height: 1.1, slideHeight: 0.6 }
 export const COLORS = [
   { id: 'pink', name: 'ピンク', ability: 'glide', abilityName: 'ふわふわ', abilityText: 'ながおしで ふわふわ' },
   { id: 'yellow', name: 'きいろ', ability: 'rich', abilityName: 'キラキラ', abilityText: '貝がらが 1.5ばい' },
-  { id: 'red', name: 'あか', ability: 'doubleJump', abilityName: 'げんき', abilityText: '2かい ジャンプ！' },
+  { id: 'red', name: 'あか', ability: 'tripleJump', abilityName: 'げんき', abilityText: '3かい ジャンプ！' },
 ];
 
 /** 着せかえ (price は貝がらの枚数。0 は最初から持っている) */
@@ -143,7 +144,7 @@ export const ITEMS = {
 };
 export const CHARM = { max: 3, first: 260, every: 520, shells: 10 }; // もてる数、道に出る間隔 (m)、もう もてないときに かわりにもらう貝がら
 /** ボス。lead: 何秒先を走るか (落としてきた物を見てから、よけられる長さ)、first・every: けいとだまの出る間隔 (m)、fly: なげて とどくまでの秒数 */
-export const BOSS = { lead: 1.6, first: 45, every: 78, fly: 0.5, dizzy: 1.3, stagger: 3.2, stomp: 2.4 }; // stagger: さいごに、ふらふら近づいてくる秒数。stomp: ふんづけられる近さ (m)
+export const BOSS = { lead: 1.6, first: 45, every: 78, fly: 0.5, dizzy: 1.3, stagger: 2.6, stomp: 6, leap: 0.3 }; // さいごの 1 回。stagger: 立ちどまったボスに、何秒で走りつくか。stomp: この近さ (m) で とべば、leap 秒で頭に とびのる
 export const TREAT = { seconds: 8, min: 110, max: 190 }; // 区切りの門の手前の、ボーナスタイムの長さ
 export const UPGRADE_PRICES = [200, 500, 1000, 2000]; // レベル 1→2, 2→3, …
 export const LETTERS = ['み', 'く', 'ち', 'ゃ', 'ん'];

@@ -94,7 +94,7 @@ export function distAfter(dist, t, difficulty) {
 export function createPlayer() {
   return {
     mode: 'run', lane: 1, fromLane: 1, x: LANES[1], y: 0, vy: 0,
-    slideLeft: 0, buffer: 0, rollOnLand: false, doubled: false, gliding: false, airTime: 0, sinceLand: 9, scale: 1,
+    slideLeft: 0, buffer: 0, rollOnLand: false, doubled: 0, gliding: false, airTime: 0, sinceLand: 9, scale: 1,
   };
 }
 
@@ -106,7 +106,7 @@ function leaveGround(p, velocity) {
   p.slideLeft = 0;
   p.buffer = 0;
   p.rollOnLand = false;
-  p.doubled = false;
+  p.doubled = 0;
   p.airTime = 0;
 }
 
@@ -129,15 +129,20 @@ export function bounceOff(p, target, obstacles, travel, speed) {
 /** 上から踏んだことになるか。着地した直後 (coyote 秒) も、おまけで踏めたことにする */
 const canStomp = (p) => (p.mode === 'air' && p.vy < 0 && p.y > 0.12) || (p.mode === 'run' && p.sinceLand < PHYSICS.coyote);
 
+/** 空中で、あと何回とべるか */
+export const airJumps = (p, ability) => (ability === 'tripleJump' ? 2 : 1) - p.doubled;
+
+const landsWithin = (p, t) => p.vy < 0 && p.y + p.vy * t - (PHYSICS.gravity / 2) * t * t <= 0;
+
 /** 上下の動きの操作。起きたことを out に足す */
 export function pressVertical(p, action, ability, out) {
   if (action === 'jump') {
     if (p.mode !== 'air') {
       leaveGround(p, PHYSICS.jumpVelocity);
       out.push({ type: 'jumped' });
-    } else if (ability === 'doubleJump' && !p.doubled) {
+    } else if (airJumps(p, ability) > 0 && !landsWithin(p, PHYSICS.landSoon)) {
       p.vy = PHYSICS.doubleJumpVelocity;
-      p.doubled = true;
+      p.doubled += 1;
       p.rollOnLand = false;
       out.push({ type: 'doubleJumped' });
     } else {
@@ -452,7 +457,7 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
     goal: Infinity, // 門のある距離
     treat: Infinity, // ここから門までは、貝がらだけ
     leg: 0, // いくつ区切りを こえたか
-    boss: stage?.boss ? { hp: stage.boss.hp, max: stage.boss.hp, x: 0, gap: BOSS.lead * difficulty.startSpeed, dizzy: 0, flying: [], leaving: false, tricks: Boolean(stage.boss.tricks), last: false, misses: 0 } : null,
+    boss: stage?.boss ? { hp: stage.boss.hp, max: stage.boss.hp, x: 0, gap: BOSS.lead * difficulty.startSpeed, dizzy: 0, flying: [], leaving: false, tricks: Boolean(stage.boss.tricks), last: false, leap: 0, misses: 0 } : null,
     safe: 0, // 無敵の残り秒数
     combo: { count: 0, left: 0, multiplier: 1 },
     chain: 0, // 地面におりずに踏んだ数
@@ -836,18 +841,31 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
     emit('bossTrick', { level: b.max - b.hp });
   }
 
-  /** さいごの 1 回。ふらふら近づいてくるので、とんで ふんづける。のがしても、いたくない */
+  /** さいごの 1 回。目を回して立ちどまるので、走りついて とべば、頭に とびのって ふんづける。のがしても、いたくない */
   function stagger(b, dt) {
     b.x += (0 - b.x) * (1 - Math.exp(-6 * dt));
-    if (b.dizzy) return undefined;
-    b.gap -= ((BOSS.lead * s.speed) / BOSS.stagger) * dt;
-    if (b.gap < BOSS.stomp && player.mode === 'air' && player.y > 0.5) {
+    if (b.leap) { // とびのっているあいだ
+      const step = Math.min(dt, b.leap);
+      b.gap += ((0.4 - b.gap) * step) / b.leap;
+      b.leap -= step;
+      if (b.leap > 1e-6) return undefined;
       leaveGround(player, PHYSICS.jumpVelocity * 1.25);
       addScore(SCORE.boss);
-      beatBoss(b);
+      return beatBoss(b);
+    }
+    if (b.dizzy) { // うしろへ よろけて、間をあける
+      b.gap += (BOSS.stagger * s.speed - b.gap) * (1 - Math.exp(-5 * dt));
+      return undefined;
+    }
+    b.gap -= s.speed * dt;
+    if (b.gap < BOSS.stomp && player.mode === 'air' && player.y > 0.3) {
+      const y = Math.max(0, 4.4 - player.y);
+      leaveGround(player, y / BOSS.leap + (PHYSICS.gravity * BOSS.leap) / 2);
+      player.doubled = 9; // とびのるあいだは、操作で高さを変えない
+      player.lane = 1;
+      b.leap = BOSS.leap;
     } else if (b.gap < 0.3) {
-      b.gap = BOSS.lead * s.speed;
-      b.dizzy = 0.6;
+      b.dizzy = 0.9;
       b.misses += 1;
       emit('bossMissed', {});
     }
