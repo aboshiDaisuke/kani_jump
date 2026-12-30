@@ -21,7 +21,7 @@ import { createLobby, createWipe } from './lobby.js';
 import { createTheater } from './theater.js';
 import { BEAT } from './movie.js';
 import { SCENES, foundBy, nextLetterOf, questOf, unseenScenes } from './story.js';
-import { HELP_AFTER, currentStage, earned, isOpen, nextStage, stageById, stagesOf, ROUTE } from './stages.js';
+import { HELP_AFTER, beatBossOf, currentStage, earned, isOpen, nextStage, stageById, stagesOf, ROUTE } from './stages.js';
 import { paintLogo } from './logo.js';
 import { prepareAudio, unlockAudio, isAudioRunning, setSfxOn, setBgmOn, sfx, bgm } from './audio.js';
 
@@ -401,7 +401,7 @@ function finishStage(cleared) {
   const got = earned(stage, stats, cleared);
   const { fresh, reward } = save.recordStage({ id: stage.id, stars: got, missions: missionList() });
   misses[stage.id] = cleared ? 0 : (misses[stage.id] ?? 0) + 1;
-  if (cleared) save.update((d) => { d.story.found = foundBy(d.story.found, (chapter) => Boolean(d.stages[`boss-${chapter}`])); }); // ボスが持っていた文字
+  if (cleared) save.update((d) => { d.story.found = foundBy(d.story.found, (chapter) => beatBossOf(d.stages, chapter)); }); // ボスが持っていた文字
   const told = unseen().length > 0;
   tell({ result: () => showClear({ stage, cleared, first, stats, dist, got, fresh, reward, told }) });
 }
@@ -409,7 +409,7 @@ function finishStage(cleared) {
 function showClear({ stage, cleared, first, stats, dist, got, fresh, reward, told }) {
   const next = nextStage(stage);
   const onward = cleared && next;
-  ui.clear({ stage, records: save.data.stages, stats, got, left: stage.boss ? run.state.boss?.hp ?? 0 : Math.ceil(stage.length - dist), shells: stats.shells + reward, main: onward ? (next.boss ? 'ボスに ちょうせん！' : next.bonus ? 'ボーナスへ！' : 'つぎの ステージ') : cleared ? 'ステージを えらぶ' : 'もう一回！' });
+  ui.clear({ stage, records: save.data.stages, stats, got, left: run.state.boss?.hp ?? 0, meters: Math.ceil(stage.length - dist), shells: stats.shells + reward, main: onward ? (next.bonus ? 'ボーナスへ！' : 'つぎの ステージ') : cleared ? 'ステージを えらぶ' : 'もう一回！' });
   view.resetThings();
   view.enter('result', { cut: told });
   view.miku.setMood(cleared ? 'happy' : 'normal');
@@ -474,7 +474,7 @@ function nextLeg() {
 }
 
 /** 走っているときの曲。ボス戦は、どのボスも同じ曲 */
-const tuneOf = (s) => (s.stage?.boss ? 'boss' : s.world);
+const tuneOf = (s) => (s.boss ? 'boss' : s.world);
 
 /** 世界を先に用意しておく。返り値は「用意が終わったか」をたずねる関数 (読めなかったときも、終わりにする) */
 function prepare(world, boss = null) {
@@ -774,6 +774,11 @@ const onRunEvent = {
   decoy({ x, d }) {
     ui.pop('にせもの！', at({ x, d }, 1.8), 'big');
   },
+  bossCame({ name }) {
+    bgm.play('boss');
+    buzz([40, 60, 40]);
+    ui.word(`${name}が きた！`, 'gold', true);
+  },
   bossHit({ hp }) {
     sfx.smash('critter');
     buzz([30, 30, 50]);
@@ -918,8 +923,8 @@ const hints = {
     const next = seen ? nextLetterOf(found) : null; // お話を聞く前は、まだ何のことか分からない
     const quest = questOf(found, seen);
     const goal = next ? [quest, `${found === LETTERS.length - 1 ? 'さいごの' : 'つぎの'} もじは ${next.place}の ボスが もってるよ`] : [quest];
-    const ahead = ROUTE.slice(ROUTE.indexOf(currentStage(save.data.stages))).findIndex((s) => s.boss);
-    if (ahead >= 0) goal.push(ahead ? `あと ${ahead}めん クリアで ボスが でるよ` : 'つぎは いよいよ ボスだ！');
+    const { boss } = currentStage(save.data.stages);
+    if (boss) goal.push(`さいごに ${boss.name}が でるよ`);
     if (usingPad) return ['スティックで えらんで、ボタンで けってい', ...goal];
     if (lobby.mode === 'movie') return [...goal, usingKeys ? '← → ↑ ↓ で うごかして あそべるよ' : 'さわって あそべるよ'];
     const twice = 'ジャンプちゅうに もう1回 とべるよ';

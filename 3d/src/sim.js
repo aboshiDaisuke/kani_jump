@@ -432,7 +432,7 @@ export const newStats = () => ({
  * still: その場に立ったまま (お話の場面)
  * charms: おまもりを使うか。はじめの数は難しさの表 (charms) で決まり、道でも拾える
  * legs: 世界を 1 つ走りきるごとに、門で区切る。next() で つぎの世界へ
- * stage: ステージの 1 面 (stages.js)。世界は 1 つだけで、length m 先にゴールの門がある。文字は出ない。help: あわバリアを もって始まる
+ * stage: ステージの 1 面 (stages.js)。世界は 1 つだけで、length m 走るとボスが出て、勝つと門が立つ (ボーナスは、length m 先に門)。文字は出ない。help: あわバリアを もって始まる
  */
 export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades = {}, missions = [], bestDist = 0, known = [], tutorial = false, startDist = 0, found = null, at = 0, course = null, world = null, still = false, stage = null, help = false, charms = false, legs = false } = {}) {
   const random = createRandom(seed);
@@ -442,6 +442,11 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
   const telling = !stage && found !== null && !isFinished(found);
   let first = telling ? startWorldOf(found, at) : 0;
   const worldOf = (dist) => stage?.world ?? world ?? worldAt(dist, first);
+  /** gap: 何 m 先に立つか。wait: 戦い方の ひとことまでの秒数 */
+  function newBoss(gap, wait) {
+    const { hp, tricks, ways } = stage.boss;
+    return { hp, max: hp, x: 0, gap, wait, dizzy: 0, flying: [], leaving: false, tricks: Boolean(tricks), by: ways[0], ways: ways.length, row: -Infinity, last: false, leap: 0, misses: 0 };
+  }
   const s = {
     phase: tutorial ? 'tutorial' : course ? 'run' : 'ready',
     phaseTime: 0,
@@ -459,9 +464,10 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
     powers: {}, // { magnet: { left, total } }
     charms: charms ? difficulty.charms : null, // おまもりの数。使わない走りでは null
     goal: Infinity, // 門のある距離
+    arrive: stage?.boss && stage.length ? stage.length : Infinity, // ボスが出てくる距離
     treat: Infinity, // ここから門までは、貝がらだけ
     leg: 0, // いくつ区切りを こえたか
-    boss: stage?.boss ? { hp: stage.boss.hp, max: stage.boss.hp, x: 0, gap: BOSS.lead * difficulty.startSpeed, dizzy: 0, flying: [], leaving: false, tricks: Boolean(stage.boss.tricks), by: stage.boss.ways[0], ways: stage.boss.ways.length, row: -Infinity, called: false, last: false, leap: 0, misses: 0 } : null,
+    boss: stage?.boss && !stage.length ? newBoss(BOSS.lead * difficulty.startSpeed, BOSS.call) : null,
     safe: 0, // 無敵の残り秒数
     combo: { count: 0, left: 0, multiplier: 1 },
     chain: 0, // 地面におりずに踏んだ数
@@ -502,14 +508,19 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
     charmAt = d + (stage ? Infinity : CHARM.every);
     return 'charm';
   }
-  const track = createTrack(random, startDist, difficulty, () => (stage ? NO_LETTERS : s.telling ? storied : bonus), () => s, extra);
+  const layTrack = (from, rules) => createTrack(random, from, rules, () => (stage ? NO_LETTERS : s.telling ? storied : bonus), () => ({ goal: courseEnd(), treat: s.treat, boss: s.boss }), extra);
+  /** いま並べている道の終わり。ボスか、門のある所 */
+  const courseEnd = () => Math.min(s.goal, s.arrive);
+  /** ボスが落とす物の並べ方 */
+  const bossRules = stage?.boss && { ...difficulty, tiers: [stage.boss.tricks], focus: '', tempo: difficulty.tempo.map(() => (difficulty.tempo[0] + difficulty.tempo[1]) / 2), gap: difficulty.gap.map(() => (difficulty.gap[0] + difficulty.gap[1]) / 2) };
+  let track = layTrack(startDist, s.boss ? bossRules : difficulty);
   /** 門を goal m に立て、その手前を貝がらだけにする */
   function setGoal(goal, treat = goal - clamp(speedAt(goal, difficulty) * TREAT.seconds, TREAT.min, TREAT.max)) {
     s.goal = goal;
     s.treat = treat;
   }
   const nextBorder = () => (worldIndexAt(s.dist) + 1) * WORLD_LENGTH;
-  if (stage && !stage.boss) setGoal(stage.length, stage.bonus === 'shells' ? 0 : Infinity);
+  if (stage?.bonus) setGoal(stage.length, stage.bonus === 'shells' ? 0 : Infinity);
   else if (legs && !stage) setGoal(nextBorder());
   s.stats[s.world] = 1;
   const emit = (type, data) => ev.push({ type, ...data });
@@ -518,7 +529,7 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
   // ---- 物を置く ----
 
   function place(t) {
-    if (t.d > s.goal - (t.obstacle ? GOAL_CLEAR : 3) || (t.obstacle && t.d > s.treat)) return;
+    if (t.d > courseEnd() - (t.obstacle ? GOAL_CLEAR : 3) || (t.obstacle && t.d > s.treat)) return;
     const base = { id: nextId++, lane: t.lane, x: t.x, d: toTravel(t.d), state: 'on', prop: Boolean(t.prop) };
     if (t.obstacle) {
       s.obstacles.push({
@@ -848,13 +859,23 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
 
   // ---- ボス ----
 
+  /** 面を走りきった。ボスが前から出てきて、ここからはボスの落とす物をよける。おまもりは 2 つにもどる */
+  function meetBoss() {
+    s.arrive = Infinity;
+    s.boss = newBoss(BOSS.enter, BOSS.greet);
+    if (s.charms !== null) s.charms = Math.max(s.charms, BOSS.charms);
+    if (help) giveGift(HELP);
+    yarnAt = s.dist + BOSS.first;
+    track = layTrack(s.dist, bossRules);
+    emit('bossCame', { name: stage.boss.name });
+  }
+
   /** 何秒か先を走り、つぎに落とす物のあるレーンへ寄る。けいとだまが hp 回あたると、道をあけてくれる */
   function updateBoss(dt) {
     const b = s.boss;
     if (!b) return undefined;
     b.dizzy = Math.max(0, b.dizzy - dt);
-    if (!b.called && s.phase === 'run' && s.phaseTime > BOSS.call) {
-      b.called = true;
+    if (b.wait > 0 && (b.wait -= dt) <= 0 && b.hp) {
       if (stage.boss.calls[0]) emit('bossCall', { text: stage.boss.calls[0] });
     }
     if (b.leaving) {
@@ -1193,11 +1214,12 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
       }
     }
     if (s.phase !== 'tutorial' && !course) {
-      while (track.cursor < Math.min(s.dist + AHEAD, s.goal - GOAL_CLEAR)) track.extend({ place, powers: s.powers });
+      while (track.cursor < Math.min(s.dist + AHEAD, courseEnd() - GOAL_CLEAR)) track.extend({ place, powers: s.powers });
     }
     if (s.phase === 'run' && legs && from < s.treat && s.dist >= s.treat) emit('treat');
     updateObstacles(dt);
     if (s.phase !== 'down') updateItems(dt);
+    if (s.phase === 'run' && s.dist >= s.arrive) meetBoss();
     if (s.phase === 'run') updateBoss(dt);
     if (s.phase === 'run' && s.dist >= s.goal) reachGoal();
   }

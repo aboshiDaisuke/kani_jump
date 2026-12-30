@@ -1,7 +1,7 @@
 // ステージ。1 つの章 (だいたい 1 つの世界) に 5 面ずつ。海だけは、はじめのほうと、旅の終わりの 2 回来る。ことばと数字の表だけを置く (画面や three.js にはさわらない)。
 //
 // どの面も種が決まっていて、コースはいつも同じ。難しさの 3 つ (かんたん〜むずかしい) とは別で、面が進むほど むずかしくなる。
-// 星は 3 つ。1 つ目は ゴールすること、のこりの 2 つは targets。どれも 1 回取れば なくならず、別々の回で取ってもよい。
+// 星は 3 つ。1 つ目は ボスに勝つこと、のこりの 2 つは targets。どれも 1 回取れば なくならず、別々の回で取ってもよい。
 
 import { BOSS, BOSS_WAYS } from './config.js';
 
@@ -121,13 +121,43 @@ const ALL = COURSES.flatMap(({ key, from = 0, chapters, rows, t }) => rows.map((
 /** ステージえらびの見出しの順 */
 export const CHAPTERS = COURSES.flatMap((c) => c.chapters);
 
+/**
+ * 章ごとのボスと、章の終わりのボーナス。どの面も、走りきると その章のボスが出て、勝つとクリア。章の最後の面だけ、ボスが強い。
+ * ボスは、当て方 (by) で hp 回 当てると勝ち (hp は、章の最後の面の数。ほかの面は半分)
+ * tricks: 得意技の名前 (patterns.js の部品の段の名前)。勝つまでに技が 2 つ増える
+ * by: 当て方 (config.js の BOSS_WAYS)。3 つ並べると、技が増えるたびに当て方も変わる
+ * finish: 当て終わると ふらふらになり、さいごに ふんづけて勝つ。chase: こちらへ来るのではなく、にげるボスを追いかける。every: 取る物の間隔 (m)
+ * icon: 体力の印。tip: 面をえらぶ画面の ひとこと (# に回数が入る)。call: 戦いの はじめの ひとこと (by が 3 つなら、技が増えるたびに 1 つずつ)
+ * ボーナスは、ぶつかっても平気。shells = 貝がらだけの道、fever = ずっと大きいまま はじきとばす
+ */
+const EXTRAS = {
+  gotanda: { boss: 'ネコ ぶちょう', hp: 3, tricks: 'neko', finish: true, bonus: 'shells', name: 'さくらの 貝がらロード' },
+  beach: { boss: 'タコ せんちょう', hp: 8, tricks: 'tako', by: 'stomp', tip: 'すなから でた タコの あしを、#本 ふんづけよう！', call: 'でてきた あしを ふんづけろ！', bonus: 'fever', name: 'なみうち だいばくそう' },
+  town: { boss: 'おそうじロボ', hp: 3, tricks: 'robo', by: 'high', tip: 'たかい けいとだまを 2だん ジャンプで とって、くちに つめよう！', call: 'たかい けいとだまは 2だん ジャンプ！', bonus: 'shells', name: 'しょうてんがい 貝がらまつり' },
+  kyoto: { boss: 'きゅうびの キツネ', hp: 4, tricks: 'kitsune', by: 'stomp', icon: 'fox', tip: 'しっぽを ふっているのが ほんもの。#かい ふんづけよう！', call: 'しっぽが うごく ほんものを ふめ！', bonus: 'fever', name: 'もみじ だいばくそう' },
+  festival: { boss: 'おばけ ちょうちん', hp: 8, tricks: 'chochin', by: 'light', every: 42, tip: 'きえた ちょうちんに さわって、#つ ともそう！', call: 'ちょうちんに さわって あかりを ともせ！', bonus: 'shells', name: 'よぞらの 貝がらみこし' },
+  snow: { boss: 'ゆきだるま だいおう', hp: 8, tricks: 'yuki', by: 'jump', tip: 'ころがる ゆきだまを とびこえると、だいおうが とけていくよ！', call: 'ゆきだまを とびこえろ！', bonus: 'fever', name: 'ゆきけむり だいばくそう' },
+  paris: { boss: 'パンやの クマ', hp: 10, tricks: 'pan', by: 'dodge', tip: 'とんでくる パンを #かい よけきれば、パンが なくなるよ！', call: 'パンが なくなるまで よけろ！', bonus: 'shells', name: 'シャンゼリゼの 貝がらパレード' },
+  newyork: { boss: 'かいとう アライグマ', hp: 6, tricks: 'kaitou', by: 'treasure', every: 42, chase: true, finish: true, tip: 'おとした たからを #つ ひろって おいつき、さいごは ふんづけよう！', call: 'たからを ひろって おいかけろ！', bonus: 'fever', name: 'ネオン だいばくそう' },
+  cyber: { boss: 'バグの おうさま', hp: 8, tricks: 'bagu', by: 'slide', tip: 'ケーブルの したを すべって、コンセントを #つ ぬこう！', call: 'すべりこんで コンセントを ぬけ！', bonus: 'shells', name: '貝がらデータ とりほうだい' },
+  home: { boss: 'ヤドカリの おうさま', hp: 6, tricks: 'yado', by: ['high', 'stomp', 'jump'], finish: true, icon: 'spiral', tip: 'いままでの わざを ぜんぶ つかって、おうさまの からを わろう！', call: ['たかい けいとだまは 2だん ジャンプ！', 'こんどは ハサミを ふんづけろ！', 'ころがる 貝を とびこえろ！'], bonus: 'fever', name: 'みんなで だいばくそう' },
+};
+/** 章のボス。full: 章の最後の面の、強いほう */
+function bossOf(chapter, full) {
+  const { boss: name, hp: most, tricks, by = 'yarn', finish = false, chase = false, every = BOSS.every, tip = 'けいとだまを とると なげかえすよ。#かい あてて、さいごは ふんづけよう！', call = null, icon } = EXTRAS[chapter];
+  const ways = [by].flat();
+  const hp = full ? most : Math.ceil(most / 2);
+  return { name, hp, tricks, ways, finish, chase, every, icon: icon ?? BOSS_WAYS[ways[0]].icon, tip: tip.replace('#', hp), calls: [call].flat() };
+}
+
 export const STAGES = ALL.map(({ id, key, chapter, world, t, name, length, deck, tier, focus, dusk = false, seed, targets }, index) => {
   const startSpeed = mix(9.5, 17, t);
   return {
     index, id, key, chapter, world,
     label: `${Math.floor(index / STAGES_PER_WORLD) + 1}-${(index % STAGES_PER_WORLD) + 1}`, // 画面に出す番号
     name, length, dusk, seed,
-    stars: [{ text: 'ゴールする', stat: null, goal: 1, icon: 'home' }, ...targets.map(target)],
+    boss: bossOf(chapter, index % STAGES_PER_WORLD === STAGES_PER_WORLD - 1), // length m 走ると出てくる
+    stars: [{ text: 'ボスに かつ', stat: null, goal: 1, icon: 'home' }, ...targets.map(target)],
     // config.js の DIFFICULTIES の 1 行と同じ形
     difficulty: {
       id: 'stage', name: 'ステージ',
@@ -140,56 +170,33 @@ export const STAGES = ALL.map(({ id, key, chapter, world, t, name, length, deck,
   };
 });
 
-/**
- * 章の終わりの、とくべつな 2 面。5 面をクリアするとボス、ボスに勝つとボーナス。
- * ボスは、当て方 (by) で hp 回 当てると勝ち (length は、負けたときの目安だけ)
- * tricks: 得意技の名前 (patterns.js の部品の段の名前)。勝つまでに技が 2 つ増える
- * by: 当て方 (config.js の BOSS_WAYS)。3 つ並べると、技が増えるたびに当て方も変わる
- * finish: 当て終わると ふらふらになり、さいごに ふんづけて勝つ。chase: こちらへ来るのではなく、にげるボスを追いかける。every: 取る物の間隔 (m)
- * icon: 体力の印。tip: 面をえらぶ画面の ひとこと。call: 戦いの はじめの ひとこと (by が 3 つなら、技が増えるたびに 1 つずつ)
- * ボーナスは、ぶつかっても平気。shells = 貝がらだけの道、fever = ずっと大きいまま はじきとばす
- */
-const EXTRAS = {
-  gotanda: { boss: 'ネコ ぶちょう', hp: 3, tricks: 'neko', finish: true, bonus: 'shells', name: 'さくらの 貝がらロード' },
-  beach: { boss: 'タコ せんちょう', hp: 8, tricks: 'tako', by: 'stomp', tip: 'すなから でた タコの あしを、8本 ふんづけよう！', call: 'でてきた あしを ふんづけろ！', bonus: 'fever', name: 'なみうち だいばくそう' },
-  town: { boss: 'おそうじロボ', hp: 3, tricks: 'robo', by: 'high', tip: 'たかい けいとだまを 2だん ジャンプで とって、くちに つめよう！', call: 'たかい けいとだまは 2だん ジャンプ！', bonus: 'shells', name: 'しょうてんがい 貝がらまつり' },
-  kyoto: { boss: 'きゅうびの キツネ', hp: 4, tricks: 'kitsune', by: 'stomp', icon: 'fox', tip: 'しっぽを ふっているのが ほんもの。4かい ふんづけよう！', call: 'しっぽが うごく ほんものを ふめ！', bonus: 'fever', name: 'もみじ だいばくそう' },
-  festival: { boss: 'おばけ ちょうちん', hp: 8, tricks: 'chochin', by: 'light', every: 42, tip: 'きえた ちょうちんに さわって、8つ ともそう！', call: 'ちょうちんに さわって あかりを ともせ！', bonus: 'shells', name: 'よぞらの 貝がらみこし' },
-  snow: { boss: 'ゆきだるま だいおう', hp: 8, tricks: 'yuki', by: 'jump', tip: 'ころがる ゆきだまを とびこえると、だいおうが とけていくよ！', call: 'ゆきだまを とびこえろ！', bonus: 'fever', name: 'ゆきけむり だいばくそう' },
-  paris: { boss: 'パンやの クマ', hp: 10, tricks: 'pan', by: 'dodge', tip: 'とんでくる パンを 10かい よけきれば、パンが なくなるよ！', call: 'パンが なくなるまで よけろ！', bonus: 'shells', name: 'シャンゼリゼの 貝がらパレード' },
-  newyork: { boss: 'かいとう アライグマ', hp: 6, tricks: 'kaitou', by: 'treasure', every: 42, chase: true, finish: true, tip: 'おとした たからを 6つ ひろって おいつき、さいごは ふんづけよう！', call: 'たからを ひろって おいかけろ！', bonus: 'fever', name: 'ネオン だいばくそう' },
-  cyber: { boss: 'バグの おうさま', hp: 8, tricks: 'bagu', by: 'slide', tip: 'ケーブルの したを すべって、コンセントを 8つ ぬこう！', call: 'すべりこんで コンセントを ぬけ！', bonus: 'shells', name: '貝がらデータ とりほうだい' },
-  home: { boss: 'ヤドカリの おうさま', hp: 6, tricks: 'yado', by: ['high', 'stomp', 'jump'], finish: true, icon: 'spiral', tip: 'いままでの わざを ぜんぶ つかって、おうさまの からを わろう！', call: ['たかい けいとだまは 2だん ジャンプ！', 'こんどは ハサミを ふんづけろ！', 'ころがる 貝を とびこえろ！'], bonus: 'fever', name: 'みんなで だいばくそう' },
-};
 const lastOf = (chapter) => STAGES.findLast((s) => s.chapter === chapter);
 const starsFor = (first, rows) => [{ text: first, stat: null, goal: 1, icon: 'home' }, ...rows.map(target)];
-const extrasOf = (chapter) => {
-  const { boss, hp, tricks = null, by = 'yarn', finish = false, chase = false, every = BOSS.every, tip = null, call = null, bonus, name } = EXTRAS[chapter];
-  const ways = [by].flat();
-  const { icon = BOSS_WAYS[ways[0]].icon } = EXTRAS[chapter];
-  const last = lastOf(chapter);
-  const tough = hp > 3 ? Math.ceil(hp / 2) : hp; // 1 回が軽いボスは、数を半分に見る
-  const base = { index: last.index, key: last.key, chapter, world: last.world, seed: last.seed };
-  return [
-    {
-      ...base, id: `boss-${chapter}`, label: 'ボス', name: boss, boss: { hp, tricks, ways, finish, chase, every, icon, tip, calls: [call].flat() }, dusk: false, length: 90 + tough * 90,
-      stars: starsFor('ボスに かつ', [['gathered', 10 + tough * 5], ['nearMiss', tough - 1]]),
-      difficulty: { ...last.difficulty, charms: 2, focus: '', ...(tricks ? { tiers: [tricks] } : {}) },
-    },
-    {
-      ...base, id: `bonus-${chapter}`, label: 'ボーナス', name, bonus, dusk: false, length: 420,
-      stars: starsFor('ゴールする', bonus === 'fever' ? [['smashes', 10], ['smashes', 16]] : [['gathered', 40], ['gathered', 70]]),
-      difficulty: { ...last.difficulty, charms: 0, focus: '', ...(bonus === 'fever' ? { gap: [0.25, 0.15], streak: 99 } : {}) },
-    },
-  ];
+const baseOf = (chapter) => {
+  const { index, key, world, seed, difficulty } = lastOf(chapter);
+  return { index, key, chapter, world, seed, dusk: false, difficulty: { ...difficulty, focus: '' } };
 };
-/** 遊ぶ順。章ごとに 5 面、ボス、ボーナス */
-export const ROUTE = CHAPTERS.flatMap((chapter) => [...STAGES.filter((s) => s.chapter === chapter), ...extrasOf(chapter)]);
+const bonusOf = (chapter) => {
+  const { bonus, name } = EXTRAS[chapter];
+  const base = baseOf(chapter);
+  return {
+    ...base, id: `bonus-${chapter}`, label: 'ボーナス', name, bonus, length: 420,
+    stars: starsFor('ゴールする', bonus === 'fever' ? [['smashes', 10], ['smashes', 16]] : [['gathered', 40], ['gathered', 70]]),
+    difficulty: { ...base.difficulty, charms: 0, ...(bonus === 'fever' ? { gap: [0.25, 0.15], streak: 99 } : {}) },
+  };
+};
+/** ボスとだけ戦う面。遊ぶ順には入らない (?boss= と ?watch で見るとき・テスト・前の版でボスに勝った記録) */
+const DUELS = CHAPTERS.map((chapter) => {
+  const base = baseOf(chapter);
+  const boss = bossOf(chapter, true);
+  return { ...base, id: `boss-${chapter}`, label: 'ボス', name: boss.name, boss, length: 0, stars: starsFor('ボスに かつ', [['gathered', 10], ['nearMiss', 1]]), difficulty: { ...base.difficulty, charms: 2 } };
+});
+/** 遊ぶ順。章ごとに 5 面とボーナス */
+export const ROUTE = CHAPTERS.flatMap((chapter) => [...STAGES.filter((s) => s.chapter === chapter), bonusOf(chapter)]);
 
-export const stageById = (id) => ROUTE.find((s) => s.id === id);
+export const stageById = (id) => [...ROUTE, ...DUELS].find((s) => s.id === id);
 export const nextStage = (stage) => ROUTE[ROUTE.indexOf(stage) + 1] ?? null;
 export const stagesOf = (chapter) => ROUTE.filter((s) => s.chapter === chapter);
-const isExtra = (stage) => Boolean(stage.boss || stage.bonus);
 
 // ---- 記録。{ 面の id: 取った星 (1 つ目 = 1、2 つ目 = 2、3 つ目 = 4 の足し算) } ----
 
@@ -200,15 +207,18 @@ export const isCleared = (records, stage) => hasStar(records, stage, 0);
 /** 同じ key の、1 つ前の面。あとから間に入った世界を まだ遊んでいなくても、前に開いていた面は開いたまま */
 const elder = (stage) => STAGES.slice(0, stage.index).findLast((s) => s.key === stage.key);
 /** 1 つ前の面を クリアすると開く */
-export const isOpen = (records, stage) => (isExtra(stage) ? isCleared(records, ROUTE[ROUTE.indexOf(stage) - 1]) : stage.index === 0 || [stage, STAGES[stage.index - 1], elder(stage)].some((s) => s && isCleared(records, s)));
-/** スタートで遊ぶ面。まだ クリアしていない、いちばん手前の面 (ボスとボーナスも、とばさない)。全部クリアしていれば、星が のこっている面 */
+export const isOpen = (records, stage) => (stage.bonus ? isCleared(records, lastOf(stage.chapter)) : stage.index === 0 || [stage, STAGES[stage.index - 1], elder(stage)].some((s) => s && isCleared(records, s)));
+/** スタートで遊ぶ面。まだ クリアしていない、いちばん手前の面 (ボーナスも、とばさない)。全部クリアしていれば、星が のこっている面 */
 export const currentStage = (records) => ROUTE.find((s) => !isCleared(records, s)) ?? ROUTE.find((s) => starsOf(records, s) < 3) ?? STAGES[0];
 
-/** 走りの結果で取れた星。cleared: ゴールしたか */
+/** その章のボスに勝ったか (章の最後の面で勝つ。前の版は、ボスだけの面だった) */
+export const beatBossOf = (records, chapter) => isCleared(records, lastOf(chapter)) || Boolean(records[`boss-${chapter}`]);
+
+/** 走りの結果で取れた星。cleared: クリアしたか */
 export const earned = (stage, stats, cleared) => (cleared ? stage.stars.reduce((sum, { stat, goal }, n) => sum | (stat === null || stats[stat] >= goal ? 1 << n : 0), 0) : 0);
 
 /** 端末から読んだ物を、正しい形に直す */
 export function parseStages(raw) {
   const v = typeof raw === 'object' && raw !== null ? raw : {};
-  return Object.fromEntries(ROUTE.filter((s) => Number.isInteger(v[s.id]) && v[s.id] & 1).map((s) => [s.id, v[s.id] & 7]));
+  return Object.fromEntries([...ROUTE, ...DUELS].filter((s) => Number.isInteger(v[s.id]) && v[s.id] & 1).map((s) => [s.id, v[s.id] & 7]));
 }

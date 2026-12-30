@@ -848,11 +848,9 @@ h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-heigh
 #meters-head { font-size: 0.72em; }
 
 /* 章の終わりの、ボスとボーナス */
-.stage.boss, .stage.bonus { grid-auto-flow: column; gap: 8px; min-height: 50px; }
-.stage.boss { grid-column: span 2; }
-.stage.bonus { grid-column: span 3; }
-.stage.boss b, .stage.bonus b { font-size: 17px; }
-.stage.boss:not([aria-checked='true']) b { color: var(--claw); }
+.stage.bonus { grid-auto-flow: column; gap: 8px; min-height: 50px; }
+.stage.bonus { grid-column: 1 / -1; }
+.stage.bonus b { font-size: 17px; }
 .goal.tip { grid-template-columns: auto 1fr; background: none; padding-block: 2px; }
 .goal.tip .icon { width: 28px; height: 28px; }
 
@@ -1122,9 +1120,9 @@ h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-heigh
   .goals { gap: 5px; }
   .goal { padding-block: 4px 5px; }
   .goal .star { font-size: 20px; }
-  .stage-row { grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, 1.05fr) minmax(0, 1.4fr); gap: 5px; }
-  .stage:is(.boss, .bonus) { grid-column: auto; grid-auto-flow: row; gap: 4px; min-height: 0; }
-  .stage:is(.boss, .bonus) b { font-size: 15px; letter-spacing: -0.06em; }
+  .stage-row { grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, 1.4fr); gap: 5px; }
+  .stage.bonus { grid-column: auto; grid-auto-flow: row; gap: 4px; min-height: 0; }
+  .stage.bonus b { font-size: 15px; letter-spacing: -0.06em; }
   .stage { min-height: 52px; padding-block: 3px 4px; }
   #stage-name { font-size: 18px; }
   #btn-stage { min-height: 50px; }

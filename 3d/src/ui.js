@@ -399,7 +399,7 @@ export function createUi(on) {
       $('star-total').textContent = `${totalStars(records)}/${ROUTE.length * 3}`;
       $('stage-row').replaceChildren(...stagesOf(stage.chapter).map((s) => {
         const can = isOpen(records, s);
-        const b = el('button', { type: 'button', className: `stage${s.boss ? ' boss' : s.bonus ? ' bonus' : ''}` }, can ? el('b', { textContent: s.label }) : iconEl('lock'), el('span', { className: 'stars' }, ...stars((n) => hasStar(records, s, n))));
+        const b = el('button', { type: 'button', className: `stage${s.bonus ? ' bonus' : ''}` }, can ? el('b', { textContent: s.label }) : iconEl('lock'), el('span', { className: 'stars' }, ...stars((n) => hasStar(records, s, n))));
         b.setAttribute('role', 'radio');
         b.setAttribute('aria-checked', String(s === stage));
         b.setAttribute('aria-label', `ステージ ${s.label} ${can ? `ほし ${starsOf(records, s)}こ` : 'まだ あいていない'}`);
@@ -409,7 +409,7 @@ export function createUi(on) {
       }));
       $('stage-name').textContent = stage.name;
       $('stage-goals').replaceChildren(...(open ? goalRows(stage, (n) => hasStar(records, stage, n)) : [el('li', { className: 'goal shut', textContent: 'ひとつ まえの ステージを クリアすると あそべるよ' })]));
-      if (open && stage.boss) $('stage-goals').prepend(el('li', { className: 'goal tip' }, iconEl(stage.boss.icon), el('span', { textContent: stage.boss.tip ?? `けいとだまを とると なげかえすよ。${stage.boss.hp}かい ${stage.boss.tricks ? 'あてて、さいごは ふんづけよう！' : 'あてよう！'}` })));
+      if (open && stage.boss) $('stage-goals').prepend(el('li', { className: 'goal tip' }, iconEl(stage.boss.icon), el('span', { textContent: stage.boss.tip })));
       if (open && stage.bonus) $('stage-goals').prepend(el('li', { className: 'goal tip' }, iconEl(stage.bonus === 'fever' ? 'fever' : 'shell'), el('span', { textContent: stage.bonus === 'fever' ? 'ずっと おおきいまま。ぜんぶ はじきとばそう！' : 'じゃまな 物は なし。貝がら とりほうだい！' })));
       $('btn-stage').disabled = !open;
     },
@@ -417,11 +417,11 @@ export function createUi(on) {
     stageGoals(stage, records, stats) {
       for (const box of all('[data-missions]')) box.replaceChildren(...goalRows(stage, (n) => hasStar(records, stage, n) || (n > 0 && stats[stage.stars[n].stat] >= stage.stars[n].goal), (g) => stats[g.stat]));
     },
-    /** 走りおわり。got: この回で取った星、left: ゴールまで のこり何 m、main: 大きなボタンの文字 */
-    clear({ stage, records, stats, got, left, shells, main }) {
+    /** 走りおわり。got: この回で取った星、left: ボスに あと何回 (まだ会っていなければ 0)、meters: 道の のこり何 m、main: 大きなボタンの文字 */
+    clear({ stage, records, stats, got, left, meters, shells, main }) {
       const ok = got > 0;
       $('clear-stage').textContent = `${stage.label} ${stage.name}`;
-      $('clear-title').textContent = ok ? (stage.boss ? 'ボスに かった！' : 'クリア！') : stage.boss ? `おしい！ あと ${left}かい` : `おしい！ あと ${number(left)}m`;
+      $('clear-title').textContent = ok ? (stage.boss ? 'ボスに かった！' : 'クリア！') : left ? `おしい！ あと ${left}かい` : meters > 0 ? `おしい！ あと ${number(meters)}m` : 'おしい！';
       $('clear-title').classList.toggle('miss', !ok);
       $('clear-stars').hidden = !ok;
       $('clear-stars').setAttribute('aria-label', `ほし ${starsOf(records, stage)}こ`);
@@ -497,9 +497,9 @@ export function createUi(on) {
       for (const k of Object.keys(shown)) delete shown[k];
       $('letters').hidden = Boolean(stage);
       $('targets').hidden = !stage;
-      $('meters-head').textContent = stage ? (stage.boss ? '' : 'あと ') : legs ? 'ゴールまで ' : '';
-      $('boss').hidden = !stage?.boss;
-      if (stage?.boss) $('boss-name').textContent = stage.name;
+      $('meters-head').textContent = legs ? 'ゴールまで ' : '';
+      $('boss').hidden = true;
+      if (stage?.boss) $('boss-name').textContent = stage.boss.name;
       $('targets').replaceChildren(...(stage ? stage.stars.slice(1).map((g) => el('span', { className: 'target' }, iconEl('star'), el('span', { textContent: TARGET_NAMES[g.stat] }), el('b'))) : []));
       $('pops').querySelectorAll('.pop').forEach((p) => p.getAnimations().forEach((a) => a.cancel()));
       $('banner').replaceChildren();
@@ -508,7 +508,9 @@ export function createUi(on) {
     },
     hud(s) {
       put('score', Math.floor(s.score), (v) => fitNumber($('score'), number(v)));
-      put('meters', Math.max(0, s.goal < Infinity ? Math.ceil(s.goal - s.dist) : Math.floor(s.dist)), (v) => { $('meters').textContent = number(v); });
+      const end = Math.min(s.goal, s.arrive ?? Infinity);
+      if (s.stage) put('meters-head', s.arrive < Infinity ? 'ボスまで ' : s.goal < Infinity ? 'あと ' : '', (v) => { $('meters-head').textContent = v; });
+      put('meters', Math.max(0, end < Infinity ? Math.ceil(end - s.dist) : Math.floor(s.dist)), (v) => { $('meters').textContent = number(v); });
       s.stage?.stars.slice(1).forEach((g, i) => put(`target${i}`, Math.min(g.goal, s.stats[g.stat]), (v) => {
         const node = $('targets').children[i];
         node.classList.toggle('done', v >= g.goal);
@@ -524,7 +526,8 @@ export function createUi(on) {
         $('sea-left').textContent = v ? `${number(v)}m` : 'ついた！';
       });
       if (s.stage?.boss) {
-        put('boss', s.boss ? s.boss.hp : 0, (v) => {
+        put('boss', s.boss ? s.boss.hp : s.arrive < Infinity ? -1 : 0, (v) => {
+          $('boss').hidden = v < 0; // 出てくるまでは かくしておく
           $('boss-hp').replaceChildren(...Array.from({ length: s.stage.boss.hp }, (_, i) => el('span', { className: i < v ? 'on' : '' }, iconEl(s.stage.boss.icon))));
           $('boss').classList.toggle('done', !v);
         });
