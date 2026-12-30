@@ -122,7 +122,7 @@ const ALL = COURSES.flatMap(({ key, from = 0, chapters, rows, t }) => rows.map((
 export const CHAPTERS = COURSES.flatMap((c) => c.chapters);
 
 /**
- * 章ごとのボスと、章の終わりのボーナス。どの面も、走りきると その章のボスが出て、勝つとクリア。章の最後の面だけ、ボスが強い。
+ * 章ごとのボスとボーナス。どの面も、走りきると その章のボスが出て、勝つとクリア。章の最後の面だけ、ボスが強い。
  * ボスは、当て方 (by) で hp 回 当てると勝ち (hp は、章の最後の面の数。ほかの面は半分)
  * tricks: 得意技の名前 (patterns.js の部品の段の名前)。勝つまでに技が 2 つ増える
  * by: 当て方 (config.js の BOSS_WAYS)。3 つ並べると、技が増えるたびに当て方も変わる
@@ -191,8 +191,14 @@ const DUELS = CHAPTERS.map((chapter) => {
   const boss = bossOf(chapter, true);
   return { ...base, id: `boss-${chapter}`, label: 'ボス', name: boss.name, boss, length: 0, stars: starsFor('ボスに かつ', [['gathered', 10], ['nearMiss', 1]]), difficulty: { ...base.difficulty, charms: 2 } };
 });
-/** 遊ぶ順。章ごとに 5 面とボーナス */
-export const ROUTE = CHAPTERS.flatMap((chapter) => [...STAGES.filter((s) => s.chapter === chapter), bonusOf(chapter)]);
+/**
+ * 遊ぶ順。ボスを倒したら、つぎの街へ進む。10 の街を 1 面ずつまわって 1 周、5 周で ぜんぶの面 (周ごとに むずかしくなる)。
+ * 同じ街を つづけて遊ばせない。さいごに、ボーナスを 街の順に
+ */
+export const ROUTE = [
+  ...Array.from({ length: STAGES_PER_WORLD }, (_, lap) => CHAPTERS.map((_, town) => STAGES[town * STAGES_PER_WORLD + lap])).flat(),
+  ...CHAPTERS.map(bonusOf),
+];
 
 export const stageById = (id) => [...ROUTE, ...DUELS].find((s) => s.id === id);
 export const nextStage = (stage) => ROUTE[ROUTE.indexOf(stage) + 1] ?? null;
@@ -206,13 +212,13 @@ export const totalStars = (records) => ROUTE.reduce((sum, s) => sum + starsOf(re
 export const isCleared = (records, stage) => hasStar(records, stage, 0);
 /** 同じ key の、1 つ前の面。あとから間に入った世界を まだ遊んでいなくても、前に開いていた面は開いたまま */
 const elder = (stage) => STAGES.slice(0, stage.index).findLast((s) => s.key === stage.key);
-/** 1 つ前の面を クリアすると開く */
-export const isOpen = (records, stage) => (stage.bonus ? isCleared(records, lastOf(stage.chapter)) : stage.index === 0 || [stage, STAGES[stage.index - 1], elder(stage)].some((s) => s && isCleared(records, s)));
+/** 遊ぶ順で 1 つ前の面か、同じ街の 1 つ前の面を クリアすると開く */
+export const isOpen = (records, stage) => (stage.bonus ? isCleared(records, lastOf(stage.chapter)) : stage.index === 0 || [stage, ROUTE[ROUTE.indexOf(stage) - 1], STAGES[stage.index - 1], elder(stage)].some((s) => s && isCleared(records, s)));
 /** スタートで遊ぶ面。まだ クリアしていない、いちばん手前の面 (ボーナスも、とばさない)。全部クリアしていれば、星が のこっている面 */
 export const currentStage = (records) => ROUTE.find((s) => !isCleared(records, s)) ?? ROUTE.find((s) => starsOf(records, s) < 3) ?? STAGES[0];
 
-/** その章のボスに勝ったか (章の最後の面で勝つ。前の版は、ボスだけの面だった) */
-export const beatBossOf = (records, chapter) => isCleared(records, lastOf(chapter)) || Boolean(records[`boss-${chapter}`]);
+/** その街のボスに勝ったか (どの面でもよい。前の版は、ボスだけの面だった) */
+export const beatBossOf = (records, chapter) => STAGES.some((s) => s.chapter === chapter && isCleared(records, s)) || Boolean(records[`boss-${chapter}`]);
 
 /** 走りの結果で取れた星。cleared: クリアしたか */
 export const earned = (stage, stats, cleared) => (cleared ? stage.stars.reduce((sum, { stat, goal }, n) => sum | (stat === null || stats[stat] >= goal ? 1 << n : 0), 0) : 0);

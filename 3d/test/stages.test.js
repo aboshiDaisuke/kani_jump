@@ -92,7 +92,8 @@ test('ステージ: 前の面をクリアすると次が開き、星は別々の
   assert.equal(starsOf(save.data.stages, a), 3);
   assert.equal(save.data.shells, STAR_REWARD * 3);
   assert.ok(isOpen(save.data.stages, b));
-  assert.equal(currentStage(save.data.stages), b);
+  assert.equal(currentStage(save.data.stages), nextStage(a));
+  assert.ok(isOpen(save.data.stages, nextStage(a)));
   assert.equal(nextStage(ROUTE.at(-1)), null);
   save.update((d) => { d.color = 'red'; });
   assert.equal(totalStars(save.data.stages), 3);
@@ -274,15 +275,17 @@ test('ボス: 落としてくる物は、見えてから 1.4 秒より前に ぶ
   }
 });
 
-test('ボスのあと: 章の最後の面でボスに勝つと、ボーナスと次の章が開く', () => {
-  const last = STAGES[4];
-  const bonus = nextStage(last);
-  assert.ok(last.boss && bonus.bonus);
-  assert.equal(nextStage(bonus), STAGES[5]);
-  assert.ok(!isOpen({}, bonus) && isOpen({ 'g1-5': 1 }, bonus) && isOpen({ 'g1-5': 1 }, STAGES[5]));
+test('ボスを倒したら、つぎの街へ進む。同じ街は つづかない', () => {
+  assert.deepEqual(ROUTE.slice(0, 10).map((s) => s.chapter), CHAPTERS);
+  assert.equal(new Set(ROUTE).size, STAGES.length + CHAPTERS.length);
+  ROUTE.slice(1).forEach((s, i) => assert.notEqual(s.chapter, ROUTE[i].chapter, s.id));
+  assert.equal(nextStage(STAGES[0]).id, '1-1');
+  assert.equal(currentStage({ 'g1-1': 7, 'g1-2': 7 }).id, '1-1', '五反田を 2 面 クリアしていても、つぎは海');
+  const bonus = stageById('bonus-gotanda');
+  assert.ok(!isOpen({}, bonus) && isOpen({ 'g1-5': 1 }, bonus));
   // 前の版の、ボスだけの面で勝った記録も のこる
   assert.deepEqual(parseStages({ 'boss-gotanda': 3 }), { 'boss-gotanda': 3 });
-  assert.ok(beatBossOf({ 'boss-gotanda': 1 }, 'gotanda') && beatBossOf({ 'g1-5': 1 }, 'gotanda') && !beatBossOf({ 'g1-4': 1 }, 'gotanda'));
+  assert.ok(beatBossOf({ 'boss-gotanda': 1 }, 'gotanda') && beatBossOf({ 'g1-1': 1 }, 'gotanda') && !beatBossOf({ '1-1': 1 }, 'gotanda'));
 });
 
 test('おまもりは貝がら 1 つと入れかわるだけで、面の並びを変えない', () => {
@@ -317,7 +320,7 @@ test('ミッションは どれも、一本道の どこかの面で できる',
   for (const m of MISSIONS) assert.ok((m.once ? best : total)[m.stat] >= m.goal, m.id);
 });
 
-test('スタートは一本道: 五反田から、5 面・ボーナスの順に、ぜんぶの面を 1 回ずつ通る', () => {
+test('スタートは一本道: 五反田から 街を順にまわって、ぜんぶの面を 1 回ずつ通る', () => {
   const records = {};
   const walked = [];
   while (walked.length < ROUTE.length) {

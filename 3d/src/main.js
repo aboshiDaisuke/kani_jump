@@ -409,7 +409,7 @@ function finishStage(cleared) {
 function showClear({ stage, cleared, first, stats, dist, got, fresh, reward, told }) {
   const next = nextStage(stage);
   const onward = cleared && next;
-  ui.clear({ stage, records: save.data.stages, stats, got, left: run.state.boss?.hp ?? 0, meters: Math.ceil(stage.length - dist), shells: stats.shells + reward, main: onward ? (next.bonus ? 'ボーナスへ！' : 'つぎの ステージ') : cleared ? 'ステージを えらぶ' : 'もう一回！' });
+  ui.clear({ stage, records: save.data.stages, stats, got, left: run.state.boss?.hp ?? 0, meters: Math.ceil(stage.length - dist), shells: stats.shells + reward, main: onward ? (next.bonus ? 'ボーナスへ！' : 'つぎの せかいへ！') : cleared ? 'ステージを えらぶ' : 'もう一回！' });
   view.resetThings();
   view.enter('result', { cut: told });
   view.miku.setMood(cleared ? 'happy' : 'normal');
