@@ -788,7 +788,7 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
             if (first) fx.ring(o.x, 0.08, z, { size: 4, flat: true, color: dust[worldId] });
           }
         } else if (k < 1) { // 手もとから、弧をかいて飛んでくる
-          const [side, tall] = styleOf(o)?.from ?? [0, 2];
+          const [side, tall] = (styleOf(o)?.from ?? [0, 2]).map((v) => v * (giant?.grow ?? 1));
           v.root.position.x = lerp(chief.boss.root.position.x + side, o.x, k);
           v.root.position.y += lerp(tall, 0, k * k) + Math.sin(k * Math.PI) * 1.2;
           v.root.position.z = lerp(1.6 + chief.boss.root.position.z, z, k);
@@ -856,6 +856,8 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
   let giant = null; // { v, thrown: [とんでいる けいとだま] }
   // 姿を作ったボス。みくちゃんが見上げる大きさで、道の幅いっぱいに立つ
   const CHIEF_SIZE = 3.4;
+  /** 速い面ほど遠くに立つので、遠いぶん大きくして、顔が見えるようにする。近づくと もとの大きさ */
+  const growOf = (gap) => Math.pow((Math.max(15, gap) + 9) / 24, 0.85);
   const shade = blob.clone(); // ボスの足もとの影
   shade.material = blob.material.clone();
   shade.visible = false;
@@ -917,7 +919,8 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
     const bow = b.last && !beaten ? smoothstep(BOSS.stomp + 4 - g.gap, 0, 5) * 0.16 : 0;
     const k = Math.sin(g.hit * Math.PI) * 0.16 + bow;
     g.size = damp(g.size ?? 1, lerp(style.shrink, 1, left), 5, dt);
-    const size = CHIEF_SIZE * g.size * lerp(1, 0.72, g.aside);
+    g.grow = damp(g.grow ?? growOf(g.gap), b.last || beaten ? 1 : growOf(g.gap), 5, dt); // さいごは、頭に とびのれる大きさ
+    const size = CHIEF_SIZE * g.size * g.grow * lerp(1, 0.72, g.aside);
     g.lit = damp(g.lit ?? 1, beaten ? 1 : lerp(style.dim, 1, 1 - left), 3, dt);
     root.scale.set(size * (1 + k * 0.8), size * (1 - k), size * (1 + k * 0.8));
     shade.visible = true;
@@ -928,7 +931,7 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
       walk: g.ground,
       roar: b.last || beaten || b.dizzy ? 0 : close,
       raise: next && wait < 0.75 && (next.kind === 'wall' || dropStyle(chapter, next.kind)?.rise) ? 1 : 0,
-      enter: s.phase === 'ready' ? clamp(s.phaseTime / READY_TIME, 0, 1) : 1,
+      enter: (g.enter = Math.min(1, (g.enter ?? 0) + (s.phase === 'ready' && s.phaseTime < READY_TIME * 0.5 ? 0 : dt / 1.5))), // 幕が開いてから
       windup: next && !b.dizzy ? clamp(1 - wait / 0.9, 0, 1) : 0,
       next: next?.kind,
       slam: Boolean(chief.dropped) && chief.dropped !== 'low',
