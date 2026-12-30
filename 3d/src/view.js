@@ -337,7 +337,7 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
     v.root.rotation.set(0, 0, 0);
     v.root.scale.setScalar(1);
     v.born = null;
-    v.landed = false;
+    v.landed = 0;
     if (!pool.has(v.key)) pool.set(v.key, []);
     pool.get(v.key).push(v);
   }
@@ -633,6 +633,7 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
   const EARLY = 0.13; // なめらかにすると遅れるぶん、早く動き始める (秒)
   let lagged = 0; // いま、ルールの上の場所から どれだけおくれているか (m)
   const walked = { run: null, travel: 0 };
+  let pace = 1; // 景色の進みぐあい。姿を作ったボスとは立ちどまって向かい合うので、そのあいだは 0 (投げた物のほうが、こちらへ来る)
   let coast = 0; // ムービーを止めたあと、景色が流れて止まるまでの速さ
   const carry = { x: 0, y: 0 }; // 場面が変わったときの位置のずれ。すぐ 0 になる
 
@@ -767,17 +768,25 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
       v.root.rotation.y = dir < 0 && spec.approach ? Math.PI : 0; // 迫ってくる物は、進む向きに顔を向ける
       if (s.boss && current === 'run') { // ボスの手もとから、ぽんと落ちてくる
         v.born ??= clock;
-        const k = clamp((clock - v.born) / 0.32, 0, 1);
+        const age = clock - v.born;
+        const k = clamp(age / (chief ? 0.42 : 0.32), 0, 1);
         v.root.scale.setScalar(lerp(0.3, 1, k));
-        v.root.position.y += (chief && o.kind === 'wall' ? 4.5 : 2.2) * (1 - k * k);
-        if (chief && k === 1 && !v.landed) { // だめスタンプの、ドン
-          v.landed = true;
-          if (o.kind === 'wall') {
-            fx.ring(o.x, 0.1, z, { size: 5, flat: true });
-            fx.burst(o.x, 0.4, z, ['#e0262c', '#ff6a5a', '#fff3e0'], 12, 6);
-            shake = Math.min(1.2, Math.max(shake, 0.22));
+        if (!chief) v.root.position.y += 2.2 * (1 - k * k);
+        else if (k < 1) { // 手もとから、弧をかいて飛んでくる
+          const stamp = o.kind === 'wall';
+          v.root.position.x = lerp(stamp ? 2.2 : -2.4, o.x, k);
+          v.root.position.y += lerp(stamp ? 2.6 : 3.4, 0, k * k) + Math.sin(k * Math.PI) * 1.2;
+          v.root.position.z = lerp(1.6 - s.boss.gap, z, k);
+        } else if (o.kind === 'wall') { // はんこは、ドン、ドンと はねながら来る
+          const beat = Math.floor((age - 0.42) / 0.42);
+          v.root.position.y += Math.abs(Math.sin(((age - 0.42) / 0.42) * Math.PI)) * 0.6;
+          if (v.landed !== beat + 1) {
+            v.landed = beat + 1;
+            fx.ring(o.x, 0.1, z, { size: beat ? 2.8 : 5, flat: true });
+            if (!beat) fx.burst(o.x, 0.4, z, ['#e0262c', '#ff6a5a', '#fff3e0'], 12, 6);
+            shake = Math.min(1.2, Math.max(shake, beat ? 0.08 : 0.22));
           }
-        }
+        } else v.root.rotation.y = Math.sin(age * 7) * 0.10; // 書類は、すべってくる
       }
       v.root.visible = !(SOLID.has(o.kind) && swallowsLens(v, 0.4));
       v.stamp = clock;
@@ -805,7 +814,13 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
       flag.group.position.z = -best;
       flag.wave(clock);
     }
-    if (walked.run === run) road += dir * (travel - walked.travel);
+    const facing = Boolean(chief && s.boss && !s.boss.leaving);
+    pace = facing ? 0 : Math.min(1, damp(pace, 1, 8, dt) + 0.002);
+    if (walked.run === run) {
+      const gone = dir * (travel - walked.travel);
+      road += gone * pace;
+      if (!facing) drift += gone * (1 - pace); // 走りだしの遅れは、あとで取りもどす (ゴールの門が、本当の場所に立つように)
+    }
     Object.assign(walked, { run, travel });
   }
 
@@ -831,19 +846,22 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
   function syncChief(b, s, travel, dt) {
     const { root } = chief.boss;
     if (!root.parent) scene.add(root);
-    const running = s.speed > 1;
     const next = b.last || b.leaving ? null : s.obstacles.find((o) => o.state === 'on' && o.kind === 'wall' && o.home - travel > b.gap);
     const wait = next ? (next.home - travel - b.gap) / Math.max(1, s.speed) : 9;
     const beaten = b.leaving;
     giant.aside = beaten && !b.dizzy ? Math.min(1, giant.aside + dt * 1.6) : 0;
     const fly = beaten && b.dizzy ? Math.sin(clamp(1 - b.dizzy, 0, 1) * Math.PI) * 2.2 : 0; // ふんづけられて、ぽーんと とぶ
-    root.position.set(lerp(b.x * 0.55, camera.aspect < 1 ? -3.5 : -4.3, giant.aside), giant.lift + fly, -b.gap - (b.last ? 1.2 : 0));
+    giant.gap ??= b.gap;
+    const back = b.gap - giant.gap; // ふみそこねると、ぴょんと とびのいて やり直す
+    giant.gap = back > 1 && !beaten ? damp(giant.gap, b.gap, 7, dt) : b.gap;
+    const hop = back > 1 && !beaten ? Math.min(2, back * 0.35) : 0;
+    root.position.set(lerp(0, camera.aspect < 1 ? -3.5 : -4.3, giant.aside), giant.lift + fly + hop, -giant.gap - (b.last ? 1.2 : 0));
     root.rotation.set(0, beaten && b.dizzy ? (1 - b.dizzy) * Math.PI * 4 : giant.aside * 0.5, 0); // とばされているあいだは、こまのように回る
     const k = Math.sin(giant.hit * Math.PI) * 0.16;
     const size = CHIEF_SIZE * lerp(1, 0.72, giant.aside);
     root.scale.set(size * (1 + k), size * (1 - k), size * (1 + k));
     chief.boss.update(dt, {
-      running: running && !b.dizzy && !beaten,
+      walking: b.last && !b.dizzy && !beaten, // 歩くのは、ふらふら近づいてくるときだけ
       raise: wait < 0.75 ? 1 : 0,
       slam: chief.dropped === 'wall',
       throwing: chief.dropped === 'low',
@@ -902,7 +920,7 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
     for (const y of [...giant.thrown]) {
       y.t += dt / BOSS.fly;
       const at = Math.min(1, y.t);
-      y.v.root.position.set(lerp(y.x, root.position.x, at), lerp(y.y, 2.8 + giant.lift, at) + Math.sin(at * Math.PI) * 2.2, lerp(-0.5, -b.gap + 2.4, at));
+      y.v.root.position.set(lerp(y.x, root.position.x, at), lerp(y.y, 2.8 + giant.lift, at) + Math.sin(at * Math.PI) * 2.2, lerp(-0.5, root.position.z + 2.4, at));
       y.v.root.rotation.x -= dt * 16;
       y.v.root.scale.setScalar(1.6);
       if (y.t >= 1) {
@@ -1218,9 +1236,9 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
         const s = run.state;
         const down = s.phase === 'down' || s.phase === 'offer';
         const p = ahead(s.player, moving && !down ? run.lead : 0);
-        speed = s.speed * moving;
-        flow = speed;
         syncRun(run, dt);
+        speed = s.speed * moving * pace;
+        flow = speed;
         poseMiku(dt, {
           x: p.x, y: p.y, mode: p.mode, yaw: down ? Math.PI * 2 : Math.PI, running: speed > 0.5, speed, gliding: p.gliding,
           scale: p.scale > 1 ? FEVER_SCALE : 1, cheer, down: s.phase === 'down', back: down ? KNOCK_BACK : 0, blink: s.safe > 0 && !down && !calm && Math.sin(clock * 42) > 0.45,

@@ -143,7 +143,7 @@ export const ITEMS = {
 };
 export const CHARM = { max: 3, first: 260, every: 520, shells: 10 }; // もてる数、道に出る間隔 (m)、もう もてないときに かわりにもらう貝がら
 /** ボス。lead: 何秒先を走るか (落としてきた物を見てから、よけられる長さ)、first・every: けいとだまの出る間隔 (m)、fly: なげて とどくまでの秒数 */
-export const BOSS = { lead: 1.6, first: 45, every: 78, fly: 0.5, dizzy: 1.3, stagger: 2.2, stomp: 2.4 }; // stagger: さいごに、ふらふら近づいてくる秒数。stomp: ふんづけられる近さ (m)
+export const BOSS = { lead: 1.6, first: 45, every: 78, fly: 0.5, dizzy: 1.3, stagger: 3.2, stomp: 2.4 }; // stagger: さいごに、ふらふら近づいてくる秒数。stomp: ふんづけられる近さ (m)
 export const TREAT = { seconds: 8, min: 110, max: 190 }; // 区切りの門の手前の、ボーナスタイムの長さ
 export const UPGRADE_PRICES = [200, 500, 1000, 2000]; // レベル 1→2, 2→3, …
 export const LETTERS = ['み', 'く', 'ち', 'ゃ', 'ん'];

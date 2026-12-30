@@ -89,7 +89,7 @@ window.lab = {
   },
 };
 if (q.has('t')) lab.shot({ yaw: num('yaw', 0), el: num('el', 6), zoom: num('zoom', 1), y: num('y', 1.08) });
-else renderer.setAnimationLoop(() => { boss.update(1 / 60, { running: true }); controls.update(); renderer.render(scene, camera); });
+else renderer.setAnimationLoop(() => { boss.update(1 / 60, {}); controls.update(); renderer.render(scene, camera); });
 window.ready = true;
 </script>
 </body>

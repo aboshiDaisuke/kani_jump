@@ -503,6 +503,7 @@ export function createUi(on) {
       $('letters').hidden = Boolean(stage);
       $('targets').hidden = !stage;
       $('meters-head').textContent = stage ? (stage.boss ? '' : 'あと ') : legs ? 'ゴールまで ' : '';
+      $('meters-head').parentElement.style.visibility = stage?.boss?.tricks ? 'hidden' : ''; // 立ちどまって戦うので、道のりは出さない
       $('boss').hidden = !stage?.boss;
       if (stage?.boss) $('boss-name').textContent = stage.name;
       $('targets').replaceChildren(...(stage ? stage.stars.slice(1).map((g) => el('span', { className: 'target' }, iconEl('star'), el('span', { textContent: TARGET_NAMES[g.stat] }), el('b'))) : []));
