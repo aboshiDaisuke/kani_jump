@@ -7,6 +7,7 @@
 //             お話の場面 (story) は、はじめての run の前と、文字を見つけた run のあと。title・records ⇄ album → story → album
 //             最後の場面のあとは end (おしまい) → run | over | title
 
+import { keepFresh } from './update.js';
 import { CHARM, CONTINUE_PRICES, DIFFICULTIES, HATS, HINTS, ITEMS, LETTERS, OBSTACLES, PHYSICS, UPGRADE_PRICES, WORLDS, WORLD_LENGTH, STORAGE } from './config.js';
 import { createRun, paceOf, isDusk, worldAt, worldIndexAt } from './sim.js';
 import { createPlayground } from './playground.js';
@@ -199,6 +200,8 @@ function refresh() {
   });
 }
 
+let switchVersion = () => {}; // 新しい版が届いていたら切り替える
+
 function goTitle() {
   bankShells();
   run = null;
@@ -208,6 +211,7 @@ function goTitle() {
   bgm.play('title');
   bgm.muffle(false);
   lobby.open({ color: save.data.color, calm: calmQuery.matches, from: 0, covered: true });
+  switchVersion();
 }
 
 const wipe = createWipe((k, side, world) => ui.wipe(k, side, world));
@@ -1557,7 +1561,7 @@ async function boot() {
   document.documentElement.dataset.ready = 'true';
   if (new URLSearchParams(location.search).has('check')) import('./check.js').then((m) => m.showCheck(view, canvas));
   // 通信なしで遊ぶための先読み (はじめに使う曲もふくめ約 40 MB)。最初の読みこみと取り合わないよう、遊べるようになってから始める
-  if (import.meta.env.PROD) navigator.serviceWorker?.register('./sw.js').catch(() => {});
+  if (import.meta.env.PROD) switchVersion = keepFresh({ workers: navigator.serviceWorker, isIdle: () => screen === 'title', reload: () => location.reload() });
 }
 boot().then(() => {
   // 開発サーバーだけ: ?story=0,5 で、その番号の場面をすぐ見る
