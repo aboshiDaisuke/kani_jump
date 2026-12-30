@@ -183,7 +183,7 @@ export const PATTERNS = [
   { id: 'taxiBoxes', kaitou: 1, rows: ['.o.', 'o..', 'oWW', 'o..', 'P..', '...'] },
   { id: 'taxiGate', kaitou: 1, rows: ['.o.', 'WoW', '.o.', '.P.', '...'] },
   { id: 'taxiLids', kaitou: 2, rows: ['.o.', 'MoM', '.o.', '.P.', '...', '...'] },
-  { id: 'taxiZigzag', kaitou: 2, rows: ['oWW', 'o..', '.o.', '..o', 'WWo', '..P', '...'] },
+  { id: 'taxiZigzag', kaitou: 2, rows: ['o..', 'oWW', 'o..', '.o.', '..o', 'WWo', '..o', '..P', '...'] },
   { id: 'taxiRest', kaitou: 0, rest: true, rows: ['.o.', '.o.', '.P.', '.o.'] },
   { id: 'taxiRestSide', kaitou: 0, rest: true, rows: ['o..', '.o.', '..o', '..P', '...'] },
   { id: 'taxiRestTurn', kaitou: 0, rest: true, rows: ['..o', '.o.', 'o..', 'P..', '...'] },

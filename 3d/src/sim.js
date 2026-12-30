@@ -900,7 +900,8 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
     const from = s.travel + b.gap + s.speed * 0.5;
     s.obstacles = s.obstacles.filter((o) => o.home < from);
     s.items = s.items.filter((i) => i.d < from);
-    track.rewind(from - s.origin);
+    const kept = Math.max(0, ...s.obstacles.map((o) => o.home)); // のこした物のすぐ うしろには、並べない
+    track.rewind(Math.max(from, kept + s.speed) - s.origin);
     yarnAt = s.dist + stage.boss.every * 0.9;
     if (b.ways > 1) {
       b.by = stage.boss.ways[trickOf(b)];
@@ -926,7 +927,7 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
       return undefined;
     }
     b.gap -= s.speed * dt;
-    if (b.gap < BOSS.stomp && player.mode === 'air' && player.y > 0.3) {
+    if (b.gap < Math.max(BOSS.stomp, s.speed * BOSS.window) && player.mode === 'air' && player.y > 0.3) {
       const y = Math.max(0, 4.4 - player.y);
       leaveGround(player, y / BOSS.leap + (PHYSICS.gravity * BOSS.leap) / 2);
       player.doubled = 9; // とびのるあいだは、操作で高さを変えない

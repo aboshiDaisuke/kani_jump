@@ -195,6 +195,69 @@ test('おそうじロボ: けいとだまは 2 段ジャンプでだけ とど�
   assert.ok(!events.some((e) => e.type === 'bossLast'));
 });
 
+/** ボス面で、いちばん手前の kind の列だけを残し、before 秒前に action をして通りすぎる。減った体力を返す */
+function meet(id, kind, { action = null, before = 0.3, pick = () => true, safe = 0 } = {}) {
+  const stage = stageById(id);
+  const run = createRun({ seed: stage.seed, stage });
+  const s = run.state;
+  s.safe = 1e9;
+  const row = () => s.obstacles.filter((o) => o.kind === kind && o.home > s.travel + 12);
+  while (s.phase !== 'run' || !row().some(pick)) {
+    if (s.phase === 'run' && s.boss.hp > 1 && s.time > 12) s.boss.hp = 1; // あとの段の技も出す
+    run.step(DT);
+  }
+  const target = row().find(pick);
+  s.obstacles = s.obstacles.filter((o) => Math.abs(o.home - target.home) < 1);
+  s.items = [];
+  s.boss.hp = s.boss.max;
+  s.safe = safe;
+  Object.assign(s.player, { lane: target.lane, x: target.x });
+  const events = [];
+  let left = action;
+  while (s.travel < target.home + 5 && s.phase === 'run') {
+    const now = left && (target.home - s.travel) / s.speed < before;
+    events.push(...run.step(DT, { actions: now ? [left] : [] }));
+    if (now) left = null;
+  }
+  return { hits: events.filter((e) => e.type === 'bossHit').length, events, phase: s.phase };
+}
+
+test('のこりのボス: 当て方どおりに切りぬけたときだけ、横 1 列で 1 回ぶん', () => {
+  // キツネは本物だけ。にせものを ふんでも、いたくないが数えない
+  assert.equal(meet('boss-kyoto', 'critter', { action: 'jump', before: 0.5, pick: (o) => !o.decoy }).hits, 1);
+  const fake = meet('boss-kyoto', 'critter', { action: 'jump', before: 0.5, pick: (o) => o.decoy });
+  assert.deepEqual([fake.hits, fake.phase, fake.events.filter((e) => e.type === 'decoy').length], [0, 'run', 1]);
+  // 雪玉は とびこえると 1 回
+  assert.equal(meet('boss-snow', 'mover', { action: 'jump', before: 0.36 }).hits, 1);
+  assert.equal(meet('boss-snow', 'low', { action: 'jump', before: 0.36 }).hits, 0);
+  // コンセントは すべりぬけると 1 回
+  assert.equal(meet('boss-cyber', 'bar', { action: 'down', before: 0.25 }).hits, 1);
+  // パンは、よけ方を問わない。ぶつかった列は数えない
+  assert.equal(meet('boss-paris', 'low', { action: 'jump', before: 0.36 }).hits, 1);
+  assert.equal(meet('boss-paris', 'bar', { action: 'down', before: 0.25 }).hits, 1);
+  assert.deepEqual([meet('boss-paris', 'low').hits, meet('boss-paris', 'low').phase], [0, 'down']);
+});
+
+test('のこりのボス: 取ってすぐ当たる物、さいごに ふむボス、段ごとに当て方の変わるボス', () => {
+  const count = (events, type) => events.filter((e) => e.type === type).length;
+  const lamps = play(stageById('boss-festival'), 'pink').events;
+  assert.deepEqual([count(lamps, 'bossToken'), count(lamps, 'yarnThrown'), count(lamps, 'bossLast')], [8, 0, 0]);
+  const chase = play(stageById('boss-newyork'), 'pink').events;
+  assert.deepEqual([count(chase, 'bossToken'), count(chase, 'bossLast'), count(chase, 'bossDown')], [6, 1, 1]);
+  const king = play(stageById('boss-home'), 'pink').events;
+  assert.deepEqual(king.filter((e) => e.type === 'bossCall').map((e) => e.text), stageById('boss-home').boss.calls);
+  assert.equal(count(king, 'bossLast'), 1);
+});
+
+test('ボス: どの並びでも勝てる', () => {
+  for (const stage of ROUTE.filter((s) => s.boss)) {
+    for (let seed = 1; seed <= 6; seed++) {
+      const { s } = play({ ...stage, seed }, 'pink');
+      assert.equal(s.phase, 'cleared', `${stage.id} 種 ${seed}: ${s.hitBy}`);
+    }
+  }
+});
+
 test('ボス: 落としてくる物は、見えてから 1.4 秒より前に ぶつからない', () => {
   for (const stage of ROUTE.filter((s) => s.boss)) {
     const run = createRun({ seed: stage.seed, stage });

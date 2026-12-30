@@ -154,11 +154,11 @@ const EXTRAS = {
   beach: { boss: 'タコ せんちょう', hp: 8, tricks: 'tako', by: 'stomp', tip: 'すなから でた タコの あしを、8本 ふんづけよう！', call: 'でてきた あしを ふんづけろ！', bonus: 'fever', name: 'なみうち だいばくそう' },
   town: { boss: 'おそうじロボ', hp: 3, tricks: 'robo', by: 'high', tip: 'たかい けいとだまを 2だん ジャンプで とって、くちに つめよう！', call: 'たかい けいとだまは 2だん ジャンプ！', bonus: 'shells', name: 'しょうてんがい 貝がらまつり' },
   kyoto: { boss: 'きゅうびの キツネ', hp: 4, tricks: 'kitsune', by: 'stomp', icon: 'fox', tip: 'しっぽを ふっているのが ほんもの。4かい ふんづけよう！', call: 'しっぽが うごく ほんものを ふめ！', bonus: 'fever', name: 'もみじ だいばくそう' },
-  festival: { boss: 'おばけ ちょうちん', hp: 6, tricks: 'chochin', by: 'light', every: 42, tip: 'きえた ちょうちんに さわって、6つ ともそう！', call: 'ちょうちんに さわって あかりを ともせ！', bonus: 'shells', name: 'よぞらの 貝がらみこし' },
-  snow: { boss: 'ゆきだるま だいおう', hp: 6, tricks: 'yuki', by: 'jump', tip: 'ころがる ゆきだまを とびこえると、だいおうが とけていくよ！', call: 'ゆきだまを とびこえろ！', bonus: 'fever', name: 'ゆきけむり だいばくそう' },
+  festival: { boss: 'おばけ ちょうちん', hp: 8, tricks: 'chochin', by: 'light', every: 42, tip: 'きえた ちょうちんに さわって、8つ ともそう！', call: 'ちょうちんに さわって あかりを ともせ！', bonus: 'shells', name: 'よぞらの 貝がらみこし' },
+  snow: { boss: 'ゆきだるま だいおう', hp: 8, tricks: 'yuki', by: 'jump', tip: 'ころがる ゆきだまを とびこえると、だいおうが とけていくよ！', call: 'ゆきだまを とびこえろ！', bonus: 'fever', name: 'ゆきけむり だいばくそう' },
   paris: { boss: 'パンやの クマ', hp: 10, tricks: 'pan', by: 'dodge', tip: 'とんでくる パンを 10かい よけきれば、パンが なくなるよ！', call: 'パンが なくなるまで よけろ！', bonus: 'shells', name: 'シャンゼリゼの 貝がらパレード' },
   newyork: { boss: 'かいとう アライグマ', hp: 6, tricks: 'kaitou', by: 'treasure', every: 42, chase: true, finish: true, tip: 'おとした たからを 6つ ひろって おいつき、さいごは ふんづけよう！', call: 'たからを ひろって おいかけろ！', bonus: 'fever', name: 'ネオン だいばくそう' },
-  cyber: { boss: 'バグの おうさま', hp: 5, tricks: 'bagu', by: 'slide', tip: 'ケーブルの したを すべって、コンセントを 5つ ぬこう！', call: 'すべりこんで コンセントを ぬけ！', bonus: 'shells', name: '貝がらデータ とりほうだい' },
+  cyber: { boss: 'バグの おうさま', hp: 8, tricks: 'bagu', by: 'slide', tip: 'ケーブルの したを すべって、コンセントを 8つ ぬこう！', call: 'すべりこんで コンセントを ぬけ！', bonus: 'shells', name: '貝がらデータ とりほうだい' },
   home: { boss: 'ヤドカリの おうさま', hp: 6, tricks: 'yado', by: ['high', 'stomp', 'jump'], finish: true, icon: 'spiral', tip: 'いままでの わざを ぜんぶ つかって、おうさまの からを わろう！', call: ['たかい けいとだまは 2だん ジャンプ！', 'こんどは ハサミを ふんづけろ！', 'ころがる 貝を とびこえろ！'], bonus: 'fever', name: 'みんなで だいばくそう' },
 };
 const lastOf = (chapter) => STAGES.findLast((s) => s.chapter === chapter);
