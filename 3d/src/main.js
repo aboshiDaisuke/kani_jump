@@ -786,6 +786,9 @@ const onRunEvent = {
     hitStop = 0.09;
     if (hp) ui.pop(`あと ${hp}かい！`, at({}, me().y + 2.4), 'gold big');
   },
+  bossCall({ text }) {
+    ui.word(text, 'gold', true);
+  },
   bossLast() {
     ui.word('いまだ！ ふんづけろ！', 'gold', true);
   },

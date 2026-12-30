@@ -173,6 +173,28 @@ test('タコ船長: 足が近くにあれば、いつ とんでも ふめる。8
   }
 });
 
+test('おそうじロボ: けいとだまは 2 段ジャンプでだけ とどく。3 つ詰まらせると、ふんづけなくても勝ち', () => {
+  const stage = stageById('boss-town');
+  const tryJumps = (presses) => {
+    const run = createRun({ seed: stage.seed, stage });
+    const s = run.state;
+    s.safe = 1e9;
+    const yarn = () => s.items.find((i) => i.kind === 'yarn' && i.d > s.travel);
+    while (s.phase !== 'run' || !yarn()) run.step(DT);
+    s.player.lane = yarn().lane;
+    const events = [];
+    const left = [...presses];
+    const { d } = yarn();
+    while (s.travel < d + 3) events.push(...run.step(DT, { actions: left.length && (d - s.travel) / s.speed < left[0] ? [left.shift() && 'jump'] : [] }));
+    return events.some((e) => e.type === 'yarnThrown');
+  };
+  for (const t of [0.2, 0.4, 0.6]) assert.ok(!tryJumps([t]), `1 回だけ ${t}`);
+  for (const t of [0.55, 0.65, 0.75]) assert.ok(tryJumps([t, t - 0.3]), `2 段 ${t}`);
+  const { s, events } = play(stage, 'pink');
+  assert.equal(s.phase, 'cleared');
+  assert.ok(!events.some((e) => e.type === 'bossLast'));
+});
+
 test('ボス: 落としてくる物は、見えてから 1.4 秒より前に ぶつからない', () => {
   for (const stage of ROUTE.filter((s) => s.boss)) {
     const run = createRun({ seed: stage.seed, stage });

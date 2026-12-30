@@ -136,6 +136,13 @@ export function createBot({ color = 'pink', greedy = false, reaction = REACTION,
       const t = (foot.d - sim.travel) / s.speed;
       return t > 0.35 && t < 0.9 ? 'jump' : firstPlan(sim, ability, (a) => (a === null ? 0 : 1), false)?.[0] ?? null;
     }
+    // 高い けいとだまは、下まで来たら 2 回とぶ
+    const high = s.boss?.by === 'high' && s.boss.hp ? s.items.find((i) => i.kind === 'yarn' && near(1, 40)(i)) : null;
+    if (high && high.lane === sim.p.lane) {
+      const t = (high.d - sim.travel) / s.speed;
+      if (sim.p.mode === 'air' ? !sim.p.doubled && t > 0.1 && t < 0.6 : t > 0.45 && t < 0.8) return 'jump';
+      if (sim.p.mode !== 'air' && t > 0.8 && t < 2) return firstPlan(sim, ability, (a) => (a === null ? 0 : 1), false)?.[0] ?? null;
+    }
     const target = foot ? foot.lane : greedy ? (s.items.filter((i) => i.kind === 'letter' || i.kind === 'yarn').find(near(0, 40)) ?? s.items.find(near(6, 22)))?.lane : undefined;
     const prefer = (a) => {
       if (target === undefined || target === sim.p.lane) return a === null ? 0 : 1;

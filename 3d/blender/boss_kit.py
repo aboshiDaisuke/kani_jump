@@ -18,7 +18,7 @@ mats = {}
 
 def start():
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    for n in ("Felt", "Shiny", "Gold", "Leather", "Skin"):
+    for n in ("Felt", "Shiny", "Gold", "Leather", "Skin", "Steel"):
         mats[n] = material(n)
     cat.felt, cat.shiny, cat.gold, cat.leather = (mats[n] for n in ("Felt", "Shiny", "Gold", "Leather"))
     return mats

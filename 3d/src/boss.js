@@ -7,8 +7,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { toyKit } from './mikuchan.js';
 import gotanda from './bosses/gotanda.js';
 import beach from './bosses/beach.js';
+import town from './bosses/town.js';
 
-const BOSSES = { gotanda, beach };
+const BOSSES = { gotanda, beach, town };
 
 const loaded = {};
 const loading = {};
@@ -47,7 +48,7 @@ const geoOf = (id) => (bone) => loaded[id].parts.find((p) => p.bone === bone).ge
 const material = (kind) => shared[kind];
 export const hasDrop = (id, kind) => bossReady(id) && Boolean(BOSSES[id].drops[kind]);
 export function createDrop(id, kind) {
-  const { bone, size, make } = BOSSES[id].drops[kind];
+  const { bone, size, make, roll } = BOSSES[id].drops[kind];
   if (make) return make({ geoOf: geoOf(id), material });
   const root = new THREE.Group();
   const box = new THREE.Box3();
@@ -57,6 +58,12 @@ export function createDrop(id, kind) {
     const m = new THREE.Mesh(part.geo, shared[part.kind]);
     m.castShadow = m.receiveShadow = true;
     root.add(m);
+  }
+  if (roll) { // 玉。まん中を軸に ころがる
+    const ball = new THREE.Group().add(...root.children);
+    ball.position.y = roll;
+    root.add(ball);
+    return { root, update(dt) { ball.rotation.x += dt * 9; } };
   }
   for (const m of root.children) {
     m.scale.setScalar(size);
@@ -86,6 +93,7 @@ export function createBoss(id) {
     Felt: kit.felt,
     Shiny: plain('shiny', { roughness: 0.32, metalness: 0.02 }),
     Gold: plain('gold', { roughness: 0.26, metalness: 0.6, emissive: 0x7a4c00, emissiveIntensity: 0.35 }), // 映る物の少ない夜でも金色に見えるように
+    Steel: plain('steel', { roughness: 0.30, metalness: 0.55 }),
     Leather: plain('leather', { roughness: 0.22, metalness: 0.05 }),
     Pelt: kit.pelt(),
     Skin: plain('skin', { roughness: 0.40, metalness: 0 }), // ぬれた、つるんとした肌

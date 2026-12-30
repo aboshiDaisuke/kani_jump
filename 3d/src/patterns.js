@@ -121,6 +121,17 @@ export const PATTERNS = [
   { id: 'takoRestSide', tako: 0, rest: true, rows: ['o..', '.o.', '..o', '..P', '...'] },
   { id: 'takoRestHop', tako: 0, rest: true, rows: ['.o.', '...', '.j.', '...', '.P.'] },
 
+  // ---- おそうじロボ だけ (L = ゴミぶくろ、B = モップの のれん、M = ゴミ玉)。けいとだまは高い所に出るので、P のあとは広くあける ----
+  { id: 'roboRow', robo: 0, rows: ['.o.', '...', 'LlL', '...', '...', '...'] },
+  { id: 'roboPair', robo: 0, rows: ['.o.', '...', 'Ll.', '...', '...', '...'] },
+  { id: 'roboMops', robo: 1, rows: ['.o.', '...', 'BbB', '...', '...', '...'] },
+  { id: 'roboMop', robo: 1, rows: ['.o.', '...', 'Bb.', '...', '...', '...'] },
+  { id: 'roboBalls', robo: 2, rows: ['.o.', 'MoM', '.o.', '...', '...', '...'] },
+  { id: 'roboBoth', robo: 2, rows: ['LlL', '...', '...', '...', '...', 'BbB', '...', '...'] },
+  { id: 'roboHigh', robo: 0, rest: true, rows: ['.o.', '.o.', '.P.', '...', '...', '...'] },
+  { id: 'roboHighSide', robo: 0, rest: true, rows: ['.o.', 'o..', 'P..', '...', '...', '...'] },
+  { id: 'roboHighWait', robo: 0, rest: true, rows: ['...', '.o.', '.P.', '...', '...', '...'] },
+
   // ---- ひとやすみ (障害物なし) ----
   { id: 'restLine', tier: 0, easy: 0, rest: true, rows: ['.o.', '.o.', '.o.', '.o.', '.P.', '.o.', '.o.'] },
   { id: 'restWave', tier: 0, easy: 0, rest: true, rows: ['o..', 'o..', '.o.', '.o.', '..o', '..o', '..P', '...'] },

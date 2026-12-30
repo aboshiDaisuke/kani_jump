@@ -784,9 +784,9 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
             if (first) fx.ring(o.x, 0.08, z, { size: 4, flat: true, color: dust[worldId] });
           }
         } else if (k < 1) { // 手もとから、弧をかいて飛んでくる
-          const stamp = o.kind === 'wall';
-          v.root.position.x = lerp(chief.boss.root.position.x + (stamp ? 2.2 : -2.4), o.x, k);
-          v.root.position.y += lerp(stamp ? 2.6 : 3.4, 0, k * k) + Math.sin(k * Math.PI) * 1.2;
+          const [side, tall] = dropStyle(o.world, o.kind).from;
+          v.root.position.x = lerp(chief.boss.root.position.x + side, o.x, k);
+          v.root.position.y += lerp(tall, 0, k * k) + Math.sin(k * Math.PI) * 1.2;
           v.root.position.z = lerp(1.6 + chief.boss.root.position.z, z, k);
         } else if (o.kind === 'wall') { // はんこは、ドン、ドンと はねながら来る
           const beat = Math.floor((age - 0.42) / 0.42);
@@ -797,7 +797,7 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
             if (!beat) fx.burst(o.x, 0.4, z, ['#e0262c', '#ff6a5a', '#fff3e0'], 12, 6);
             shake = Math.min(1.2, Math.max(shake, beat ? 0.08 : 0.22));
           }
-        } else v.root.rotation.y = Math.sin(age * 7) * 0.10; // 書類は、すべってくる
+        } else if (o.kind === 'low') v.root.rotation.y = Math.sin(age * 7) * 0.10; // 書類やゴミぶくろは、すべってくる
       }
       v.root.visible = !(SOLID.has(o.kind) && swallowsLens(v, 0.4));
       v.stamp = clock;
@@ -908,7 +908,8 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
       walk: g.ground,
       roar: b.last || beaten || b.dizzy ? 0 : close,
       raise: next && wait < 0.75 && (next.kind === 'wall' || dropStyle(s.stage.world, next.kind)?.rise) ? 1 : 0,
-      slam: chief.dropped === 'wall' || chief.dropped === 'critter',
+      slam: Boolean(chief.dropped) && chief.dropped !== 'low',
+      stuck: b.by === 'high' ? 1 - b.hp / b.max : 0,
       throwing: chief.dropped === 'low',
       hurt: g.hit,
       dizzy: b.dizzy > 0 || b.last,
