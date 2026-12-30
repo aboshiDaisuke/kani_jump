@@ -16,7 +16,8 @@ def shopfront(p, w, sign, inside, frame="#2c3238", lit=0.7):
     n = max(1, round(w / 5.5))
     for k in range(n):
         x = (k + 0.5) * w / n - w / 2
-        p.add(quad(inside, w / n - 0.7, 2.6, lit, rough=0.8).at(x, 0.98, 0.12))
+        # inside が None なら、店ではなく ビルの玄関。明るい かべだけが見える
+        p.add(quad(inside, w / n - 0.7, 2.6, lit, rough=0.8).at(x, 0.98, 0.12) if inside else box(w / n - 0.7, 0.06, 2.6).at(x, 0.98, 0.12).mat("plain", "#f4dcb0", 0.7, 0, 0.35))
         p.light((x, -0.8, 2.2), (1.0, 0.8, 0.55), 2.6)
     for k in range(n * 3 + 1):
         p.add(box(0.09, 0.12, 2.9).at(-w / 2 + 0.3 + k * (w - 0.6) / (n * 3), 0.1, 0).mat("plain", frame, 0.35, 0.5))
@@ -137,24 +138,24 @@ def wires(p, y, z, half, step=15):
 
 # 山手線のガード。道の上を横切る。けた下 5.9 m
 p = Prop("go_guard", ao=2.2, fine=4.0)
-HALF = 42
+HALF = 64
 p.add(box(HALF * 2, 6.6, 0.4).at(0, 0, 6.7).mat("concrete", (0.75, 0.75, 0.74)))
 for y in (-3.2, 3.2):
     p.add(box(HALF * 2, 0.16, 1.5).at(0, y, 5.95).mat("plain", STEEL, 0.55, 0.15), box(HALF * 2, 0.5, 0.12).at(0, y, 5.9).mat("plain", STEEL, 0.55, 0.15), box(HALF * 2, 0.5, 0.12).at(0, y, 7.4).mat("plain", STEEL, 0.55, 0.15))
-    for k in range(29):
-        p.add(box(0.1, 0.42, 1.4).at((k - 14) * 3.0, y, 6.0).mat("plain", STEEL, 0.55, 0.15))
+    for k in range(43):
+        p.add(box(0.1, 0.42, 1.4).at((k - 21) * 3.0, y, 6.0).mat("plain", STEEL, 0.55, 0.15))
     for s in (-1, 1):
         p.add(box(HALF - 0.2, 0.05, 0.06).at(s * HALF / 2, y, 8.5).mat("plain", "#d9dedd", 0.5, 0.3))
 for s in (-1, 1):
-    for x in (6.1, 17, 29):
+    for x in (6.1, 17, 29, 41, 53):
         p.add(box(1.3, 5.6, 5.9, 0.08).at(s * x, 0, 0).mat("concrete", (0.86, 0.85, 0.82)))
     p.add(box(1.36, 5.66, 0.5).at(s * 6.1, 0, 0.1).mat("plain", "#f2b90f", 0.5))
     p.add(quad("poster2" if s > 0 else "poster1", 1.0, 1.5, 0.2).at(s * 6.1, -2.83, 1.5))
     p.add(box(0.5, 0.3, 0.1).at(s * 2.4, 0, 5.8).mat("plain", "#fff3d8", 0.4, 0, 0.9)).light((s * 2.4, 0, 5.4), "#ffe2b0", 2.6)
 p.add(box(5.6, 0.1, 1.24, 0.02).at(0, -3.36, 6.08).mat("plain", "#ffffff", 0.45, 0, 0.12), box(5.6, 0.02, 0.2).at(0, -3.42, 6.12).mat("plain", GREEN, 0.4, 0, 0.3))
 p.add(text("五反田駅", 0.86, 0.05, "#1d2a22").at(0, -3.44, 6.38))
-train(p, -1.4, 7.1, -20, 4, GREEN)
-wires(p, -1.4, 7.1, 37.5)
+wires(p, -1.55, 7.1, 60)
+wires(p, 1.55, 7.1, 60)  # 電車は go_train_loop (走る)
 
 # 池上線の高い駅。細い鉄の足の上に、ホームが乗っている
 p = Prop("go_ikegami", ao=2.0, fine=4.0)
@@ -173,7 +174,6 @@ for s in (-1, 1):
         for a, b in ((3.7, 7.3), (7.3, 3.7)):
             p.add(tube([(s * x, -2.1, a), (s * x, 2.1, b)], 0.07, 5).mat("plain", "#5f86a4", 0.5, 0.2))
         p.add(box(1.2, 5.4, 0.7, 0.05).at(s * x, 0, 0).mat("concrete", (0.85, 0.84, 0.82)))
-train(p, 0.9, Z + 0.5, -6, 2, "#ec7fae", "#ec7fae", "#e9edee")
 for k in range(9):
     p.add(box(0.18, 0.18, 3.6).at((k - 4) * 6, -1.9, Z + 0.5).mat("plain", "#e8ebeb", 0.5))
 p.add(box(52, 3.0, 0.22, 0.04).at(0, -1.7, Z + 4.1).mat("corrugated", (0.86, 0.90, 0.92), 0.6), box(52, 0.12, 0.5).at(0, -3.15, Z + 3.9).mat("plain", "#ec7fae", 0.5, 0, 0.1))
@@ -405,3 +405,7 @@ for s in (-1, 1):
     p.add(ball(0.085, 9, 6).scale(0.8, 0.6, 1).at(s * 0.86, -0.40, 0.94).mat("plain", "#20242a", 0.2), box(0.2, 0.03, 0.08).at(s * 0.6, 1.055, 0.64).mat("plain", "#ff2a1c", 0.3, 0, 0.6))
 p.add(box(1.56, 0.1, 0.15, 0.03).at(0, -1.06, 0.26).mat("plain", "#2b3036", 0.35), box(0.62, 0.02, 0.14, 0.01).at(0, -1.065, 0.52).mat("plain", "#1a1c1f", 0.5), quad("plate", 0.32, 0.16).at(0, -1.12, 0.26))
 p.add(box(0.62, 0.2, 0.2, 0.06, 2).at(0, 0.05, 1.28).mat("plain", "#fff8e4", 0.3, 0, 0.8), text("タクシー", 0.125, 0.02, "#c8321e", 0.3).at(0, -0.06, 1.32))
+
+from props_gotanda_town import city  # noqa: E402
+
+city(bldg, train, GREEN)

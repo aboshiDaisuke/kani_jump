@@ -40,6 +40,47 @@ function buildGuest(id) {
   }).finally(() => worker.terminate());
 }
 
+/** 線路のある景色が見えているあいだ、電車を走らせる。どの線路にいつ来るかは layout の rails */
+function createTrains(scene) {
+  const cars = new Map(); // 景色の種類と線路 → 電車
+  const rails = Object.values(LAYOUTS).flatMap(({ rails: all = {} }) => Object.values(all).flat());
+  for (const rail of rails) {
+    const mesh = new THREE.Mesh(singleGeometry(rail.train), materials().solid);
+    mesh.matrixAutoUpdate = false;
+    mesh.visible = false;
+    mesh.frustumCulled = false;
+    mesh.receiveShadow = true;
+    scene.add(mesh);
+    cars.set(rail, mesh);
+  }
+  const REACH = 92; // 線路の真ん中から何 m まで走るか。その先は建物と かすみの向こう
+  /** 端から端まで走る。wait があれば、まんなかの駅でゆっくり止まってから出ていく */
+  const along = ({ speed, wait = 0 }, t) => {
+    if (!wait) return -REACH + speed * t;
+    const slow = 3.2; // 止まるまで・動きだすまでの秒数
+    const from = t - (REACH / speed + slow / 2);
+    const ease = (s) => (s >= slow ? speed * (s - slow / 2) : (speed * s * s) / (2 * slow));
+    return from < 0 ? -ease(-from) : ease(Math.max(0, from - wait));
+  };
+  return {
+    update(slots, dist, clock) {
+      for (const mesh of cars.values()) mesh.visible = false;
+      for (const { index, plan, root } of slots) {
+        if (!plan?.rails || !root.visible) continue;
+        for (const rail of plan.rails) {
+          const mesh = cars.get(rail);
+          if (mesh.visible) continue;
+          const x = along(rail, (clock + rail.at) % rail.every) ;
+          mesh.visible = Math.abs(x) < REACH;
+          mesh.matrix.makeTranslation(x * rail.dir, rail.y, dist - index * LENGTH - rail.p);
+          mesh.matrixWorldNeedsUpdate = true;
+        }
+      }
+    },
+    dispose() { for (const mesh of cars.values()) mesh.removeFromParent(); },
+  };
+}
+
 export async function loadWorld(onProgress = () => {}) {
   await loadAssets((r) => onProgress(r * 0.85));
   const jobs = CORE_WORLDS.flatMap(({ id }) => Array.from({ length: LAYOUTS[id].variants + 1 }, (_, i) => [id, i]));
@@ -52,7 +93,7 @@ export async function loadWorld(onProgress = () => {}) {
       b.skirt = gate;
       LAYOUTS[id].build(b, i, gate);
       if (gate) plans[id].gate = b.build();
-      else plans[id].list[i] = b.build();
+      else plans[id].list[i] = { ...b.build(), rails: LAYOUTS[id].rails?.[i] };
       await new Promise((r) => setTimeout(r)); // 読みこみ画面を止めない
     }
     done += 1;
@@ -97,6 +138,7 @@ export function createWorld({ scene, renderer, camera, quality = 'high' }) {
   scene.add(sky, sea);
 
   let ambient = new Ambient(scene, quality !== 'high');
+  const trains = createTrains(scene);
 
   // 写り込みと環境光: 世界ごとに空から作っておき、切り替え中は 2 枚を混ぜる
   const env = environments(renderer, tex);
@@ -128,8 +170,10 @@ export function createWorld({ scene, renderer, camera, quality = 'high' }) {
     for (const s of segments) if (index >= s.from) seg = s;
     const { gate, list } = plans[seg.id];
     if (index === seg.from) return gate;
-    const n = list.length;
-    return list[((index % n) + n) % n];
+    const { order } = LAYOUTS[seg.id];
+    const n = (order ?? list).length;
+    const at = ((index % n) + n) % n;
+    return list[order ? order[at] : at];
   };
 
   const startLook = (id, late) => {
@@ -336,6 +380,7 @@ export function createWorld({ scene, renderer, camera, quality = 'high' }) {
         }
       }
       lastShown = first + slots.length - 1;
+      trains.update(slots, dist, clock);
       sea.visible = seaTo > seaFrom;
       mats.water.uniforms.uFrom.value = seaFrom <= first * LENGTH ? -1e6 : seaFrom;
       mats.water.uniforms.uTo.value = seaTo >= (lastShown + 1) * LENGTH ? 1e6 : seaTo;
@@ -388,6 +433,7 @@ export function createWorld({ scene, renderer, camera, quality = 'high' }) {
 
     dispose() {
       slots.forEach((s) => s.dispose());
+      trains.dispose();
       ambient.dispose();
       dropBatches(scene);
       for (const o of [sun, sun.target, hemi, lamp, sky, sea]) o.removeFromParent();

@@ -1,4 +1,5 @@
-// 東京・五反田: ビル街、山手線のガード、高い所にある池上線の駅、桜の目黒川。
+// 東京・五反田: ビル街、山手線のガードと、その上をこえる池上線の駅、駅前広場、東口の飲食ビル、西口のオフィス、桜の目黒川、坂の上の住宅。
+// 本物と同じように、線路は駅の 1 か所だけ。16 チャンク (480 m) で 1 周する (ORDER)。
 import { facing, smooth } from './common.js';
 
 const FRONT = 7.4; // ビルの正面の x
@@ -93,10 +94,97 @@ const VARIANTS = [
     b.put('t_vend2', -6.7, 11.2, { rot: 90 });
     b.put('t_bench', -5.6, 18.4, { rot: 90 });
   },
+  // 4 駅前広場。バスと タクシーののりば
+  (b) => {
+    base(b, { across: 27 });
+    b.put('go_station', -(FRONT + 6.4), 15, { rot: 90, y: 0.13, shadow: false });
+    row(b, [['bldg5', -1, 26.5, 9.4], ['eat2', 1, 2.8], ['office2', 1, 15, 13.6], ['bldg4', 1, 26.5], ['tall1', -1, 4, 26], ['tall2', 1, 27, 26]]);
+    b.put('go_bay', -9.6, 12.5, { y: 0.13, shadow: false });
+    b.put('go_busstop', -6.0, 8, { rot: 90, y: 0.13 });
+    b.put('go_bay', 9.6, 13.5, { y: 0.13, shadow: false });
+    b.put('go_taxistop', 6.0, 11, { rot: -90, y: 0.13 });
+    b.put('gotanda_wall', -9.6, 12, { y: 0.16 });
+    b.put('gotanda_mover', 9.6, 9, { rot: 180, y: 0.16 });
+    b.put('gotanda_mover', 9.6, 13.4, { rot: 180, y: 0.16 });
+    b.put('go_clock', -5.7, 15.6, { y: 0.13 });
+    b.put('go_sakura2', -5.6, 20.4);
+    b.put('go_sakura2', 5.7, 18.6, { rot: 100 });
+    b.put('go_hedge', 4.9, 15.4, { rot: 90 });
+    street(b, [3.4, 23.6]);
+  },
+  // 5 東口の飲食ビル街
+  (b) => {
+    base(b);
+    row(b, [['eat1', -1, 2.9], ['eat3', -1, 8.7], ['bldg3', -1, 16.6], ['eat2', -1, 24.5], ['slim1', 1, 2.6], ['eat2', 1, 8.1], ['eat1', 1, 13.9], ['slim2', 1, 19.3], ['eat3', 1, 24.8], ['tall2', -1, 10, 24], ['tall1', 1, 21, 24]]);
+    street(b, [5.8, 21.7]);
+    b.put('t_aboard', -5.2, 3.6, { rot: 60, y: 0.13 });
+    b.put('t_aboard', 5.2, 13, { rot: -70, y: 0.13 });
+    b.put('t_vend1', -6.6, 21, { rot: 90 });
+    b.put('go_cycles', 5.4, 17.4, { rot: -90 });
+    b.put('go_hedge', -4.9, 14.6, { rot: 90 });
+  },
+  // 6 大きな複合ビルと、その前の広場
+  (b) => {
+    base(b, { across: 3.4 });
+    row(b, [['tower', 1, 16, 12.4], ['porch', 1, 16, 12.2], ['bldg2', -1, 5], ['eat3', -1, 13], ['bldg1', -1, 21], ['slim2', -1, 28], ['bldg5', 1, 1.8, 8.4], ['tall2', -1, 14, 24]]);
+    for (const [x, p, k] of [[5.6, 9.4, 2], [5.6, 22.6, 2], [7.6, 27.4, 1]]) b.put(`go_sakura${k}`, x, p, { rot: p * 40, y: 0.1 });
+    for (const p of [12.6, 19.6]) b.put('go_hedge', 5.0, p, { rot: 90 });
+    b.put('t_bench', 6.2, 16, { rot: -90 });
+    b.put('go_cycles', -5.4, 16.4, { rot: 90 });
+    b.put('go_signal', -4.5, 5.8, { rot: 90, shadow: false });
+    b.put('go_signal', 4.5, 1.0, { rot: -90, shadow: false });
+    street(b, [7.4, 25.4]);
+  },
+  // 7 川ぞいの、桜の広場とカフェ
+  (b) => {
+    base(b);
+    b.put('go_terrace', 9.4, 13, { rot: -90, y: 0.13, shadow: false });
+    row(b, [['bldg1', -1, 26.5, 22], ['bldg2', 1, 27, 20], ['office2', 1, 3, 26], ['tall1', -1, 9, 27], ['bldg3', -1, -1, 22]]);
+    for (const [x, p, k] of [[-5.6, 3, 1], [-9.8, 5.4, 2], [-6.4, 11, 2], [-11.2, 13, 1], [-5.6, 19, 1], [-9.6, 21, 2], [-6.2, 27, 2], [5.6, 2.6, 1], [5.4, 23.6, 1], [9.4, 24.6, 2], [9.6, 3.2, 2]]) b.put(`go_sakura${k}`, x, p, { rot: p * 50, y: 0.1 });
+    for (const p of [7, 15]) b.put('t_bench', -6.6, p, { rot: 90 });
+    b.put('go_guardrail', 4.4, 18.6, { rot: 90 });
+    for (const p of [7.4, 22.6]) b.put('go_hedge', -4.9, p, { rot: 90 });
+    street(b, [13.6, 29]);
+  },
+  // 8 西口のオフィス街。昼ごはんの車が来ている
+  (b) => {
+    base(b, { across: 25.6 });
+    row(b, [['office1', -1, 8, 8.4], ['office2', -1, 22.5, 8.0], ['bldg4', 1, 5], ['office1', 1, 18.6, 9.6], ['slim1', 1, 28.2], ['tall2', -1, 28, 26], ['tall1', 1, 10, 27]]);
+    b.put('go_kitchen', 6.3, 18.6, { rot: 180, y: 0.13 });
+    b.put('t_aboard', 5.2, 15.4, { rot: -60, y: 0.13 });
+    for (const p of [4, 11.6, 19.6]) b.put('t_tree', -5.4, p, { rot: p * 30 });
+    b.put('t_tree', 5.4, 10.6, { rot: 70 });
+    b.put('t_tree', 5.4, 23, { rot: 160 });
+    b.put('go_hedge', -4.9, 7.8, { rot: 90 });
+    b.put('go_signal', -4.5, 28, { rot: 90, shadow: false });
+    b.put('go_signal', 4.5, 23.2, { rot: -90, shadow: false });
+    street(b, [1.6, 15.6]);
+  },
+  // 9 坂の上の、しずかな住宅
+  (b) => {
+    base(b);
+    row(b, [['home1', -1, 5.4], ['home2', -1, 16], ['home1', -1, 26], ['home2', 1, 4.6], ['home1', 1, 15], ['bldg3', 1, 25.4], ['tall1', -1, 20, 30], ['tall2', 1, 8, 30]]);
+    for (const [x, p] of [[-5.5, 10.7], [5.5, 9.8], [5.5, 20.2], [-5.5, 21]]) b.put('go_sakura2', x, p, { rot: p * 60 });
+    b.put('t_mirror', -4.7, 1.4, { rot: 20 });
+    b.put('t_bike', 6.4, 13.4, { rot: -80 });
+    b.put('t_post', -6.4, 24, { rot: 90 });
+    b.put('t_vend2', 6.6, 28.6, { rot: -90 });
+    b.put('go_guardrail', 4.4, 26, { rot: 90 });
+    street(b, [6, 24]);
+  },
 ];
+/** 並ぶ順。線路 (1 と 3) は、となりあわせの 1 か所だけ。題字のムービーと お話の場面が、81 番目のガードと 6 番目の川を使っている */
+const ORDER = [0, 1, 3, 4, 5, 6, 2, 7, 8, 0, 9, 5, 6, 8, 7, 9];
+/** 線路。z = チャンクの中の道のり、dir = 走る向き (x)、wait = 駅で止まる秒数 */
+const RAILS = {
+  1: [{ train: 'go_train_loop', p: 16.55, y: 7.1, dir: 1, speed: 13, every: 9.5, at: 0 }, { train: 'go_train_loop', p: 13.45, y: 7.1, dir: -1, speed: 13, every: 9.5, at: 4.4 }],
+  3: [{ train: 'go_train_ikegami', p: 14.1, y: 12.7, dir: 1, speed: 9, every: 12, at: 2, wait: 1.6 }],
+};
 
 export const gotanda = {
   variants: VARIANTS.length,
+  order: ORDER,
+  rails: RAILS,
   build(b, i, gate) {
     if (!gate) { VARIANTS[i](b); return; }
     base(b);
