@@ -4,6 +4,7 @@
 // 表情は 3D の顔の上に、目と口の絵を重ねて切りかえる。
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { fetchGlb } from './glb.js';
 import { liteLight } from './world/lite.js';
 
 const MODEL_URL = new URL('./models/kouhou.glb', import.meta.url).href;
@@ -74,7 +75,7 @@ const approach = (from, to, rate, dt) => from + (to - from) * (1 - Math.exp(-rat
 let source = null;
 let loading = null;
 export function loadKouhou() {
-  loading ??= Promise.all([new GLTFLoader().loadAsync(MODEL_URL), new THREE.TextureLoader().loadAsync(FACE_URL)])
+  loading ??= Promise.all([fetchGlb(MODEL_URL).then((glb) => new GLTFLoader().parseAsync(glb, '')), new THREE.TextureLoader().loadAsync(FACE_URL)])
     .then(([gltf, face]) => {
       face.colorSpace = THREE.SRGBColorSpace;
       face.flipY = false;

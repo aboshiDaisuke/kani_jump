@@ -7,6 +7,7 @@
 // 形とテクスチャは全員で使い回し、1 匹ごとに持つのは色やゆれの値だけ。
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { fetchGlb } from './glb.js';
 import { COLORS, HATS } from './config.js';
 import { liteLight } from './world/lite.js';
 import { SKIP_CLEAR } from './world/thrift.js';
@@ -485,8 +486,8 @@ export const toyKit = () => ({
 });
 
 export function loadMikuchan(onProgress = () => {}) {
-  loading ??= new GLTFLoader()
-    .loadAsync(MODEL_URL, (e) => e.total && onProgress(Math.min(0.95, e.loaded / e.total)))
+  loading ??= fetchGlb(MODEL_URL, (rate) => onProgress(Math.min(0.95, rate)))
+    .then((glb) => new GLTFLoader().parseAsync(glb, ''))
     .then(prepare)
     .catch((err) => { loading = null; throw err; });
   return loading.then(() => onProgress(1));

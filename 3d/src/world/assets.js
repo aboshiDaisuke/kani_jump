@@ -1,5 +1,6 @@
 // 世界の素材を読みこむ。絵は tex/ の webp、形は ../models/*.glb (blender/build_assets.py が作る専用形式)
 import * as THREE from 'three';
+import { fetchGlb } from '../glb.js';
 import layers from './tex/layers.json';
 import foliageCells from './foliage_cells.json';
 import signCells from './sign_cells.json';
@@ -49,9 +50,7 @@ async function loadImage(name) {
 }
 
 async function loadModels(href) {
-  const res = await fetch(href);
-  if (!res.ok) throw new Error(`モデルを読めません: ${href} (${res.status})`);
-  parseGlb(await res.arrayBuffer());
+  parseGlb(await fetchGlb(href));
 }
 
 export const loadModelsOf = (world) => loadModels(GUEST_MODELS[world]);

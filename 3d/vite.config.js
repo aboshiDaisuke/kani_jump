@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { logoSvg } from './src/logo-html.js';
+import { glbPack } from './glb-pack.js';
 
 /** index.html の data-logo の所に、ロゴを書きこむ。プログラムが届く前から、読みこみ画面に出る */
 const logo = {
@@ -16,15 +17,21 @@ const logo = {
   },
 };
 
+// 縮めた glb は、前に公開した縮めていない glb と取りちがえないように、名前を分ける
+const output = { assetFileNames: ({ names }) => `assets/[name]-[hash]${names?.[0]?.endsWith('.glb') ? '.k' : ''}[extname]` };
+
 export default defineConfig({
   // 相対パスにして、どのサブディレクトリに置いても動くようにする
   base: './',
   build: {
     assetsInlineLimit: 0, // glb をインライン化せずファイルのままキャッシュさせる
     chunkSizeWarningLimit: 1000, // three.js を含むため
+    rollupOptions: { output },
   },
+  worker: { rollupOptions: { output } },
   plugins: [
     logo,
+    glbPack(),
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: false, // main.js が、遊べるようになってから登録する

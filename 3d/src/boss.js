@@ -4,6 +4,7 @@
 // 形は blender/build_boss_<世界>.py が作る boss_<世界>.glb に入っている。部品は骨ごとに分かれていて、ここで骨につなぐ。
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { fetchGlb } from './glb.js';
 import { toyKit } from './mikuchan.js';
 import { addSurface } from './surface.js';
 
@@ -23,8 +24,8 @@ export function loadBoss(id) {
   if (!hasBoss(id)) return Promise.resolve();
   loading[id] ??= fileOf(id)().then((file) => {
     BOSSES[id] = file.default;
-    return new GLTFLoader().loadAsync(BOSSES[id].url);
-  }).then(({ scene }) => {
+    return fetchGlb(BOSSES[id].url);
+  }).then((glb) => new GLTFLoader().parseAsync(glb, '')).then(({ scene }) => {
     const parts = [];
     const pivots = {};
     let cloth;
