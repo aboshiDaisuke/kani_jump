@@ -1,10 +1,11 @@
 // おばけ ちょうちん (おまつり)。町の明かりを すいとって、くらい道を 1 本足で はねてくる。消えた ちょうちんに 8 回さわると勝ち。
-import { AdditiveBlending, Bone, CanvasTexture, Color, Float32BufferAttribute, Group, Matrix4, Mesh, Skeleton, SkinnedMesh, Sprite, SpriteMaterial, Uint16BufferAttribute } from 'three';
+import { AdditiveBlending, Bone, CanvasTexture, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, OctahedronGeometry, ShaderMaterial, Skeleton, SkinnedMesh, Sprite, SpriteMaterial, Uint16BufferAttribute, Vector3 } from 'three';
 import { near, mix } from './ease.js';
 import { createLimb } from './limb.js';
+import { toyKit } from '../mikuchan.js';
 
 const bones = {
-  Body: null, Rim: 'Body', Bowl: 'Rim', Fire: 'Rim', Head: 'Rim', Dome: 'Head', BrowL: 'Head', BrowR: 'Head', LidL: 'Head', LidR: 'Head',
+  Body: null, Rim: 'Body', Bowl: 'Rim', Fire: 'Rim', Head: 'Rim', Dome: 'Head', BrowL: 'Head', BrowR: 'Head', LidL: 'Head', LidR: 'Head', BlazeL: 'BrowL', BlazeR: 'BrowR',
   Leg: null, Foot: null,
 };
 const face = { lid: [-0.44, 0.42], brow: [0.42, 0.035] };
@@ -13,23 +14,147 @@ const LONG = 0.42; // 下の胴の長さ (blender の LONG)
 const FOLDS = 6; // 下の胴の骨の数
 const SCALE = 3.4; // ゲームでの大きさ
 
-// ---- くらい道でも光って見える材質。1 回だけ作る ----
+const clamp = (v) => Math.min(1, Math.max(0, v));
+const ease = (v, a, b) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
+const clock = { value: 0 }; // 炎と火の ゆらぎの時間
+
+// ---- くらい道でも光って見える材質。もとの材質 (手ざわりつき) ごとに、1 回だけ作る ----
+const NOISE = /* glsl */ `
+  float glowHash( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
+  float glowNoise( vec2 p ) {
+    vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );
+    return mix( mix( glowHash( i ), glowHash( i + vec2( 1, 0 ) ), f.x ), mix( glowHash( i + vec2( 0, 1 ) ), glowHash( i + vec2( 1, 1 ) ), f.x ), f.y );
+  }`;
+// paper: すけた和紙。はり合わせの筋・むら・すす・口のまわりの こげ。中の火に近い まん中ほど明るい。
+// 上の胴は y 1.045〜1.865、下の胴は y 0〜0.42 (どちらも blender での高さ)
+const PAPER = /* glsl */ `
+  float glowTop = step( 0.8, vGlowAt.y );
+  float glowMouth = mix( vGlowAt.y / 0.42, 1.0 - ( vGlowAt.y - 1.045 ) / 0.82, glowTop ); // 1 = 口のふち
+  float glowAz = atan( vGlowAt.x, vGlowAt.z );
+  vec2 glowUv = vec2( glowAz * 0.62, vGlowAt.y );
+  float glowBlot = glowNoise( glowUv * 7.0 ) * 0.6 + glowNoise( glowUv * 17.0 + 4.0 ) * 0.4;
+  float glowStreak = glowNoise( vec2( glowUv.x * 62.0, glowUv.y * 5.0 ) );
+  float glowLap = fract( glowAz * 8.0 / 6.28318 + 0.5 + 0.012 * sin( vGlowAt.y * 40.0 ) );
+  float glowSeam = 1.0 - smoothstep( 0.060, 0.068, glowLap ); // 紙が 2 枚 かさなった所
+  float glowEdge = 1.0 - smoothstep( 0.0, 0.010, abs( glowLap - 0.064 ) );
+  diffuseColor.rgb *= ( 0.80 + 0.34 * glowBlot ) * ( 0.93 + 0.14 * glowStreak ) * ( 1.0 - 0.20 * glowSeam ) * ( 1.0 - 0.32 * glowEdge );
+  float glowBurn = smoothstep( 0.78 + 0.20 * glowBlot, 1.02, glowMouth ) * 0.62;
+  float glowSoot = glowTop * smoothstep( 0.42 - 0.35 * glowBlot, -0.05, glowMouth ) * 0.34;
+  diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.045, 0.012, 0.008 ), max( glowBurn, glowSoot ) );`;
+const PAPER_LIGHT = /* glsl */ `
+  float glowCore = pow( saturate( dot( normal, normalize( vViewPosition ) ) ), 1.8 ); // すけて見える、中の火
+  glowCore *= 0.80 + 0.20 * sin( uGlowTime * 5.0 + vGlowAt.y * 7.0 ) * sin( uGlowTime * 3.1 + vGlowAt.x * 5.0 );
+  totalEmissiveRadiance *= diffuseColor.rgb * mix( 0.45, 1.55, glowCore ) + vec3( 0.85, 0.20, 0.02 ) * glowCore * saturate( glowMouth ) * dot( diffuseColor.rgb, vec3( 0.42 ) );`;
+// ink: 筆の かすれ。すじの所だけ、下の紙が見える
+const INK = /* glsl */ `
+  vec2 inkAt = vec2( dot( vGlowAt.xy, vec2( 0.42, 0.90 ) ), dot( vGlowAt.xy, vec2( 0.90, -0.42 ) ) );
+  float inkHair = glowNoise( vec2( inkAt.x * 230.0, inkAt.y * 11.0 ) );
+  float inkDry = smoothstep( 0.56, 0.86, glowNoise( vGlowAt.xy * 13.0 + 7.0 ) );
+  if ( inkHair < 0.36 * inkDry ) discard;
+  diffuseColor.rgb *= 0.75 + 0.5 * inkHair;`;
 const glows = {};
-/** もとの材質に、自分の色の光を足す */
-function glow(material, kind, power) {
-  return (glows[`${kind}${power}`] ??= (() => {
-    const base = material(kind);
+/** もとの材質に、自分の色の光を足す。style: 'paper' | 'ink' | '' */
+function glow(base, power, style = '') {
+  return (glows[`${base.uuid}${power}${style}`] ??= (() => {
     const m = base.clone();
     m.emissive = new Color(0xffffff);
     m.emissiveIntensity = power;
     m.onBeforeCompile = (s, r) => {
       base.onBeforeCompile(s, r);
-      s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= vColor.rgb;');
+      const rich = style === 'ink' || (style === 'paper' && !toyKit().isLite()); // いちばん軽い画質では、紙の もようを はぶく
+      if (!rich) {
+        s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= diffuseColor.rgb;');
+        return;
+      }
+      s.uniforms.uGlowTime = clock;
+      s.vertexShader = s.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vGlowAt;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vGlowAt = position;');
+      s.fragmentShader = s.fragmentShader
+        .replace('#include <common>', `#include <common>\nvarying vec3 vGlowAt; uniform float uGlowTime;${NOISE}`)
+        .replace('#include <color_fragment>', `#include <color_fragment>\n${style === 'ink' ? INK : PAPER}`)
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${style === 'ink' ? 'totalEmissiveRadiance *= diffuseColor.rgb;' : PAPER_LIGHT}`);
     };
-    m.customProgramCacheKey = () => `${base.customProgramCacheKey()}-glow`;
+    m.customProgramCacheKey = () => `${base.customProgramCacheKey()}-glow${style}`;
     return m;
   })());
 }
+let wasLite = null;
+/** 画質が変わったら、光る材質も作りなおす */
+function syncLite() {
+  const lite = toyKit().isLite();
+  if (wasLite !== null && wasLite !== lite) for (const m of Object.values(glows)) m.needsUpdate = true;
+  wasLite = lite;
+}
+
+/** 口の中の炎。3 色に ぬりわけた、めらめら動く 1 枚の面を、まるめて立てる */
+function blaze(radius, height, spread, seed) {
+  const geo = new CylinderGeometry(radius * 1.05, radius * 0.86, height, 28, 1, true, -spread, spread * 2);
+  geo.translate(0, height / 2 - 0.04, 0);
+  const m = new ShaderMaterial({
+    side: DoubleSide,
+    uniforms: { uTime: clock, uPower: { value: 1 }, uSeed: { value: seed }, uWide: { value: radius * spread * 2 } },
+    vertexShader: 'varying vec2 vAt; void main() { vAt = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }',
+    fragmentShader: /* glsl */ `
+      varying vec2 vAt; uniform float uTime, uPower, uSeed, uWide;
+      ${NOISE}
+      void main() {
+        float x = vAt.x * uWide * 7.5 + uSeed, y = vAt.y;
+        float t = uTime * 1.25 + uSeed;
+        x += 0.35 * y * sin( y * 6.0 - uTime * 5.0 + uSeed ); // 上へいくほど なびく
+        float n = glowNoise( vec2( x, y * 2.6 - t * 2.6 ) ) * 0.62 + glowNoise( vec2( x * 2.3 + 9.0, y * 5.0 - t * 4.4 ) ) * 0.38;
+        float lick = pow( abs( sin( x * 1.35 + 0.7 * sin( t * 1.7 + x * 0.4 ) ) ), 0.8 ); // とがった舌
+        float side = smoothstep( 0.0, 0.26, vAt.x ) * smoothstep( 1.0, 0.74, vAt.x );
+        float top = ( 0.36 + 0.62 * lick ) * side * uPower;
+        float f = top - y + ( n - 0.5 ) * 0.62 * ( 0.35 + y );
+        if ( f < 0.0 ) discard;
+        vec3 c = vec3( 0.93, 0.10, 0.01 );
+        c = mix( c, vec3( 1.0, 0.33, 0.02 ), smoothstep( 0.05, 0.08, f ) );
+        c = mix( c, vec3( 1.0, 0.62, 0.06 ), smoothstep( 0.20, 0.24, f ) );
+        c = mix( c, vec3( 1.0, 0.90, 0.42 ), smoothstep( 0.42, 0.47, f ) );
+        gl_FragColor = vec4( c, 1.0 );
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  return new Mesh(geo, m);
+}
+
+/** 口と 頭の上から まいあがる 火の粉 */
+function embers(count) {
+  const m = new InstancedMesh(new OctahedronGeometry(0.012), new MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), count);
+  m.frustumCulled = false;
+  const list = Array.from({ length: count }, (_, i) => ({ p: new Vector3(), v: new Vector3(), age: 9, life: 1, i }));
+  const mat = new Matrix4();
+  const c = new Color();
+  let wait = 0;
+  return {
+    mesh: m,
+    update(dt, rate, wind, from) {
+      wait = Math.min(1.5, wait + dt * rate);
+      for (const e of list) {
+        e.age += dt;
+        if (e.age > e.life && wait >= 1) {
+          wait -= 1;
+          from(e.p);
+          e.v.set((Math.random() - 0.5) * 0.5, 0.45 + Math.random() * 0.6, 0.10 + Math.random() * 0.25);
+          e.age = 0;
+          e.life = 0.7 + Math.random() * 0.8;
+        }
+        e.p.addScaledVector(e.v, dt);
+        e.p.x += 0.5 * Math.sin(e.age * 6 + e.i * 1.7) * dt;
+        e.p.z -= wind * e.age * dt;
+        const q = clamp(1 - e.age / e.life);
+        const k = Math.min(1, q * 1.6);
+        m.setMatrixAt(e.i, mat.makeScale(k, k * 1.5, k).setPosition(e.p));
+        m.setColorAt(e.i, c.setRGB(1, 0.12 + 0.75 * q * q, 0.02 + 0.3 * q ** 4));
+      }
+      m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true;
+    },
+    dispose() { m.geometry.dispose(); m.material.dispose(); m.dispose(); },
+  };
+}
+const halos = {};
 let haloMap;
 /** 明かりの まわりの、ぼんやりした光 */
 function halo(color, size, opacity) {
@@ -44,7 +169,7 @@ function halo(color, size, opacity) {
     g.fillRect(0, 0, 64, 64);
     haloMap = new CanvasTexture(c);
   }
-  const m = (glows[`halo${color}${opacity}`] ??= new SpriteMaterial({ map: haloMap, color, opacity, transparent: true, blending: AdditiveBlending, depthWrite: false, toneMapped: false }));
+  const m = (halos[`${color}${opacity}`] ??= new SpriteMaterial({ map: haloMap, color, opacity, transparent: true, blending: AdditiveBlending, depthWrite: false, toneMapped: false }));
   const s = new Sprite(m);
   s.scale.setScalar(size);
   s.renderOrder = 5; // 地面や空を塗ったあとで重ねる
@@ -92,26 +217,36 @@ function bellows(meshes) {
 }
 
 function rig({ bones, eyeUniforms, geoOf, material, piece }) {
-  const paper = glow(material, 'Leather', 0.42);
-  const fire = glow(material, 'Skin', 1);
-  const soft = [glow(material, 'Skin', 0.31), glow(material, 'Shiny', 0.3)]; // くらい中でも、手足・はっぴ・うちわが しずまないように
-  for (const m of bones.Head.children) if (m.material === material('Leather')) m.material = paper;
-  for (const name of ['Dome', 'Bowl', 'Fire']) bones[name].children.forEach((m) => { if (m.isMesh) Object.assign(m, { material: fire, castShadow: false }); });
+  const paper = glow(material('Leather', 'Head'), 0.42, 'paper');
+  const patch = glow(material('Leather2', 'Head'), 0.421);
+  const throat = glow(material('Throat', 'Dome'), 1);
+  const brows = (glows.brows ??= new MeshBasicMaterial({ vertexColors: true }));
+  const ink = glow(material('Ink', 'Low'), 0.3, 'ink');
+  const special = new Map([[material('Leather', 'Head'), paper], [material('Leather2', 'Head'), patch], [material('Throat', 'Dome'), throat], [material('Flame', 'BlazeL'), brows], [material('Ink', 'Low'), ink]]);
+  const soft = new Set([ink]); // くらい中でも、手足・はっぴ・うちわが しずまないように
+  const lit = (m) => {
+    if (special.has(m)) return special.get(m);
+    if (!m.vertexColors || m.metalness > 0.3) return m; // 目玉と金は そのまま
+    const g = glow(m, 0.31);
+    soft.add(g);
+    return g;
+  };
+  for (const name of ['Dome', 'Bowl', 'BlazeL', 'BlazeR']) bones[name].traverse((m) => { if (m.isMesh) m.castShadow = false; });
 
-  const low = bellows(piece('Low').children.map((m) => ({ geometry: m.geometry, material: m.material === material('Leather') ? paper : m.material })));
+  const low = bellows(piece('Low').children.map((m) => ({ geometry: m.geometry, material: m.material })));
   low.root.position.y = 0.10; // 下の枠の上
   bones.Body.add(low.root);
   low.chain[FOLDS].add(bones.Rim);
   bones.Rim.position.set(0, 0, 0);
 
-  const tongue = createLimb(geoOf('Tongue'), material('Skin'), 9);
+  const tongue = createLimb(geoOf('Tongue'), material('Skin', 'Tongue'), 9);
   tongue.root.rotation.order = 'YXZ';
   tongue.root.position.set(0.16, 0.035, 0.16);
   bones.Rim.add(tongue.root);
 
   // side -1 = 画面の左。うちわを持つ
   const arms = [[-1, 'Grip'], [1, 'Hand']].map(([side, hold]) => {
-    const limb = createLimb(geoOf('Arm'), material('Skin'), 6);
+    const limb = createLimb(geoOf('Arm'), material('Skin', 'Arm'), 6);
     limb.root.rotation.order = 'ZXY';
     limb.root.position.set(side * 0.60, 0.02, 0.02);
     limb.root.add(piece('Sleeve'));
@@ -122,15 +257,21 @@ function rig({ bones, eyeUniforms, geoOf, material, piece }) {
     return { ...limb, side, hand: p };
   });
 
-  bones.Body.parent.traverse((m) => {
-    if (m.isMesh && m.material !== paper && m.material !== fire) m.material = { [material('Skin').uuid]: soft[0], [material('Shiny').uuid]: soft[1] }[m.material.uuid] ?? m.material;
-  });
+  bones.Body.parent.traverse((m) => { if (m.isMesh) m.material = lit(m.material); });
+  // 炎は、おくの大きい火と、手前の小さい火の 2 枚
+  const fires = [blaze(0.40, 0.46, 1.45, 0.0), blaze(0.20, 0.36, 1.5, 5.3)];
+  fires[1].position.z = 0.06;
+  bones.Fire.add(...fires);
+  const dust = embers(20);
+  bones.Body.add(dust.mesh);
 
-  const st = { time: 0, hop: 0, run: 0, roar: 0, up: 0, slam: 0, dizzy: 0, kind: 0, stuck: 0, size: 1, speed: 0, jaw: 0.2 };
+  const st = { time: 0, hop: 0, run: 0, roar: 0, up: 0, slam: 0, dizzy: 0, kind: 0, stuck: 0, size: 1, speed: 0, jaw: 0.2, wind: 0, last: '', level: 0, light: 1, lag: 0, lagV: 0, flap: 0, flapV: 0 };
 
-  function act(dt, { walk = 0, roar = 0, raise = 0, slam = false, throwing = false, hurt = 0, dizzy = false, kind = false, stuck = 0 }) {
+  function act(dt, { walk = 0, roar = 0, raise = 0, slam = false, throwing = false, hurt = 0, dizzy = false, kind = false, stuck = 0, enter = 1, windup = 0, next = '', level = 0 }) {
     st.time += dt;
     const t = st.time;
+    clock.value = t;
+    syncLite();
     st.run = near(st.run, dizzy ? 0 : Math.min(1, Math.abs(walk) / 3), 7, dt);
     st.roar = near(st.roar, roar, 8, dt);
     st.up = near(st.up, raise, 12, dt);
@@ -138,9 +279,24 @@ function rig({ bones, eyeUniforms, geoOf, material, piece }) {
     st.dizzy = near(st.dizzy, dizzy ? 1 : 0, 10, dt);
     st.kind = near(st.kind, kind ? 1 : 0, 6, dt);
     st.stuck = near(st.stuck, kind ? 1 : stuck, 5, dt);
+    if (windup > 0) st.last = next;
+    st.wind = near(st.wind, windup, windup > st.wind ? 9 : 16, dt);
+    st.level = near(st.level, kind ? 0 : level, 4, dt);
     const { dizzy: d, kind: k, run } = st;
     const open = Math.max(d, k, hurt);
     const toss = Math.sin(st.slam * Math.PI);
+    const wind = st.wind * (1 - d) * (1 - k);
+    const spit = st.last === 'mover'; // 火の玉は、口から はく
+    const sling = st.last === 'low'; // 火の列は、手で なげる
+    const puff = spit ? wind : 0; // 息をすいこむ
+    const blow = spit ? toss : 0;
+    const back = sling ? wind : 0; // 手を うしろへ引く
+    const cast = sling ? toss : 0;
+    const panic = st.level * 0.5 * (1 - d); // 明かりを とりもどされて、あせる
+    // 登場: たたまれた ちょうちんが、火がともって びよーんと のびる
+    const kindle = ease(enter, 0.15, 0.35);
+    const spring = ease(enter, 0.38, 0.46);
+    const show = Math.sin(clamp((enter - 0.42) / 0.58) * Math.PI);
 
     // ---- 1 本足で はねる。地面にいるあいだ、足は道といっしょに うしろへ流れる ----
     const rate = 1.7 + Math.min(1.5, Math.abs(walk) * 0.17); // 1 秒に はねる回数
@@ -168,20 +324,28 @@ function rig({ bones, eyeUniforms, geoOf, material, piece }) {
     bones.Leg.rotation.set(-Math.atan2(footZ, dy), 0, -Math.atan2(sway, dy));
 
     // ---- じゃばら。ばねで おくれて のびちぢみする ----
-    const want = 1.14 + 0.30 * air * run - 0.42 * press * run + 0.05 * Math.sin(t * 3) + 0.85 * st.up - 0.55 * toss * (1 - st.up) + 0.22 * st.roar - 0.35 * hurt + d * (0.10 + 0.22 * Math.sin(t * 5)) + 0.10 * k * Math.sin(t * 6);
+    const want = 1.14 + 0.30 * air * run - 0.42 * press * run + 0.05 * Math.sin(t * 3) + 0.85 * st.up - (spit ? 0.10 : 0.45) * toss * (1 - st.up) + 0.22 * st.roar - 0.35 * hurt - 0.62 * (1 - spring) + 0.22 * show + 0.02 * puff * Math.sin(t * 40) + 0.38 * puff + 0.10 * back - 0.05 * panic + d * (0.10 + 0.22 * Math.sin(t * 5)) + 0.10 * k * Math.sin(t * 6);
     const h = Math.min(dt, 0.033);
     st.speed += ((want - st.size) * 260 - st.speed * 15) * h;
     st.size = Math.min(2.1, Math.max(0.42, st.size + st.speed * h));
-    low.set(st.size, 0.38 * st.jaw + 0.06 + 0.08 * run + 0.10 * st.roar - 0.14 * st.up + 0.25 * toss - 0.30 * hurt, 0.05 * Math.sin(t * 1.9) + 0.34 * d * (1 - k) * Math.sin(t * 3.1) + 0.12 * k * Math.sin(t * 4));
+    low.set(st.size, 0.38 * st.jaw * spring + 0.06 + 0.08 * run + 0.10 * st.roar - 0.14 * st.up + (spit ? 0.10 : 0.25) * toss - 0.30 * hurt - 0.30 * puff + 0.12 * blow - 0.12 * back + 0.20 * k * Math.max(0, Math.sin(t * 2.2)), 0.05 * Math.sin(t * 1.9) + 0.34 * d * (1 - k) * Math.sin(t * 3.1) + 0.12 * k * Math.sin(t * 4) + 0.10 * back - 0.16 * cast + 0.012 * panic * Math.sin(t * 33));
+    st.lag = near(st.lag, 0.38 * back - 0.55 * cast, cast > 0.1 ? 20 : 9, dt); // 体を ひねって ためる
+    bones.Body.rotation.y += st.lag;
 
     // ---- 口と舌 ----
     const chew = 0.03 * Math.sin(t * 6.3);
-    st.jaw = near(st.jaw, mix(0.27 + 0.20 * st.roar + 0.20 * st.up + 0.18 * toss + 0.10 * air * run + chew, 0.24 + 0.03 * Math.sin(t * 5), Math.max(d, k)), 16, dt);
+    st.jaw = near(st.jaw, (1 - 0.72 * puff) * spring * mix(0.27 + 0.34 * blow + 0.16 * show + 0.20 * st.roar + 0.20 * st.up + 0.18 * toss + 0.10 * air * run + chew, 0.24 + 0.03 * Math.sin(t * 5), Math.max(d, k)), 16, dt);
     bones.Head.rotation.set(-st.jaw, 0, 0.05 * Math.sin(t * 2.3) + 0.10 * d * Math.sin(t * 4.1));
-    bones.Fire.scale.set(1, (0.86 + 0.14 * Math.sin(t * 17) + 0.06 * Math.sin(t * 29) + 0.5 * st.jaw) * mix(1, 0.7, st.stuck), 1);
+    const sputter = panic > 0.4 && Math.sin(t * 7.3) * Math.sin(t * 3.1) > 0.55 ? 0.45 : 1; // 火が きえかかる
+    st.light = near(st.light, kindle * sputter, 22, dt);
+    const roarFire = (0.80 + 0.10 * Math.sin(t * 9) * Math.sin(t * 5.7) + 0.55 * st.jaw + 0.45 * puff + 0.85 * blow + 0.25 * show) * mix(1, 0.62, st.stuck) * st.light;
+    fires[0].material.uniforms.uPower.value = 0.86 * roarFire;
+    fires[1].material.uniforms.uPower.value = 1.05 * roarFire;
+    bones.Fire.scale.set(1, 1 + 0.5 * blow, 1 + 0.35 * blow);
     const wag = Math.sin(t * 4.2);
-    tongue.root.rotation.set((80 - 14 * st.roar - 8 * st.up) * D, (13 + 7 * wag * (1 - d)) * D, 0);
+    tongue.root.rotation.set((80 - 14 * st.roar - 8 * st.up + 6 * puff - 16 * blow) * D, (13 + 7 * wag * (1 - d)) * D, 0);
     const droop = [0, 0, 0, 10, 22, 22, 6, -14, -22]; // 口のふちを こえて たれ、先が くるんと上がる
+    tongue.root.scale.setScalar(Math.max(0.01, spring * (1 - 0.55 * puff) * (1 + 0.12 * blow)));
     tongue.bones.forEach((b, j) => b.rotation.set(
       j ? (mix(droop[j], j > 3 ? 15 : droop[j], d) - (st.roar + st.up) * 9 * (j > 2) + (5 + 4 * st.roar) * Math.sin(t * 5.2 - j * 0.8)) * D : 0, 0,
       j ? (3.5 * wag + 4 * Math.sin(t * 4.2 - j * 0.6)) * D * (1 - 0.6 * d) : 0,
@@ -191,30 +355,44 @@ function rig({ bones, eyeUniforms, geoOf, material, piece }) {
     for (const a of arms) {
       const fan = a.side < 0;
       const wave = Math.sin(t * 3.1 + a.side);
-      const lift = Math.max(st.up, 0.75 * st.roar, k);
-      const out = mix(fan ? 72 : 88, fan ? 44 : 40, lift) + 5 * wave - 9 * air * run + 7 * press * run + 24 * d + 20 * toss; // 0 = 真上、90 = 真横
-      a.root.rotation.set((14 + 16 * st.roar - 10 * st.up + 46 * toss) * D, 0, -a.side * out * D);
-      a.bones.forEach((b, j) => b.rotation.set(j > 2 ? 7 * D : 0, 0, j > 1 ? a.side * (mix(fan ? 13 : 17, 5, lift) + 2 * Math.sin(t * 3.4 - j * 0.7) + (fan ? 0 : 8 * k * Math.sin(t * 9)) - 12 * d) * D : 0));
-      a.hand.rotation.set(fan ? -0.62 + (0.10 + 0.34 * k) * Math.sin(t * (4 + 5 * k)) : -0.25, fan ? 0.22 * Math.sin(t * 4 + 1) : 0, 0);
+      const lift = Math.max(st.up, 0.75 * st.roar, k, 0.9 * show, fan ? 0 : 0.8 * back);
+      const pull = fan ? -0.4 : 1; // 投げるのは 画面の右の手
+      const fear = panic * Math.sin(t * 17 + a.side);
+      const out = mix(fan ? 72 : 88, fan ? 44 : 40, lift) + 5 * wave - 9 * air * run + 7 * press * run + 24 * d + 20 * toss * (1 - cast) + 46 * (1 - spring) + 2.5 * fear; // 0 = 真上、90 = 真横
+      a.root.rotation.set((14 + 16 * st.roar - 10 * st.up + 46 * toss * (sling ? 0 : 1) - 46 * back * pull + 74 * cast * pull - 16 * puff + 30 * blow) * D, 0, -a.side * out * D);
+      a.bones.forEach((b, j) => b.rotation.set((j > 2 ? 7 - 16 * back * pull + 10 * cast * pull : 0) * D, 0, j > 1 ? a.side * (mix(fan ? 13 : 17, 5, lift) + 2 * Math.sin(t * 3.4 - j * 0.7) + (fan ? 0 : 8 * k * Math.sin(t * 9)) - 12 * d) * D : 0));
+      a.hand.rotation.set(fan ? -0.62 + (0.10 + 0.34 * k + 0.16 * panic) * Math.sin(t * (4 + 5 * k + 5 * panic)) - 0.4 * back : -0.25, fan ? 0.22 * Math.sin(t * 4 + 1) : 0, 0);
     }
 
     // ---- 顔 ----
     for (const [s, name] of [[-1, 'L'], [1, 'R']]) {
       const blink = open < 0.1 && Math.sin(t * 0.9) > 0.997 ? 1 : 0;
-      bones[`Lid${name}`].rotation.set(mix(mix(face.lid[0], -1.25, open), 0.5, blink), 0, s * face.lid[1] * (1 - open));
+      const squint = 0.24 * wind - 0.22 * toss - 0.30 * panic * (s > 0 ? 0.6 : 0.2);
+      bones[`Lid${name}`].rotation.set(mix(mix(face.lid[0] + squint, -1.25, open), 0.5, Math.max(blink, 1 - ease(enter, 0.34, 0.44))), 0, s * face.lid[1] * (1 - open));
       const brow = bones[`Brow${name}`];
-      brow.rotation.z = s * mix(face.brow[0], -0.25, open);
-      brow.position.y = brow.userData.rest.y - mix(face.brow[1], -0.03, open);
+      brow.rotation.z = s * mix(face.brow[0] + 0.10 * wind - 0.22 * panic, -0.25, open);
+      brow.position.y = brow.userData.rest.y - mix(face.brow[1], -0.03, open) + 0.03 * toss - 0.012 * wind;
+      const hot = (0.80 + 0.45 * wind + 0.35 * st.roar + 0.30 * show + 0.10 * Math.sin(t * 15 + s) + 0.07 * Math.sin(t * 27 + s * 2)) * mix(1, 0.30, st.stuck) * st.light * (1 - 0.5 * d); // まゆの火。負けが近いほど、くすぶる
+      bones[`Blaze${name}`].scale.set(1, Math.max(0.01, hot), 1);
+      bones[`Blaze${name}`].rotation.set(-0.25 * run, 0, 0.10 * Math.sin(t * 8 + s) - brow.rotation.z * 0.35);
     }
     eyeUniforms.uEyeMood.value.set(k, Math.max(hurt * (1 - d), 0.3) * (1 - k) * (1 - d), d * (1 - k));
     eyeUniforms.uSpin.value = (t * 0.9) % 1;
 
-    // すいとった明かり。町に もどるほど、体の光が よわくなる
-    paper.emissiveIntensity = mix(0.85, 0.12, st.stuck) * (1 + 0.10 * Math.sin(t * 11) * Math.sin(t * 7));
-    fire.emissiveIntensity = mix(1.1, 0.45, st.stuck);
-    for (const m of soft) m.emissiveIntensity = mix(0.55, 0.10, st.stuck);
+    // すいとった明かり。町に もどるほど、体の光が よわくなる。負けたあとは、おだやかな明かりが ともる
+    const flick = 1 + 0.10 * Math.sin(t * 11) * Math.sin(t * 7) + 0.05 * Math.sin(t * 23);
+    const power = mix(mix(1, 0.30, st.stuck), 0.55, k) * st.light;
+    paper.emissiveIntensity = (1.65 * power + 0.35 * blow + 0.25 * puff) * flick;
+    patch.emissiveIntensity = 0.70 * power * flick;
+    throat.emissiveIntensity = (1.15 * power + 0.4 * blow) * flick + 0.10;
+    brows.color.setScalar(mix(0.55, 1.15, Math.max(power, wind)));
+    for (const m of soft) m.emissiveIntensity = mix(0.62, 0.20, st.stuck) * mix(0.5, 1, st.light);
+    dust.update(Math.min(dt, 0.033), (8 + 22 * puff + 60 * blow + 10 * show) * st.light * mix(1, 0.4, st.stuck), 1.2 * run, (p) => {
+      if (Math.random() < 0.7) p.set((Math.random() - 0.5) * 0.7, 0.10 + LONG * st.size, 0.42);
+      else p.set((Math.random() - 0.5) * 0.3, 0.10 + LONG * st.size + 0.98, 0.05);
+    });
   }
-  act.dispose = () => { low.dispose(); tongue.dispose(); arms.forEach((a) => a.dispose()); };
+  act.dispose = () => { low.dispose(); tongue.dispose(); arms.forEach((a) => a.dispose()); dust.dispose(); fires.forEach((f) => { f.geometry.dispose(); f.material.dispose(); }); };
   return act;
 }
 
@@ -222,7 +400,7 @@ function rig({ bones, eyeUniforms, geoOf, material, piece }) {
 
 /** 部品をまとめる。肌 (Skin) は power の強さで光る。ほかの材質の部品は「名前 + 材質」で入っている */
 function gather({ geoOf, material }, name, power, kinds = ['Shiny']) {
-  return new Group().add(solid(geoOf(name), glow(material, 'Skin', power)), ...kinds.map((k) => solid(geoOf(name + k), material(k))));
+  return new Group().add(solid(geoOf(name), glow(material('Skin', name), power)), ...kinds.map((k) => solid(geoOf(name + k), material(k, name + k))));
 }
 
 /** さわる ちょうちん。あたたかい黄色に光って、ゆっくりまわる */
@@ -270,7 +448,7 @@ function wall(kit) {
 /** とんでくる火の玉。まわりの炎が ゆらめく */
 function orb(kit) {
   const body = new Group().add(gather(kit, 'Orb', 1.0));
-  const mat = glow(kit.material, 'Skin', 1.0);
+  const mat = glow(kit.material('Skin', 'Lick'), 1.0);
   // [横への かたむき, うしろへの かたむき, 大きさ]
   const licks = [[0, -0.25, 1.0], [-0.55, -0.35, 0.86], [0.55, -0.35, 0.86], [-1.15, -0.5, 0.66], [1.15, -0.5, 0.66], [-0.3, -0.95, 0.95], [0.3, -0.95, 0.95], [0, -1.5, 0.9]].map(([side, back, size], i) => {
     const m = solid(kit.geoOf('Lick'), mat);
@@ -301,9 +479,13 @@ function orb(kit) {
 
 export default {
   url: new URL('../models/boss_festival.glb', import.meta.url).href,
-  surface: { Skin: 'skin', Dome_Skin: 'paper', Low_Skin: 'paper', Head_Skin: 'paper', Body_Shiny: 'cotton', Sleeve_Skin: 'cotton', Foot_Shiny: 'wood', Wall_Skin: 'stone', Gold: 'metal' },
+  surface: {
+    Leather: ['paper', { size: 0.8, depth: 1.3 }], Leather2: ['paper', { size: 0.5, depth: 1.2 }], Paper: ['paper', { size: 0.7 }], Lamp_Skin: ['paper', { size: 1.6 }],
+    Cotton: ['cotton', { size: 0.8, depth: 0.9 }], Wood: ['wood', { size: 0.6 }], Lacq: ['enamel', { size: 0.6, depth: 0.6 }], Tongue_Skin: ['wet', { size: 0.5, depth: 0.5 }],
+    Arm_Skin: 'skin', Hand_Skin: 'skin', Grip_Skin: 'skin', Leg_Skin: 'skin', Foot_Skin: 'skin', Wall_Skin: ['stone', { size: 3 }], Gold: ['metal', { size: 0.7, depth: 0.7 }],
+  },
   sway: 0.8,
-  dim: 0.3,
+  dim: 0.42,
   bones,
   glow: 0xff6a2a,
   eye: { r: 0.178, tilt: 0.087, glint: '0.13' },

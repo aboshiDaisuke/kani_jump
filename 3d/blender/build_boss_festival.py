@@ -24,6 +24,7 @@ RED, DEEP, HOT = srgb(0xE3281C), srgb(0x8E1218), srgb(0xFF6A1E)
 BLACK, GOLD, CREAM = srgb(0x1B181E), srgb(0xFFC44A), srgb(0xFBF1DC)
 NAVY, NAVY_D, SKIN = srgb(0x24408C), srgb(0x101C44), srgb(0xF2B48A)
 TOOTH, INK, WOOD = srgb(0xFFFBEF), srgb(0x14101A), srgb(0xC98A4C)
+BAMBOO, SCORCH = srgb(0xD9A85A), srgb(0x3A0D08)
 mix = lambda a, c, t: tuple(np.array(a) * (1 - t) + np.array(c) * t)
 clamp = lambda v: min(1.0, max(0.0, v))
 D = math.pi / 180
@@ -40,7 +41,7 @@ def around(tree, az, y, out=0.0):
     return g(hit) + d * out
 
 
-def paper(name, env, y0, y1, ribs, color, amp=0.024, seg=60):
+def paper(name, env, y0, y1, ribs, color, amp=0.024, seg=60, dent=0.0):
     """骨の段が見える紙の胴。env(y) → 半径"""
     prof = []
     for i in range(ribs):
@@ -50,6 +51,14 @@ def paper(name, env, y0, y1, ribs, color, amp=0.024, seg=60):
     prof.append((env(y1), y1))
     o = lathe(name, O, prof, seg, mats["Felt"], RED)
     step = (y1 - y0) / ribs
+    if dent:  # 骨と骨のあいだの紙の、へこみと しわ
+        def push(p):
+            k = ((p[1] - y0) / step) % 1
+            r = math.hypot(p[0], p[2])
+            a = math.atan2(p[0], p[2])
+            q = (speckle(p, 4.5, 3.0) * 0.9 + 0.5 * speckle((math.cos(a) * 9, p[1] * 5, math.sin(a) * 9), 1.0, 8.0)) * dent * math.sin(math.pi * k) ** 0.7
+            return p * ((r + q) / r, 1, (r + q) / r)
+        reshape(o, push)
 
     def c(p):
         k = ((p[1] - y0) / step) % 1
@@ -61,13 +70,13 @@ def paper(name, env, y0, y1, ribs, color, amp=0.024, seg=60):
 FONTS = {}
 
 
-def brush(bn, kind, s, size, place, color, font="WeibeiTC-Bold.otf", cuts=11):
+def brush(bn, kind, s, size, place, color, font="WeibeiTC-Bold.otf", cuts=11, fat=0.0):
     """筆文字を、細かく切って面にそわせる。place(x, y) → 表面の点。面は place の右・上から決まる向きを おもてにする"""
     if font not in FONTS:
         hit = glob.glob(f"/System/Library/AssetsV2/com_apple_MobileAsset_Font*/*/AssetData/{font}")
         FONTS[font] = bpy.data.fonts.load(hit[0] if hit else "/System/Library/Fonts/ヒラギノ角ゴシック W9.ttc")
     c = bpy.data.curves.new("t", "FONT")
-    c.body, c.font, c.size, c.resolution_u = s, FONTS[font], 1, 3
+    c.body, c.font, c.size, c.resolution_u, c.offset = s, FONTS[font], 1, 3, fat
     o = bpy.data.objects.new("t", c)
     bpy.context.scene.collection.objects.link(o)
     bpy.ops.object.select_all(action="DESELECT")
@@ -103,6 +112,73 @@ def brush(bn, kind, s, size, place, color, font="WeibeiTC-Bold.otf", cuts=11):
     return put(bn, kind, paint(o, color))
 
 
+def outside(o, center=(0, 0, 0)):
+    """面を、軸の外がわへ向ける"""
+    if sum((np.array(g(p.normal)) * (np.array(g(p.center)) - center) * (1, 0, 1)).sum() * p.area for p in o.data.polygons) < 0:
+        o.data.flip_normals()
+    box_uv(o, FELT_SIZE)
+    return o
+
+
+def tear(bn, tree, az, y, w, h, rib, seed):
+    """紙の やぶれ。中の火が見え、竹の骨が 1 本わたる。まわりの紙は めくれて、ふちが こげている"""
+    n = 15
+    rnd = np.random.default_rng(seed)
+    far = 1 + rnd.uniform(-0.28, 0.22, n)
+    r0 = float(np.linalg.norm(around(tree, az, y) * (1, 0, 1)))
+    at = lambda u, v, out: around(tree, az + u / r0 / D, y + v, out)
+    edge = [(math.sin(i / n * 2 * math.pi) * w * far[i], math.cos(i / n * 2 * math.pi) * h * far[i]) for i in range(n)]
+    vs, fs = [at(0, 0, 0.012)], []
+    for k in (0.35, 0.7, 1.0):
+        vs += [at(u * k, v * k, 0.012 if k < 1 else 0.004) for u, v in edge]
+    fs += [(0, 1 + i, 1 + (i + 1) % n) for i in range(n)] + [(1 + k * n + i, 1 + (k + 1) * n + i, 1 + (k + 1) * n + (i + 1) % n, 1 + k * n + (i + 1) % n) for k in range(2) for i in range(n)]
+    o = outside(new_object("hole", vs, fs, mats["Felt"]))
+    c = np.array(vs[0])
+    put(bn, "Throat", paint(o, lambda p: mix(srgb(0xFFE07A), srgb(0xE0500C), clamp(np.linalg.norm(p - c) / (0.95 * min(w, h))) ** 1.5)))
+    ring_ = [at(u * 1.03, v * 1.03, 0.006) for u, v in edge]
+    put(bn, "Cotton", tube("burnt", O, ring_, 0.0085, mats["Felt"], SCORCH, nv=5, close=True))
+    for i in range(n):  # めくれた紙
+        if rnd.random() < 0.35:
+            continue
+        (u0, v0), (u1, v1) = edge[i], edge[(i + 1) % n]
+        m, k = np.array(((u0 + u1) / 2, (v0 + v1) / 2)), rnd.uniform(0.30, 0.62)
+        a, e = at(u0 * 1.02, v0 * 1.02, 0.007), at(u1 * 1.02, v1 * 1.02, 0.007)
+        mid0, mid1 = at(u0 * (1 + k * 0.4) * 0.6 + m[0] * 0.44, v0 * (1 + k * 0.4) * 0.6 + m[1] * 0.44, 0.034), at(u1 * (1 + k * 0.4) * 0.6 + m[0] * 0.44, v1 * (1 + k * 0.4) * 0.6 + m[1] * 0.44, 0.034)
+        tip = at(m[0] * (1 + k), m[1] * (1 + k), 0.030)
+        o = outside(new_object("flap", [a, e, mid1, mid0, tip], [(0, 1, 2, 3), (3, 2, 4)], mats["Felt"]))
+        put(bn, "Cotton", paint(o, lambda p, a=a, e=e: mix(SCORCH, srgb(0xF6A06A), clamp(np.linalg.norm(p - (a + e) / 2) / 0.030))))
+    q = np.linspace(-1.04, 1.04, 7)
+    put(bn, "Wood", tube("rib", O, [at(w * t, rib - y, 0.022) for t in q], 0.0080, mats["Felt"], BAMBOO, nv=6))
+
+
+def patch(bn, tree, az, y, w, h, roll, color, thread, seed):
+    """上から はった、あて紙。ふちは ちぎれていて、糸で とめてある"""
+    rnd = np.random.default_rng(seed)
+    r0 = float(np.linalg.norm(around(tree, az, y) * (1, 0, 1)))
+
+    def at(u, v, out):
+        u, v = u * math.cos(roll) - v * math.sin(roll), u * math.sin(roll) + v * math.cos(roll)
+        return around(tree, az + u / r0 / D, y + v, out)
+    ln = min(0.020, 0.26 * min(w, h))
+    nu, nv = 9, 9
+    vs = []
+    for i in range(nu):
+        for j in range(nv):
+            u, v = i / (nu - 1) * 2 - 1, j / (nv - 1) * 2 - 1
+            k = 1 + rnd.uniform(-0.07, 0.07) * (abs(u) == 1 or abs(v) == 1)
+            vs.append(at(u * w * k, v * h * k, 0.009 if max(abs(u), abs(v)) < 1 else 0.003))
+    o = outside(new_object("patch", vs, grid_faces(nu, nv), mats["Felt"]))
+    c = at(0, 0, 0)
+    put(bn, "Leather2", paint(o, lambda p: mix(color, tuple(np.array(color) * 0.62), clamp(np.linalg.norm(p - c) / math.hypot(w, h) - 0.35 + 0.35 * speckle(p, 14)))))
+    for a, e in (((-1, -1), (1, -1)), ((1, -1), (1, 1)), ((1, 1), (-1, 1)), ((-1, 1), (-1, -1))):
+        m = max(2, round(math.hypot((e[0] - a[0]) * w, (e[1] - a[1]) * h) / 0.055))
+        for i in range(m):
+            t = (i + 0.5) / m
+            u, v = (a[0] + (e[0] - a[0]) * t) * 0.93, (a[1] + (e[1] - a[1]) * t) * 0.93
+            n = np.array((a[0] + e[0], a[1] + e[1])) / 2
+            put(bn, "Cotton", tube("st", O, [at(u * w - n[0] * ln, v * h - n[1] * ln, 0.013), at(u * w, v * h, 0.016), at(u * w + n[0] * ln, v * h + n[1] * ln, 0.009)], 0.0055, mats["Felt"], thread, nv=5))
+
+
 def ring(bn, kind, r, y, w, color, n=40, flat=1.0, at=O, nv=6):
     return put(bn, kind, tube("ring", at, [(math.sin(a) * r, y, math.cos(a) * r) for a in np.linspace(0, 2 * math.pi, n, endpoint=False)], w, mats["Felt"], color, nv=nv, close=True, flat=flat, up=(0, 1, 0)))
 
@@ -110,7 +186,7 @@ def ring(bn, kind, r, y, w, color, n=40, flat=1.0, at=O, nv=6):
 def frame(bn, y, h, r, way):
     """黒塗りに金の ふちどりの枠"""
     prof = [(0, y), (r - 0.02, y), (r, y + 0.018), (r, y + h - 0.018), (r - 0.02, y + h), (r - 0.12, y + h + 0.012 * way), (0, y + h + 0.012 * way)]
-    put(bn, "Shiny", lathe("frame", O, prof, 48, mats["Felt"], BLACK, closed=True))
+    put(bn, "Lacq", lathe("frame", O, prof, 48, mats["Felt"], BLACK, closed=True))
     for q in (y + 0.020, y + h - 0.020):
         ring(bn, "Gold", r + 0.002, q, 0.013, GOLD)
     for i in range(12):
@@ -120,11 +196,13 @@ def frame(bn, y, h, r, way):
 
 def teeth(bn, tree_r, y, way, list_):
     """口のふちの歯。way: -1 = 下向き。list_: (向き, 長さ, 半分の幅)"""
-    for az, long, half in list_:
+    for i, (az, long, half) in enumerate(list_):
         d = np.array((math.sin(az * D), 0, math.cos(az * D)))
         q = np.linspace(0, 1, 7)
         path = [d * (tree_r - 0.02 * t) + (0, y + way * (long * t - 0.012), 0) for t in q]
-        put(bn, "Shiny", tube("tooth", O, path, half * (1 - q) ** 0.72 + 0.003, mats["Felt"], TOOTH, nv=9, flat=0.42, up=tuple(d)))
+        root = path[0]
+        o = tube("tooth", O, path, half * (1 - q) ** 0.72 + 0.003, mats["Felt"], TOOTH, nv=9, flat=0.42, up=tuple(d))
+        put(bn, "Shiny", paint(o, lambda p, root=root, long=long: mix(srgb(0xE8A94E), TOOTH, clamp(np.linalg.norm(p - root) / long * 2.2 - 0.1))))
 
 
 def drop(t, r):
@@ -146,17 +224,62 @@ env_u = lambda y: float(np.interp(y, ENV_U[:, 1], ENV_U[:, 0]))
 env_l = lambda y: float(np.interp(y, ENV_L[:, 1], ENV_L[:, 0]))
 
 
+def make_eyes(tree, x=0.222, y=1.425, r=0.178):
+    """目。まぶたも ちょうちんの じゃばら。まゆは、炭になって もえている"""
+    for s, k in ((-1, "L"), (1, "R")):
+        e = on(tree, s * x, y) * (1, 0, 1) + (0, y, -r * 0.22)
+        bone("Lid" + k, e)
+        c = bone("Brow" + k, e + (0, r * 1.30, r * 0.2))
+        nu, folds = 28, 5
+        qs = [(i + t) / folds * math.pi * 0.62 for i in range(folds) for t in (0, 0.22, 0.5, 0.78)] + [math.pi * 0.62]
+        fold = lambda q: abs(math.sin(q / (math.pi * 0.62) * folds * math.pi)) ** 0.6
+        vs = []
+        for i in range(nu):
+            for q in qs:
+                a = math.pi * i / (nu - 1)
+                vs.append(e + r * (1.070 + 0.075 * fold(q) * math.sin(a)) * np.array((-math.cos(a), math.sin(a) * math.sin(q), math.sin(a) * math.cos(q))))
+        o = new_object("lid", vs, grid_faces(nu, len(qs)), mats["Felt"])
+        t = o.modifiers.new("t", "SOLIDIFY")
+        t.thickness, t.offset = 0.016, 0
+        apply_modifiers(o)
+        outward(o)
+        o.data.shade_smooth()
+        box_uv(o, FELT_SIZE)
+
+        def lid(p):
+            q = math.atan2(p[1] - e[1], max(1e-4, p[2] - e[2]))
+            return mix(tuple(np.array(DEEP) * 0.30), mix(srgb(0xC22018), DEEP, clamp(q / 1.6)), clamp(fold(q) * 1.6))
+        put("Lid" + k, "Leather2", paint(o, lid))
+        n = 26  # まつげの線は、こげた紙のふち。太さが ふぞろい
+        put("Lid" + k, "Shiny", tube("lash", O, [e + r * 1.095 * np.array((-math.cos(a), 0, math.sin(a))) for a in np.linspace(0.04, math.pi - 0.04, n)], [0.019 + 0.005 * math.sin(i * 2.4) for i in range(n)], mats["Felt"], INK, nv=7))
+        # 目の下の 墨の くま
+        for q, w, a0, a1 in ((1.16, 0.017, 200, 330), (1.42, 0.012, 215, 312)):
+            line = [on(tree, e[0] + s * math.cos(a * D) * r * q, e[1] + math.sin(a * D) * r * q * 0.92, 0.005) for a in np.linspace(a0, a1, 16)]
+            put("Head", "Ink", tube("kuma", O, line, w * np.sin(np.linspace(0.12, math.pi - 0.12, 16)) ** 0.8 + 0.001, mats["Felt"], INK, nv=6, flat=0.35, up=(0, 0, 1)))
+        # まゆ: ごつごつした炭
+        z = lambda dx: on(tree, c[0] + dx, c[1])[2] - c[2]
+        path = spline([c + (-s * 0.150, -0.032, max(0.05, z(-s * 0.150) + 0.03)), c + (-s * 0.02, 0.020, max(0.05, z(0) + 0.040)), c + (s * 0.165, 0.016, z(s * 0.165) + 0.025)], 15)
+        w = 0.070 * np.linspace(1, 0.62, 15) * np.sin(np.linspace(0.55, 2.95, 15)) ** 0.8 + 0.004
+        o = tube("brow", O, path, w, mats["Felt"], INK, nv=12, flat=0.66, up=(0, 0, 1))
+        reshape(o, lambda p: p + 0.010 * np.array([speckle(p, 22, i * 5.0) for i in range(3)]))
+        put("Brow" + k, "Shiny", paint(o, lambda p: mix(INK, srgb(0xFF5A10), clamp(speckle(p, 30, 2.0) * 3.2 - 0.9) * clamp((p[1] - c[1] + 0.02) / 0.05))))
+        bone("Blaze" + k, c)
+        for i, (t, tall, wide) in enumerate(((0.22, 0.12, 0.034), (0.36, 0.17, 0.042), (0.51, 0.14, 0.040), (0.66, 0.185, 0.040), (0.80, 0.135, 0.032), (0.90, 0.090, 0.022))):
+            q = path[min(14, int(t * 14))]
+            flame("Blaze" + k, "Flame", q + (0, -0.004, -0.010), wide, tall, lambda t, p: mix(srgb(0xFFE060), mix(srgb(0xFFA014), srgb(0xF04A04), clamp(t * 1.8 - 0.6)), clamp(t * 2.8 - 0.2)), (s * 0.07, -0.02), 9, 9, 0.7)
+
+
 def make_head():
     bone("Body", (0, 0.50, 0))
     bone("Rim", (0, RIM, 0))
     bone("Head", (0, 1.045, -0.60))  # 口の おくの ちょうつがい
-    up = paper("up", env_u, 1.045, 1.865, 9, lambda y: mix(HOT, RED, clamp((y - 1.03) / 0.30)) if y < 1.4 else mix(RED, DEEP, clamp((y - 1.5) / 0.6)))
+    up = paper("up", env_u, 1.045, 1.865, 9, lambda y: mix(HOT, RED, clamp((y - 1.03) / 0.30)) if y < 1.4 else mix(RED, DEEP, clamp((y - 1.5) / 0.6)), seg=84, dent=0.013)
     tree = bvh_of([up])
     put("Head", "Leather", up)
     frame("Head", 1.845, 0.115, 0.385, 1)
     put("Head", "Shiny", tube("handle", O, spline([(-0.235, 1.95, 0), (-0.215, 2.05, 0), (0, 2.125, 0), (0.215, 2.05, 0), (0.235, 1.95, 0)], 28), 0.026, mats["Felt"], BLACK, nv=12))
     put("Head", "Gold", ball("knob", O, (0, 2.135, 0), (0.052, 0.050, 0.052), mats["Felt"], GOLD, 14, 8))
-    eyelids(tree, 0.222, 1.425, 0.178, DEEP, INK, "Shiny", INK, sink=0.22, brow=0.076)
+    make_eyes(tree)
 
     # 口のふち・歯・中の炎
     lip = srgb(0x5E0A12)
@@ -166,18 +289,22 @@ def make_head():
     teeth("Rim", 0.606, RIM, 1, [(az, 0.055 + 0.050 * math.cos(az * D), 0.062) for az in (-74, -58, -41, -24, -7, 48, 63, 78)])
     y0 = 1.045
     bone("Dome", pivots["Head"])
-    put("Dome", "Skin", lathe("dome", O, [(0.612, y0), (0.585, y0 + 0.05), (0.50, y0 + 0.115), (0.34, y0 + 0.165), (0.17, y0 + 0.185), (0, y0 + 0.19)], 48, mats["Felt"], RED))
-    paint(parts[("Dome", "Skin")][0], lambda p: mix(srgb(0xF07A12), srgb(0xA81C08), clamp(math.hypot(p[0], p[2]) / 0.60)))
+    put("Dome", "Throat", lathe("dome", O, [(0.612, y0), (0.585, y0 + 0.05), (0.50, y0 + 0.115), (0.34, y0 + 0.165), (0.17, y0 + 0.185), (0, y0 + 0.19)], 48, mats["Felt"], RED))
+    paint(parts[("Dome", "Throat")][0], lambda p: mix(srgb(0xF07A12), srgb(0xA81C08), clamp(math.hypot(p[0], p[2]) / 0.60)))
     bone("Bowl", pivots["Rim"])
-    put("Bowl", "Skin", lathe("bowl", O, [(0.612, RIM), (0.57, RIM - 0.045), (0.45, RIM - 0.085), (0.25, RIM - 0.105), (0, RIM - 0.11)], 48, mats["Felt"], RED))
-    paint(parts[("Bowl", "Skin")][0], lambda p: mix(srgb(0xF58A14), srgb(0xB02408), clamp(math.hypot(p[0], p[2]) / 0.58)))
-    for o, want in ((parts[("Dome", "Skin")][0], -1), (parts[("Bowl", "Skin")][0], 1)):  # 口の中を向ける
+    put("Bowl", "Throat", lathe("bowl", O, [(0.612, RIM), (0.57, RIM - 0.045), (0.45, RIM - 0.085), (0.25, RIM - 0.105), (0, RIM - 0.11)], 48, mats["Felt"], RED))
+    paint(parts[("Bowl", "Throat")][0], lambda p: mix(srgb(0xF58A14), srgb(0xB02408), clamp(math.hypot(p[0], p[2]) / 0.58)))
+    for o, want in ((parts[("Dome", "Throat")][0], -1), (parts[("Bowl", "Throat")][0], 1)):  # 口の中を向ける
         if sum(g(f.normal)[1] for f in o.data.polygons) * want < 0:
             o.data.flip_normals()
-    f = bone("Fire", (0, RIM - 0.10, -0.08))
-    hot = lambda t, p: mix(srgb(0xFFE24A), srgb(0xFF7A0A), clamp(t * 1.3))
-    for x, z, r, h, bend in ((0, 0, 0.17, 0.42, 0.03), (-0.24, 0.03, 0.12, 0.32, -0.05), (0.25, 0.02, 0.12, 0.34, 0.05), (-0.40, -0.06, 0.08, 0.22, -0.03), (0.41, -0.06, 0.08, 0.22, 0.03)):
-        flame("Fire", "Skin", f + (x, 0, z), r, h, hot, (bend, 0), 14, 11)
+    bone("Fire", (0, RIM - 0.10, -0.04))  # 炎そのものは ゲーム側で えがく
+    # やぶれと つぎはぎ
+    step = 0.82 / 9
+    tear("Head", tree, 63, 1.045 + step * 3.05, 0.085, 0.078, 1.045 + step * 3, 4)
+    tear("Head", tree, 204, 1.045 + step * 5.9, 0.110, 0.070, 1.045 + step * 6, 9)
+    patch("Head", tree, 152, 1.270, 0.110, 0.095, 0.12, srgb(0xF2B45A), NAVY_D, 1)
+    patch("Head", tree, -98, 1.560, 0.090, 0.080, -0.22, srgb(0xF7D9A0), NAVY_D, 2)
+    patch("Head", tree, -33, 1.140, 0.066, 0.050, 0.14, srgb(0xF2B45A), NAVY_D, 3)
 
     # ねじりはちまき
     n, turns = 132, 12
@@ -190,14 +317,14 @@ def make_head():
             d = np.array((math.sin(a), 0, math.cos(a)))
             t = a * turns + k
             path.append(q + (d * math.cos(t) + np.array((0, 1, 0)) * math.sin(t)) * 0.025)
-        put("Head", "Skin", tube("twist", O, path, 0.036, mats["Felt"], c, nv=7, close=True))
+        put("Head", "Cotton", tube("twist", O, path, 0.036, mats["Felt"], c, nv=7, close=True))
     k = around(tree, 27, 1.742, 0.065)
-    put("Head", "Skin", ball("knot", O, k, (0.062, 0.056, 0.050), mats["Felt"], CREAM, 18, 12))
+    put("Head", "Cotton", ball("knot", O, k, (0.062, 0.056, 0.050), mats["Felt"], CREAM, 18, 12))
     for s, tip in ((-1, (-0.085, 0.175, 0.05)), (1, (0.165, 0.125, 0.02))):
         q = np.linspace(0, 1, 12)
         o = tube("end", O, spline([k, k + np.array(tip) * 0.5 + (0, 0.02, 0.03), k + tip], 12), np.interp(q, [0, 0.3, 0.85, 1], [0.028, 0.044, 0.062, 0.050]), mats["Felt"], CREAM, nv=12, flat=0.36)
         end = np.linalg.norm(tip)
-        put("Head", "Skin", paint(o, lambda p, e=end: NAVY if 0.62 < np.linalg.norm(p - k) / e < 0.82 else CREAM))
+        put("Head", "Cotton", paint(o, lambda p, e=end: NAVY if 0.62 < np.linalg.norm(p - k) / e < 0.82 else CREAM))
     # 紙の やぶれに はった ばんそうこう
     for s in (-1, 1):
         vs = []
@@ -211,24 +338,24 @@ def make_head():
         if sum((np.array(g(p.normal)) * (math.sin(-62 * D), 0, math.cos(-62 * D))).sum() for p in o.data.polygons) < 0:
             o.data.flip_normals()
         box_uv(o, FELT_SIZE)
-        put("Head", "Skin", paint(o, CREAM))
+        put("Head", "Cotton", paint(o, CREAM))
     frame("Body", 0.500, 0.110, 0.385, 1)
 
 
 def make_low():
     """下の胴。底が原点。はっぴも いっしょに のびちぢみする"""
-    low = paper("low", env_l, 0, LONG, 7, lambda y: mix(DEEP, mix(RED, HOT, clamp((y - 0.28) / 0.14)), clamp(y / 0.16 + 0.15)))
+    low = paper("low", env_l, 0, LONG, 7, lambda y: mix(DEEP, mix(RED, HOT, clamp((y - 0.28) / 0.14)), clamp(y / 0.16 + 0.15)), seg=84, dent=0.011)
     tree = bvh_of([low])
     put("Low", "Leather", low)
-    brush("Low", "Skin", "祭", 0.345, lambda x, y: around(tree, -9 + x / 0.60 / D, 0.205 + y, 0.010), INK, cuts=20)
+    brush("Low", "Ink", "祭", 0.350, lambda x, y: around(tree, -14 + x / 0.60 / D, 0.205 + y, 0.010), INK, cuts=20)
     # はっぴ
     top, hem, edge = LONG - 0.035, -0.075, 47
 
     def cloth(az, y, out=0.0):
         t = (top - y) / (top - hem)
-        r = 0.668 - 0.050 * t ** 2 + 0.016 * t * math.cos(az * D * 9) + out
+        r = 0.668 - 0.050 * t ** 2 + t * (0.020 * math.cos(az * D * 9 + 0.8 * math.sin(az * D * 2)) + 0.010 * math.sin(az * D * 17 + 5 * t)) + 0.007 * math.sin(math.pi * t) * math.sin(az * D * 6 + 11 * t) + out
         return np.array((math.sin(az * D) * r, y, math.cos(az * D) * r))
-    nu, nv = 64, 6
+    nu, nv = 84, 8
     vs = [cloth(edge + (360 - 2 * edge) * i / (nu - 1), top + (hem - top) * j / (nv - 1)) for i in range(nu) for j in range(nv)]
     o = new_object("happi", vs, grid_faces(nu, nv), mats["Felt"])
     s = o.modifiers.new("t", "SOLIDIFY")
@@ -237,7 +364,7 @@ def make_low():
     outward(o)
     o.data.shade_smooth()
     box_uv(o, FELT_SIZE)
-    put("Low", "Skin", paint(o, NAVY))
+    put("Low", "Cotton", paint(o, lambda p: mix(NAVY_D, NAVY, clamp((math.hypot(p[0], p[2]) - 0.668 + 0.050 * ((top - p[1]) / (top - hem)) ** 2) / 0.036 + 0.62))))
     # すその 白い山形
     n = 17
     w = (360 - 2 * edge - 8) / n
@@ -259,13 +386,24 @@ def make_low():
         if sum((np.array(g(p.normal)) * d).sum() for p in o.data.polygons) < 0:
             o.data.flip_normals()
         box_uv(o, FELT_SIZE)
-        put("Low", "Skin", paint(o, CREAM))
+        put("Low", "Cotton", paint(o, CREAM))
+    # せなかの まん中の ぬい目と、そでの付け根、あて布
+    for az in (150, 210):
+        put("Low", "Cotton", *stitches([cloth(az, y, 0.011) for y in np.linspace(hem + 0.14, top - 0.03, 12)], 0.028, 0.022, 0.0055, CREAM))
+    put("Low", "Cotton", *stitches([cloth(a, hem + 0.010, 0.013) for a in np.linspace(edge + 6, 354 - edge, 90)], 0.030, 0.026, 0.0050, NAVY))
+    vs = [cloth(112 + (u + 0.12 * v) * 8.5, 0.215 + (v - 0.10 * u) * 0.075, 0.014) for u in np.linspace(-1, 1, 7) for v in np.linspace(-1, 1, 5)]
+    put("Low", "Cotton", paint(outside(new_object("patch", vs, grid_faces(7, 5), mats["Felt"])), srgb(0x5A78C8)))
+    put("Low", "Cotton", *stitches([cloth(112 + (u + 0.12 * v) * 7.6, 0.215 + (v - 0.10 * u) * 0.066, 0.017) for u, v in [(-1, t) for t in np.linspace(-1, 1, 5)] + [(t, 1) for t in np.linspace(-1, 1, 5)] + [(1, -t) for t in np.linspace(-1, 1, 5)] + [(-t, -1) for t in np.linspace(-1, 1, 5)]], 0.024, 0.020, 0.0050, CREAM))
     # えり
     for s in (-1, 1):
         d = (s * math.sin(edge * D), 0, math.cos(edge * D))
-        put("Low", "Skin", tube("collar", O, [cloth(s * edge, y, 0.004) for y in np.linspace(hem - 0.004, top + 0.012, 14)], 0.050, mats["Felt"], CREAM, nv=12, flat=0.36, up=d))
-        put("Low", "Skin", tube("line", O, [cloth(s * (edge + 0.4), y, 0.022) for y in np.linspace(hem + 0.004, top, 14)], 0.012, mats["Felt"], NAVY_D, nv=6, flat=0.4, up=d))
-    put("Low", "Skin", tube("collar", O, [cloth(a, top - 0.006, 0.004) for a in np.linspace(edge, 360 - edge, 60)], 0.020, mats["Felt"], CREAM, nv=10, flat=1.9, up=(0, 1, 0)))
+        put("Low", "Cotton", tube("collar", O, [cloth(s * edge, y, 0.004) for y in np.linspace(hem - 0.004, top + 0.012, 14)], 0.050, mats["Felt"], CREAM, nv=12, flat=0.36, up=d))
+        for q in (-3.0, 3.0):  # えりの 2 本線
+            put("Low", "Cotton", tube("line", O, [cloth(s * edge + q, y, 0.017) for y in np.linspace(hem + 0.004, top, 14)], 0.0065, mats["Felt"], NAVY_D, nv=5, flat=0.5, up=d))
+        for i, c in enumerate("まつり"):
+            brush("Low", "Cotton", c, 0.078, lambda x, v, i=i, s=s: cloth(s * edge + x / 0.66 / D, 0.285 - 0.115 * i + v, 0.0245), RED, font="ToppanBunkyuMidashiMinchoStdN-ExtraBold.otf", cuts=2)
+        put("Low", "Cotton", *stitches([cloth(s * (edge + 7.5), y, 0.011) for y in np.linspace(hem + 0.13, top - 0.03, 14)], 0.028, 0.022, 0.0055, CREAM))
+    put("Low", "Cotton", tube("collar", O, [cloth(a, top - 0.006, 0.004) for a in np.linspace(edge, 360 - edge, 60)], 0.020, mats["Felt"], CREAM, nv=10, flat=1.9, up=(0, 1, 0)))
     # 背中の 丸に「祭」
     disc = [cloth(180, 0.175, 0.0125)]
     vs = [(0, 0)] + [(math.sin(a) * r, math.cos(a) * r) for r in (0.05, 0.10, 0.15) for a in np.linspace(0, 2 * math.pi, 36, endpoint=False)]
@@ -275,8 +413,8 @@ def make_low():
     if sum(g(p.normal)[2] for p in o.data.polygons) > 0:
         o.data.flip_normals()
     box_uv(o, FELT_SIZE)
-    put("Low", "Skin", paint(o, CREAM))
-    brush("Low", "Skin", "祭", 0.225, on_back(0.018), RED)
+    put("Low", "Cotton", paint(o, CREAM))
+    brush("Low", "Cotton", "祭", 0.225, on_back(0.018), RED)
 
 
 def make_limbs():
@@ -292,9 +430,12 @@ def make_limbs():
     put("Arm", "Skin", tube("arm", O, [(0, t * 0.60, 0) for t in ts], np.interp(ts, [0, 0.5, 0.75, 1], [0.078, 0.074, 0.070, 0.056]), mats["Felt"], SKIN, nv=16))
     prof = [(0.0, -0.04), (0.105, -0.03), (0.135, 0.06), (0.165, 0.18), (0.190, 0.305), (0.180, 0.312), (0.165, 0.290), (0.120, 0.24), (0.0, 0.22)]
     o = lathe("sleeve", O, prof, 28, mats["Felt"], NAVY, closed=True)
-    put("Sleeve", "Skin", paint(o, lambda p: NAVY_D if math.hypot(p[0], p[2]) < 0.05 + 0.4 * (p[1] - 0.03) and p[1] > 0.2 else NAVY))
-    ring("Sleeve", "Skin", 0.186, 0.285, 0.013, CREAM, 30, flat=2.2)
-    ring("Sleeve", "Skin", 0.176, 0.232, 0.006, CREAM, 30, flat=1.6)
+    reshape(o, lambda p: p * ((lambda k: (k, 1, k))(1 + 0.07 * math.sin(3 * math.atan2(p[0], p[2]) + 26 * p[1]) * clamp((p[1] - 0.02) / 0.08) * clamp((0.25 - p[1]) / 0.05))))  # しわ
+    put("Sleeve", "Cotton", paint(o, lambda p: NAVY_D if math.hypot(p[0], p[2]) < 0.05 + 0.4 * (p[1] - 0.03) and p[1] > 0.2 else NAVY))
+    ring("Sleeve", "Cotton", 0.186, 0.285, 0.013, CREAM, 30, flat=2.2)
+    ring("Sleeve", "Cotton", 0.176, 0.232, 0.006, CREAM, 30, flat=1.6)
+
+    put("Sleeve", "Cotton", *stitches([(math.sin(a) * 0.192, 0.262, math.cos(a) * 0.192) for a in np.linspace(0, 2 * math.pi, 33)], 0.026, 0.022, 0.0050, CREAM))
 
     # ひらいた手
     def finger(bn, path, r):
@@ -305,6 +446,7 @@ def make_limbs():
         d = np.array((math.sin(a * D), math.cos(a * D), 0))
         c = np.array((0, 0.10, 0)) + d * 0.045
         finger("Hand", [c, c + d * h * 0.55, c + d * h + (0, 0, 0.045)], 0.034)
+        put("Hand", "Shiny", ball("nail", O, c + d * (h - 0.004) + (0, 0.002, 0.018), (0.019, 0.022, 0.012), mats["Felt"], srgb(0xF7D3BC), 10, 6))
     finger("Hand", [(0.045, 0.060, 0.01), (0.125, 0.085, 0.03), (0.165, 0.150, 0.045)], 0.035)
 
     # うちわを にぎった手
@@ -317,16 +459,24 @@ def make_limbs():
         finger("Grip", [k + e * 0.075 + (0, 0, -0.01), k + e * 0.055 + (0, 0, 0.042), k + (0, 0, 0.058), k - e * 0.050 + (0, 0, 0.040), k - e * 0.066 + (0, 0, 0.012)], 0.030)
     finger("Grip", [c + e * 0.05 + (0, 0, -0.01), c + e * 0.015 + d * 0.10 + (0, 0, 0.03), c - e * 0.045 + d * 0.105 + (0, 0, 0.058)], 0.031)
     q = c + (0, 0, 0.034)
-    put("Grip", "Skin", tube("stick", O, [q - d * 0.17, q + d * 0.235], [0.021, 0.018], mats["Felt"], WOOD, nv=12))
+    put("Grip", "Wood", tube("stick", O, [q - d * 0.17, q + d * 0.235], [0.021, 0.018], mats["Felt"], WOOD, nv=12))
     f = q + d * 0.50
     m = facing(f, (0, 0, 1), up=d)
     turn = lambda v: m(np.asarray(v, float)[:, [0, 2, 1]] * (1.06, 1, 1))
-    put("Grip", "Skin", lathe("fan", turn, [(0, -0.011), (0.09, -0.011), (0.18, -0.011), (0.25, -0.010), (0.290, 0), (0.25, 0.010), (0.18, 0.011), (0.09, 0.011), (0, 0.011)], 40, mats["Felt"], CREAM, closed=True))
+    put("Grip", "Paper", lathe("fan", turn, [(0, -0.011), (0.09, -0.011), (0.18, -0.011), (0.25, -0.010), (0.290, 0), (0.25, 0.010), (0.18, 0.011), (0.09, 0.011), (0, 0.011)], 40, mats["Felt"], CREAM, closed=True))
+    paint(parts[("Grip", "Paper")][-1], lambda p: mix(CREAM, srgb(0xE2B877), 0.9 * clamp(np.linalg.norm(p - f) / 0.30 - 0.55 + 0.4 * speckle(p, 7))))
+    for way in (1, -1):  # 紙の下の 竹の骨
+        for a in np.linspace(-0.98, 0.98, 11):
+            e2, k2 = np.array((math.sin(a), math.cos(a))), []
+            for t in np.linspace(0.06, 1, 6):
+                u = np.array((0, -0.285)) + e2 * 0.565 * t * math.cos(a)
+                k2.append((u[0] * 1.03, u[1], way * (0.0112 - 0.0085 * clamp((np.linalg.norm(u) - 0.20) / 0.09))))
+            put("Grip", "Paper", tube("rib", m, k2, 0.0042, mats["Felt"], srgb(0xCFA468), nv=5))
     put("Grip", "Shiny", tube("edge", m, [(math.sin(a) * 0.307, math.cos(a) * 0.290, 0) for a in np.linspace(0, 2 * math.pi, 44, endpoint=False)], 0.016, mats["Felt"], RED, nv=8, close=True))
     for way in (1, -1):
         m = facing(f, (0, 0, way), up=d)
-        for s, y in (("大", 0.112), ("入", -0.118)):
-            brush("Grip", "Skin", s, 0.225, lambda x, v, m=m, y=y: m([(x, v + y, 0.0145)])[0], RED, font="ToppanBunkyuMidashiMinchoStdN-ExtraBold.otf", cuts=1)
+        for s, y in (("大", 0.122), ("入", -0.112)):
+            brush("Grip", "Ink", s, 0.265, lambda x, v, m=m, y=y: m([(x, v + y, 0.0172)])[0], RED, cuts=1, fat=0.022)
 
 
 def make_leg():
@@ -335,16 +485,20 @@ def make_leg():
     f = bone("Foot", (0, 0.20, 0))
     ts = np.linspace(0, 1, 12)
     put("Leg", "Skin", tube("leg", O, [(0, 0.54 - 0.35 * t, 0) for t in ts], np.interp(ts, [0, 0.45, 0.8, 1], [0.105, 0.108, 0.078, 0.082]), mats["Felt"], SKIN, nv=22))
-    put("Leg", "Skin", lathe("momohiki", O, [(0, 0.55), (0.150, 0.55), (0.160, 0.46), (0.155, 0.385), (0.140, 0.375), (0.10, 0.385), (0, 0.39)], 36, mats["Felt"], NAVY, closed=True))
-    ring("Leg", "Skin", 0.156, 0.388, 0.012, CREAM, 30, flat=1.8)
+    put("Leg", "Cotton", lathe("momohiki", O, [(0, 0.55), (0.150, 0.55), (0.160, 0.46), (0.155, 0.385), (0.140, 0.375), (0.10, 0.385), (0, 0.39)], 36, mats["Felt"], NAVY, closed=True))
+    ring("Leg", "Cotton", 0.156, 0.388, 0.012, CREAM, 30, flat=1.8)
     o = ball("foot", O, (0, 0.196, 0.075), (0.118, 0.080, 0.205), mats["Felt"], SKIN, 24, 14)
     put("Foot", "Skin", reshape(o, lambda p: np.array((p[0] * (1 + 0.25 * clamp((p[2]) / 0.25)), max(p[1], 0.155), p[2]))))
     put("Foot", "Skin", ball("heel", O, (0, 0.215, -0.01), (0.090, 0.075, 0.095), mats["Felt"], SKIN, 16, 10))
     for i, (x, r) in enumerate(((-0.098, 0.050), (-0.022, 0.040), (0.044, 0.037), (0.102, 0.033))):
         put("Foot", "Skin", ball("toe", O, (x, 0.153 + r * 0.85, 0.268 - 0.020 * i), (r, r * 0.9, r * 1.25), mats["Felt"], SKIN, 12, 8))
-    put("Foot", "Skin", slab("geta", lambda v: np.asarray(v) + (0, 0.127, 0.060), 0.370, 0.056, 0.640, WOOD, 0.022))
+        put("Foot", "Shiny", ball("nail", O, (x, 0.153 + r * 1.30, 0.268 - 0.020 * i + r * 0.80), (r * 0.52, r * 0.34, r * 0.34), mats["Felt"], srgb(0xF7D3BC), 8, 5))
+    put("Foot", "Wood", slab("geta", lambda v: np.asarray(v) + (0, 0.127, 0.060), 0.370, 0.056, 0.640, WOOD, 0.022))
     for z in (-0.115, 0.200):
-        put("Foot", "Skin", slab("tooth", lambda v, z=z: np.asarray(v) + (0, 0.052, z), 0.350, 0.104, 0.080, mix(WOOD, (0, 0, 0), 0.25), 0.010))
+        put("Foot", "Wood", slab("tooth", lambda v, z=z: np.asarray(v) + (0, 0.052, z), 0.350, 0.104, 0.080, mix(WOOD, (0, 0, 0), 0.25), 0.010))
+    for o in parts[("Foot", "Wood")]:
+        c0 = tuple(o.data.color_attributes["Color"].data[0].color)[:3]
+        paint(o, lambda p, c0=c0: mix(mix(c0, srgb(0xE8B878), 0.6 * clamp(1 - math.hypot(p[0] / 0.14, (p[2] - 0.08) / 0.25)) * (p[1] > 0.13)), srgb(0x3A2412), clamp((0.05 - p[1]) / 0.05) * 0.7))
     for s in (-1, 1):
         put("Foot", "Shiny", tube("strap", O, spline([(-0.058, 0.158, 0.262), (-0.050, 0.225, 0.225), (s * 0.075 - 0.01, 0.268, 0.120), (s * 0.152, 0.205, 0.025), (s * 0.160, 0.150, -0.015)], 20), 0.022, mats["Felt"], RED, nv=10))
 
@@ -466,4 +620,8 @@ for bn, kind in [k for k in parts if k[0] in ("Lamp", "Wisp", "Wall", "Orb") and
     objs = parts.pop((bn, kind))
     kind = "Gold" if kind == "Gold" else "Shiny"
     put(bn + kind, kind, *objs)
-finish({"Head": ("Head", "BrowL", "BrowR", "LidL", "LidR"), "LidL": ("LidL", "Head"), "LidR": ("LidR", "Head"), "Leg": ("Leg", "Body"), "Foot": ("Foot", "Leg")})
+for objs in parts.values():  # 絵を貼らないので、UV は いらない (軽くなる)
+    for o in objs:
+        while o.data.uv_layers:
+            o.data.uv_layers.remove(o.data.uv_layers[0])
+finish({"Head": ("Head", "BrowL", "BrowR", "LidL", "LidR"), "LidL": ("LidL", "Head"), "LidR": ("LidR", "Head"), "BlazeL": (), "BlazeR": (), "Leg": ("Leg", "Body"), "Foot": ("Foot", "Leg")})
