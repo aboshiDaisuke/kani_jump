@@ -41,10 +41,10 @@ const POSES = {
  *   at: 手のひらの真ん中、tip: 指先の向き、palm: 手のひらの向き、elbow: ひじを張る向き。どれも、広報ちゃんから見た向き (x 左手側・y 上・z 前)
  *   swing: 手をふる幅 (ラジアン)。ひじから先をふり、手は少しおくれて ついてくる
  *   curl: 指を手のひらの方へ曲げる角度 (度)
- *   lap は、at = [外へのずれ, 太ももの芯からの高さ, 付け根 0 〜 ひざ 1]。手のひらは太ももの面、指先はひざの向き
+ *   lap は、at = [外へのずれ, 太ももの芯からの高さ, 付け根 0 〜 ひざ 1]。手のひらは太ももの面、指先はひざの向き。over = ひざの丸みにそって、前へ回りこむ角度 (度)
  *   miku は、at = 体の真ん中から見て さわる所の向き、tip = 指先の向き (どちらも場面の中の向き)。手のひらは、体の表面にそわせる
  */
-const lap = (side) => ({ on: 'lap', at: [0, 0.1, 0.86], tip: [-0.2 * side, 0, 1], curl: 38, elbow: [side, -0.1, -0.3] });
+const lap = (side) => ({ on: 'lap', at: [0.01 * side, 0.095, 0.9], tip: [-0.05 * side, 0, 1], over: 30, curl: 40, elbow: [0.7 * side, -0.1, -1] });
 const LAP = { L: lap(1), R: lap(-1) };
 export const HANDS = {
   wave: { R: { on: 'shoulder', at: [-0.42, 0.5, 0.16], tip: [-0.12, 1, 0], palm: [0.1, 0, 1], elbow: [-1, -0.9, 0], swing: 0.3 } },
@@ -54,11 +54,11 @@ export const HANDS = {
   },
   offer: {
     R: LAP.R,
-    L: { on: 'shoulder', at: [0.14, -0.26, 0.42], tip: [-0.1, 0.12, 1], palm: [-0.35, 1, -0.1], curl: 22, elbow: [0.5, -1, 0] },
+    L: { on: 'shoulder', at: [-0.04, -0.2, 0.56], tip: [-0.2, 0.1, 1], palm: [-0.25, 1, 0.1], curl: 12, elbow: [0.35, -1, 0] },
   },
   open: {
-    R: { on: 'shoulder', at: [-0.4, -0.1, 0.5], tip: [-0.45, 0.15, 0.9], palm: [0.65, 0.7, 0.2], elbow: [-0.6, -1, 0] },
-    L: { on: 'shoulder', at: [0.4, -0.1, 0.5], tip: [0.45, 0.15, 0.9], palm: [-0.65, 0.7, 0.2], elbow: [0.6, -1, 0] },
+    R: { on: 'shoulder', at: [-0.32, -0.08, 0.54], tip: [-0.45, 0.15, 0.9], palm: [0.65, 0.7, 0.2], elbow: [-0.6, -1, 0] },
+    L: { on: 'shoulder', at: [0.2, -0.12, 0.6], tip: [0.25, 0.15, 0.9], palm: [-0.65, 0.7, 0.2], elbow: [0.6, -1, 0] },
   },
   hug: {
     R: { on: 'miku', at: [0.37, 0.64, -0.67], tip: [-1, 0.1, 0], gap: 0.045, curl: 8, elbow: [-1, -0.5, 0] },
@@ -199,6 +199,9 @@ export function createKouhou({ quality = 'high' } = {}) {
       spot = hip.addScaledVector(along, at[2]);
       along.normalize();
       palm = along.clone().multiplyScalar(along.y).sub(UP).normalize();
+      const bow = V().crossVectors(along, palm).normalize(); // ひざの上から前へ回りこむ軸
+      palm.applyAxisAngle(bow, arm.spec.over * RAD);
+      tip.applyAxisAngle(bow, arm.spec.over * RAD);
       spot.addScaledVector(palm, -at[1]).add(facing([at[0], 0, 0]));
     } else {
       palm = facing(arm.spec.palm).normalize();
@@ -219,7 +222,7 @@ export function createKouhou({ quality = 'high' } = {}) {
       return [up, to.multiplyScalar(far).addScaledVector(up, -arm.upper).normalize()];
     };
     let [upDir, foreDir] = reach();
-    if (on !== 'shoulder') { // さわる手は、前腕の向きのまま面に乗せる。手首が横に折れない
+    if (!swing) { // 手は、前腕の向きのまま面に乗せる。手首が横に折れない
       tip.add(foreDir);
       flat();
       [upDir, foreDir] = reach();
