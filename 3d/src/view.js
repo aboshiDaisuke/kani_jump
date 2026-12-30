@@ -783,7 +783,7 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
           if (v.landed !== beat) {
             const first = !v.landed;
             v.landed = beat;
-            const grit = worldId === 'beach' ? ['#ffe9b8', '#f2d08c', '#fff6dc'] : ['#ffffff', '#d8eeff', '#a9d6f5']; // 砂か、雪
+            const grit = GRIT[worldId] ?? GRIT.road;
             if (first || o.kind !== 'low') fx.burst(o.x, 0.15, z + 0.5, grit, first ? 16 : 2, first ? 6 : 2.6);
             if (first) fx.ring(o.x, 0.08, z, { size: 4, flat: true, color: dust[worldId] });
           }
@@ -852,6 +852,7 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
 
   // ---- ボス (その世界の仲間の、おおきな子) ----
   const BOSS_SIZE = 5.8;
+  const GRIT = { beach: ['#ffe9b8', '#f2d08c', '#fff6dc'], snow: ['#ffffff', '#d8eeff', '#a9d6f5'], road: ['#c9bba8', '#8f8478', '#e8dccb'] }; // 地面から物が出るときに飛びちる、砂・雪・土
   let giant = null; // { v, thrown: [とんでいる けいとだま] }
   // 姿を作ったボス。みくちゃんが見上げる大きさで、道の幅いっぱいに立つ
   const CHIEF_SIZE = 3.4;
