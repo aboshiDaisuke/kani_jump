@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LEVELS, LOW, ratioOf, lowerFrom, firstLevel, createAuto } from '../src/quality.js';
+import { LEVELS, LOW, ratioOf, lowerFrom, firstLevel, createAuto, periodOf } from '../src/quality.js';
 
 const SCREENS = {
   note: { width: 1366, height: 768, dpr: 1 },
@@ -162,4 +162,28 @@ test('下げる先は必ず今より軽く、小さい画面でも半分以下�
     }
     assert.ok(points(lowerFrom(0, 0, screen), screen) < points(0, screen) * 0.5, name);
   }
+});
+
+// WebKit (iPhone の Safari とアプリの中) で記録した、60Hz のコマの間隔。1 コマも落ちていないのに、時計が 1ms きざみで大きくゆれる
+const WEBKIT_PLAY = [19, 21, 7, 18, 21, 22, 8, 17, 17, 13, 17, 19, 17, 15, 18, 15, 18, 17, 17, 17, 17, 19, 17, 26, 18, 21, 15, 24, 8, 18, 23, 18, 8, 18, 18, 16, 15, 19, 13, 22, 13, 22, 9, 27, 7, 18, 23, 19, 8, 17, 23, 20, 7, 10, 10, 28, 19, 19, 14, 23, 10, 26, 12, 11, 18, 17, 17, 16, 17, 16, 17, 19, 14, 18, 17, 18, 14, 18, 13, 22, 14, 22, 11, 21, 12, 17, 15, 19, 16, 17, 15, 18, 17, 17, 15, 17, 16, 18, 17, 17, 19, 19, 17, 14, 12, 17, 18, 17, 17, 17, 17, 17, 16, 17, 16, 17, 18, 19, 10, 29];
+const WEBKIT_LOAD = [42, 131, 6, 17, 17, 16, 17, 17, 52, 6, 28, 20, 13, 19, 14, 12, 7, 14, 16, 16, 19, 16, 16, 15, 19, 14, 17, 16, 23, 10, 18, 17, 15, 20, 14, 20, 12, 17, 22, 15, 14, 20, 12, 18, 18, 14, 21, 14, 16, 17, 17, 21, 11, 16, 20, 18, 14, 19, 14, 17, 17, 15, 22, 13, 210, 1, 5, 15, 17, 19, 16, 17, 17, 17, 16, 372, 207, 2, 2, 73, 211, 287];
+
+test('時計がゆれるだけで 1 コマも落ちていなければ、画質を下げない (WebKit)', () => {
+  const moves = [];
+  const pace = { period: 1000 / 60, every: 1 };
+  const auto = createAuto({ level: () => moves.at(-1) ?? 0, screen: () => SCREENS.phone, measure: () => 9.5, pace, setLevel: (n) => moves.push(n) });
+  auto.tune();
+  for (let i = 0; i < 60 * 60; i++) {
+    if (auto.probing) auto.probed(9.5);
+    else auto.watch(WEBKIT_PLAY[i % WEBKIT_PLAY.length]);
+  }
+  assert.deepEqual(moves, []);
+  assert.equal(pace.every, 1);
+});
+
+test('モニターの速さは、時計がゆれても、読みこみで止まっても、読みちがえない', () => {
+  const near = (gaps, hz) => assert.ok(Math.abs(periodOf(gaps) - 1000 / hz) < 1000 / hz * 0.05, `${periodOf(gaps)} ms`);
+  near(WEBKIT_LOAD, 60);
+  near(WEBKIT_PLAY, 60);
+  near(Array.from({ length: 80 }, (_, i) => (i % 5 === 4 ? 90 : 1000 / 144)), 144);
 });

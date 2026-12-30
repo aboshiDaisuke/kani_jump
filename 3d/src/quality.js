@@ -182,6 +182,10 @@ export function createAuto({ level, screen, setLevel, measure, pace, gpu = () =>
       if (ms > budget() * 1.2) late += 1;
       if (ms > step() + pace.period * 0.5) skips += 1;
       if (time < 1) return;
+      // 時計がゆれて間隔がのびても、つぎがその分ちぢむなら、コマは落ちていない (WebKit)。本当に足りないコマの数より多くは数えない
+      const lost = (interval) => Math.max(0, Math.round((time * 1000) / interval) - frames);
+      late = Math.min(late, lost(budget()));
+      skips = Math.min(skips, lost(step()));
       share = late / frames;
       const quick = share <= SOME && skips / frames > SOME;
       const some = share > SOME || quick;
@@ -205,7 +209,13 @@ export function watchPeriod() {
   });
   return function stop() {
     cancelAnimationFrame(id);
-    if (gaps.length < 8) return 1000 / 60;
-    return gaps.sort((a, b) => a - b)[Math.floor(gaps.length / 5)]; // 読みこみで のびたコマが混ざるので、短いほうから見る
+    return periodOf(gaps);
   };
+}
+
+/** コマの間隔の記録から、モニターの更新の間隔 (ms) */
+export function periodOf(gaps) {
+  if (gaps.length < 8) return 1000 / 60;
+  const means = gaps.slice(3).map((_, i) => (gaps[i] + gaps[i + 1] + gaps[i + 2] + gaps[i + 3]) / 4); // 時計のゆれを ならす
+  return means.sort((a, b) => a - b)[Math.floor(means.length / 5)]; // 読みこみで のびたコマが混ざるので、短いほうから見る
 }
