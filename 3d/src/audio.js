@@ -1,6 +1,7 @@
-// 効果音と BGM。どちらも録音された本物の楽器の演奏 (作り方は audio/、素材の権利は audio/CREDITS.md)
+// 楽器と身の回りの録音による効果音と BGM (作り方は audio/、素材の権利は audio/CREDITS.md)
 import { WORLDS } from './config.js';
 import REGIONS from './sounds/effects.json';
+import EXTRA from './sounds/extra.json';
 
 const FILES = import.meta.glob('./sounds/*.mp3', { eager: true, query: '?url', import: 'default' });
 const urlOf = (name) => FILES[`./sounds/${name}.mp3`];
@@ -35,6 +36,7 @@ let bgmFilter = null;
 let sfxOn = true;
 let bgmOn = true;
 let effects = null; // { buffer, shift }
+let extra = null;
 
 function build() {
   const AC = window.AudioContext || window.webkitAudioContext;
@@ -59,7 +61,8 @@ function build() {
   bgmBus.gain.value = bgmOn ? BGM_VOLUME : 0;
   bgmBus.connect(bgmFilter).connect(limiter);
 
-  loadEffects();
+  loadEffects('effects').then((bank) => { effects = bank; });
+  loadEffects('extra').then((bank) => { extra = bank; });
 }
 
 const bytes = async (name) => {
@@ -68,15 +71,15 @@ const bytes = async (name) => {
   return res.arrayBuffer();
 };
 
-async function loadEffects() {
+async function loadEffects(name) {
   try {
-    const buffer = await ctx.decodeAudioData(await bytes('effects'));
+    const buffer = await ctx.decodeAudioData(await bytes(name));
     // 頭の目印の音 (0.1 秒の所) を探して、mp3 の再生ソフトごとの頭のずれを測る
     const d = buffer.getChannelData(0);
     const end = Math.floor(buffer.sampleRate * 0.24);
     let i = 0;
     while (i < end && Math.abs(d[i]) < 0.25) i += 1;
-    effects = { buffer, shift: i < end ? i / buffer.sampleRate - 0.1 : 0 };
+    return { buffer, shift: i < end ? i / buffer.sampleRate - 0.1 : 0 };
   } catch (err) {
     console.warn('効果音を読み込めませんでした', err);
   }
@@ -103,12 +106,19 @@ export const isAudioRunning = () => used && ctx?.state === 'running';
 
 document.addEventListener('visibilitychange', () => {
   if (!ctx) return;
-  if (document.hidden) ctx.suspend();
-  else if (used) ctx.resume();
+  if (document.hidden) {
+    stopGroup('line');
+    setAir(null);
+    ctx.suspend();
+  } else if (used) ctx.resume();
 });
 
 export function setSfxOn(value) {
   sfxOn = value;
+  if (!value) {
+    stopGroup();
+    setAir(null);
+  }
   if (sfxBus) sfxBus.gain.setTargetAtTime(sfxOn ? SFX_VOLUME : 0, ctx.currentTime, 0.02);
 }
 
@@ -122,33 +132,136 @@ export function setBgmOn(value) {
 // ---------------------------------------------------------------------------
 
 const lastTake = {};
+const pending = new Set();
+
+// 次の行や画面に持ち越さない。まだ始まっていない音もまとめて取り消す。
+function stopGroup(group) {
+  for (const sound of pending) {
+    if (group && sound.group !== group) continue;
+    sound.gain.setTargetAtTime(0, ctx.currentTime, 0.002);
+    sound.src.stop(ctx.currentTime + 0.012);
+    pending.delete(sound);
+  }
+}
 
 /** name の音を鳴らす。index を渡すとその番号 (高さちがい)、渡さなければ録り直しの中から前と違うもの */
-function play(name, { index, vol = 1, rate = 1 } = {}) {
-  if (!effects || !sfxOn || ctx.state !== 'running') return null;
-  const takes = REGIONS[name];
+function play(name, { index, vol = 1, rate = 1, delay = 0, group } = {}) {
+  const added = Object.hasOwn(EXTRA, name);
+  const bank = added ? extra : effects;
+  if (!bank || !sfxOn || ctx.state !== 'running' || (added && (!used || document.hidden))) return null;
+  const takes = added ? EXTRA[name] : REGIONS[name];
   let i = index;
-  if (i === undefined) {
+  if (added && i === undefined) {
+    // 追加音で乱数の順番を変えない。攻撃音は録り分けを交互に使う。
+    i = lastTake[name] = ((lastTake[name] ?? -1) + 1) % takes.length;
+  } else if (i === undefined) {
     i = Math.floor(Math.random() * takes.length);
     if (i === lastTake[name]) i = (i + 1) % takes.length;
     lastTake[name] = i;
   }
   const [at, dur] = takes[Math.max(0, Math.min(takes.length - 1, Math.floor(i)))];
   const src = ctx.createBufferSource();
-  src.buffer = effects.buffer;
+  src.buffer = bank.buffer;
   src.playbackRate.value = rate;
   const gain = ctx.createGain();
   gain.gain.value = vol;
   src.connect(gain).connect(sfxBus);
-  src.start(0, Math.max(0, at + effects.shift), dur);
+  if (added) {
+    const sound = { src, gain: gain.gain, group };
+    pending.add(sound);
+    src.onended = () => pending.delete(sound);
+  }
+  src.start(delay ? ctx.currentTime + delay : 0, Math.max(0, at + bank.shift), dur);
   return gain;
 }
 
+// 走っている街だけ展開する。ポーズ中は同じ街のバッファを再利用できるよう残す。
+let airWorld = null;
+let airCache = null;
+let air = null;
+
+function setAir(world) {
+  const next = sfxOn && used && ctx?.state === 'running' && !document.hidden ? world : null;
+  if (next === airWorld) return;
+  airWorld = next;
+  if (air) {
+    air.gain.setTargetAtTime(0, ctx.currentTime, 0.025);
+    air.src.stop(ctx.currentTime + 0.15);
+    air = null;
+  }
+  if (!next) return;
+  if (airCache?.world !== next) {
+    airCache = { world: next, buffer: bytes(`air-${next}`).then((data) => ctx.decodeAudioData(data)) };
+  }
+  const entry = airCache;
+  entry.buffer.then((buffer) => {
+    if (airWorld !== next || airCache !== entry || air) return;
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.loop = true;
+    // 前後に同じ輪の続きが 0.25 秒ずつ。mp3 の端の無音は再生しない。
+    src.loopStart = 0.25;
+    src.loopEnd = 16.25;
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    gain.gain.setTargetAtTime(0.19, ctx.currentTime, 0.15);
+    src.connect(gain).connect(sfxBus);
+    src.start(0, src.loopStart);
+    air = { src, gain: gain.gain };
+  }).catch((err) => {
+    if (airCache === entry) airCache = null;
+    console.warn('街の音を読み込めませんでした', err);
+  });
+}
+
+let memory = false;
+function storyLine({ far = false, speaker, text } = {}, gift = false, letter = false) {
+  stopGroup('line');
+  if (memory !== far) {
+    stopGroup('window');
+    play(far ? 'memoryOpen' : 'memoryClose', { group: 'window' });
+  }
+  memory = far;
+  if (gift) play('gift', { group: 'line', delay: letter ? 0.42 : 0 });
+  if (!speaker) return;
+  const length = Array.from(text.replace(/[\s、。！？…「」]/gu, '')).length;
+  const count = Math.min(11, Math.ceil(length / 2));
+  for (let i = 0; i < count; i++) {
+    const delay = i * 0.12 + Math.floor(i / 4) * 0.055;
+    play(speaker, { group: 'line', index: [0, 1, 2, 0, 2, 1][i % 6], delay, vol: i % 2 ? 0.8 : 1 });
+  }
+}
+
+const attacks = new Map();
+let lastOops = -Infinity;
 let gliding = null; // ふわふわ・風の音。とちゅうで着地したら、そこで消す
 
 const simple = (name, options) => () => play(name, options);
 
 export const sfx = {
+  air: setAir,
+  bossCame: simple('bossCame'),
+  bossAttack(key) {
+    if (!ctx || ctx.currentTime - (attacks.get(key) ?? -Infinity) < 0.8) return;
+    if (play(key)) attacks.set(key, ctx.currentTime);
+  },
+  bossHit: (hp, max) => play('bossHit', { rate: 2 ** ((1 - hp / max) * 4 / 12) }),
+  bossDown: simple('bossDown'),
+  bossLast: simple('bossLast', { delay: 0.1 }),
+  bossMissed: simple('bossMissed'),
+  storyLine,
+  wipe: simple('wipe'),
+  clear(got, shells) {
+    let index = 0;
+    for (let i = 0; i < 3; i++) {
+      if (got & (1 << i)) play('star', { index: index++, delay: 0.2 + i * 0.22, group: 'clear' });
+    }
+    if (shells > 0) play('tally', { group: 'clear' });
+  },
+  leaveClear: () => stopGroup('clear'),
+  oops() {
+    if (ctx && ctx.currentTime - lastOops > 0.25 && play('oops')) lastOops = ctx.currentTime;
+  },
   // うごき
   jump: simple('jump'),
   doubleJump: simple('doubleJump'),

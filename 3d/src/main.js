@@ -156,6 +156,9 @@ const input = createInput({
 
 /** options: { focus: 選んでおくボタン, slide: 前の画面の部品をすべらせて消す } */
 function showScreen(name, options) {
+  if (screen === 'story' && name !== 'story') sfx.storyLine();
+  if (screen === 'clear' && name !== 'clear') sfx.leaveClear();
+  if (name !== 'run') sfx.air(null);
   // ぶつかる直前の連打で、つづきの貝がらを はらったり、けっかを飛ばしたりしないように
   if ((screen === 'run' && name !== 'pause') || name === 'end') deafUntil = performance.now() + 700;
   screen = name;
@@ -203,7 +206,19 @@ function goTitle() {
   switchVersion();
 }
 
-const wipe = createWipe((k, side, world) => ui.wipe(k, side, world));
+// 開始位置が画面の外、または用意待ちのあいだは静かにする。起動時の幕開けも除く。
+let wipePending = false;
+let wipeCovered = false;
+const wipe = createWipe((k, side, world) => {
+  ui.wipe(k, side, world);
+  // お話から走り出すときは、同じ布が閉じたまま start がもう一度呼ばれる。
+  if (world && !(wipeCovered && k === 0)) wipePending = document.documentElement.dataset.ready === 'true';
+  wipeCovered = k === 0;
+  if (!wipePending || k === null || k === 0 || Math.abs(k) >= 0.9) return;
+  wipePending = false;
+  const cloth = document.getElementById('wipe');
+  if (!cloth.hidden && cloth.getClientRects().length && getComputedStyle(cloth).visibility === 'visible') sfx.wipe();
+});
 
 /** タイトルの曲が、いま何拍目か。鳴っていなければ null */
 function musicBeat() {
@@ -329,12 +344,14 @@ function showEnd(next) {
   view.fx.confetti(0, 2, 0.6, 200);
 }
 
-function onStoryLine(beat, { index, line }) {
+function onStoryLine(beat, { index, line, id }) {
   const fresh = index > 0 && line === 0 ? beat.tag - 1 : -1;
   ui.line({ ...beat, tag: beat.tag ?? save.data.story.found }, fresh); // ステージの前後の お話では、いま持っている文字を出す
   layout();
   sfx.glide(beat.act === 'scatter'); // 風の音
   if (fresh >= 0) sfx.letter(fresh);
+  const gift = line === 0 && (id.startsWith('thanks-') || ['voices', 'fireworks', 'warmth'].includes(id));
+  sfx.storyLine(beat, gift, fresh >= 0);
   if (index === SCENES.length - 1 && line === 0) sfx.lettersDone();
   if (beat.act === 'jump') view.fx.hearts(0, 1.5, 0.5, 4);
   if (beat.act === 'call') {
@@ -405,6 +422,7 @@ function showClear({ stage, cleared, first, stats, dist, got, fresh, reward, tol
   }
   if (fresh) sfx.record();
   else sfx.good();
+  sfx.clear(got, stats.shells + reward);
   view.cheer(3);
   view.fx.confetti(0, 2, 0.6, first && stage === ROUTE.at(-1) ? 200 : 90);
   if (first && stage === ROUTE.at(-1)) ui.toast('ぜんぶ クリアしたよ！');
@@ -702,6 +720,7 @@ const onRunEvent = {
     ui.pop('スピードアップ！', at({}, me().y + 2.6), 'big');
   },
   comboUp: ({ multiplier }) => sfx.combo(multiplier),
+  comboLost: () => sfx.oops(),
   bumped() {
     sfx.bump();
     buzz(30);
@@ -750,15 +769,17 @@ const onRunEvent = {
     view.sparkle(x, y, d);
   },
   decoy({ x, d }) {
+    sfx.oops();
     ui.pop('にせもの！', at({ x, d }, 1.8), 'big');
   },
   bossCame({ name }) {
+    sfx.bossCame();
     bgm.play('boss');
     buzz([40, 60, 40]);
     ui.word(`${name}が きた！`, 'gold', true);
   },
   bossHit({ hp }) {
-    sfx.smash('critter');
+    sfx.bossHit(hp, run.state.boss.max);
     buzz([30, 30, 50]);
     hitStop = 0.09;
     if (hp) ui.pop(`あと ${hp}かい！`, at({}, me().y + 2.4), 'gold big');
@@ -767,13 +788,15 @@ const onRunEvent = {
     ui.word(text, 'gold', true);
   },
   bossLast() {
+    sfx.bossLast();
     ui.word('いまだ！ ふんづけろ！', 'gold', true);
   },
   bossMissed() {
+    sfx.bossMissed();
     ui.word('もういちど！ ジャンプで ふんづけろ！', 'gold', true);
   },
   bossDown() {
-    sfx.smash('critter');
+    sfx.bossDown();
     hitStop = 0.12;
     sfx.lettersDone();
     ui.word('ボスに かった！', 'gold');
@@ -1340,6 +1363,8 @@ function advance(dt) {
   else if (screen === 'title') stepToy(dt);
   else if (screen === 'story') theater.step(dt);
   wipe.step(dt);
+  const running = screen === 'run' && resumeLeft <= 0 && !wipe.waiting && run.state.phase === 'run' && !run.state.boss;
+  sfx.air(running ? run.state.world : null);
   view.frame(dt, { run, playground: toy, take: theater.take ?? lobby.take, moving });
   showHint();
   const flying = screen === 'run' ? run.state.player.gliding : lobby.mode === 'play' && toy.state.player.gliding;
@@ -1517,7 +1542,10 @@ async function boot() {
   try {
     // 旗の文字は絵として描くので、先に文字の形がいる
     await Promise.all(['900 20px "M PLUS Rounded 1c"', '500 16px "Zen Maru Gothic"', '900 16px "Zen Maru Gothic"'].map((f) => document.fonts.load(f, 'みくちゃん'))).catch(() => {});
-    view = await createView({ canvas, look: save.data, mode: save.data.settings.quality, onProgress: ui.progress });
+    view = await createView({
+      canvas, look: save.data, mode: save.data.settings.quality, onProgress: ui.progress,
+      onBossAttack: (key) => { if (screen === 'run' && resumeLeft <= 0) sfx.bossAttack(key); },
+    });
   } catch (err) {
     const webgl = document.createElement('canvas').getContext('webgl2');
     ui.error(webgl ? 'よみこみに しっぱいしました。でんぱの よい ところで もういちど ひらいてね。' : 'この たんまつでは 3D が うごかないため あそべません。');
@@ -1532,6 +1560,7 @@ async function boot() {
   theater = createTheater({
     view, react, wipe, onLine: onStoryLine, prepare, worldFor: (world) => (view.ready(world) ? world : WORLDS[0].id),
     onSeen: (index) => {
+      sfx.storyLine();
       sfx.glide(false);
       if (index !== null) save.update((d) => { d.story.seen = Math.max(d.story.seen, index + 1); });
     },

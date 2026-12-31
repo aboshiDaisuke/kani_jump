@@ -11,6 +11,7 @@ import { loadKouhou, createKouhou } from './kouhou.js';
 import { loadWorld, createWorld, createObstacle, createItem } from './world.js';
 import { FILM } from './world/looks.js';
 import { createFx, DUST as dust } from './fx.js';
+import { poseChief } from './reactions.js';
 import { placeCamera, whip } from './movie.js';
 import { mark, restart } from './world/trail.js';
 import { WORLDS, CORE_WORLDS, OBSTACLES, ITEMS, LETTERS, HATS, PHYSICS, BOSS } from './config.js';
@@ -262,7 +263,7 @@ function createMeter(gl) {
 }
 
 /** mode: 画質の設定 'auto' | 'high' | 'low' */
-export async function createView({ canvas, look, mode = 'auto', onProgress }) {
+export async function createView({ canvas, look, mode = 'auto', onProgress, onBossAttack }) {
   const screenSize = () => ({ width, height, dpr: window.devicePixelRatio || 1 });
   let width = Math.max(1, window.innerWidth);
   let height = Math.max(1, window.innerHeight);
@@ -927,22 +928,19 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
     shade.position.set(root.position.x, 0.03, root.position.z);
     shade.scale.set(size * 1.7, size * 1.15, 1).multiplyScalar(1 / (1 + up * 0.2));
     const close = 1 - smoothstep(g.gap, NEAR, NEAR + 4);
-    chief.boss.update(dt, {
+    poseChief(chief, s, dt, {
       walk: g.ground,
       roar: b.last || beaten || b.dizzy ? 0 : close,
       raise: next && wait < 0.75 && (next.kind === 'wall' || dropStyle(chapter, next.kind)?.rise) ? 1 : 0,
       enter: (g.enter = Math.min(1, (g.enter ?? 0) + (s.phase === 'ready' && s.phaseTime < READY_TIME * 0.5 ? 0 : dt / 1.5))), // 幕が開いてから
       windup: next && !b.dizzy ? clamp(1 - wait / 0.9, 0, 1) : 0,
       next: next?.kind,
-      slam: Boolean(chief.dropped) && chief.dropped !== 'low',
       stuck: 1 - left,
       level: Math.floor(((b.max - Math.max(1, b.hp)) * 3) / b.max),
-      throwing: chief.dropped === 'low',
       hurt: g.hit,
       dizzy: b.dizzy > 0 || b.last,
       kind: beaten && !b.dizzy,
-    });
-    chief.dropped = null;
+    }, onBossAttack);
     if ((b.dizzy || b.last) && !beaten) fx.dizzyStars(root.position.x, up + size * 2.15 * (1 - k), root.position.z + 0.8, clock);
   }
 

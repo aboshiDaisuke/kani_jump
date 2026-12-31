@@ -1,0 +1,42 @@
+VCSL/Aerophones/Edge-blown Aerophones/Ocarina, Typical/Sustains/SusVib/StdOcarina_SusVib_A3.wav
+VCSL/Aerophones/Edge-blown Aerophones/Ocarina, Typical/Sustains/SusVib/StdOcarina_SusVib_A4.wav
+VCSL/Aerophones/Edge-blown Aerophones/Ocarina, Typical/Sustains/SusVib/StdOcarina_SusVib_C4.wav
+VCSL/Aerophones/Edge-blown Aerophones/Ocarina, Typical/Sustains/SusVib/StdOcarina_SusVib_E4.wav
+VCSL/Idiophones/Plucked Idiophones/Kalimba, Tanzania/MBira3_pluck_Main_D4_k19_50_100_rr2.wav
+VCSL/Idiophones/Plucked Idiophones/Kalimba, Tanzania/MBira3_pluck_Main_G3_k6_50_100_rr2.wav
+VCSL/Idiophones/Plucked Idiophones/Kalimba, Tanzania/MBira3_pluck_Main_G4_k22_50_100_rr2.wav
+VCSL/Idiophones/Struck Idiophones/Glockenspiel/glock_medium_C5_01.wav
+VCSL/Idiophones/Struck Idiophones/Glockenspiel/glock_medium_G4_01.wav
+VCSL/Idiophones/Struck Idiophones/Glockenspiel/glock_medium_G5_01.wav
+VCSL/Idiophones/Struck Idiophones/Marimba/Marimba_hit_Outrigger_B2_med_01.wav
+VCSL/Idiophones/Struck Idiophones/Marimba/Marimba_hit_Outrigger_B4_med_01.wav
+VCSL/Idiophones/Struck Idiophones/Marimba/Marimba_hit_Outrigger_C2_med_01.wav
+VCSL/Idiophones/Struck Idiophones/Marimba/Marimba_hit_Outrigger_C4_med_01.wav
+VCSL/Idiophones/Struck Idiophones/Marimba/Marimba_hit_Outrigger_F3_med_01.wav
+VCSL/Idiophones/Struck Idiophones/Marimba/Marimba_hit_Outrigger_F5_med_01.wav
+VCSL/Idiophones/Struck Idiophones/Marimba/Marimba_hit_Outrigger_G2_med_01.wav
+VCSL/Idiophones/Struck Idiophones/Marimba/Marimba_hit_Outrigger_G4_med_01.wav
+VCSL/Idiophones/Struck Idiophones/Woodblock/wood_click_f_rr1.wav
+VCSL/Idiophones/Struck Idiophones/Woodblock/wood_click_ff.wav
+VCSL/Idiophones/Struck Idiophones/Woodblock/wood_click_pp_rr1.wav
+VCSL/Membranophones/Struck Membranophones/Timpani 1/Hit/Timpani1_Hit_v4_rr1_Sum.wav
+VCSL/Membranophones/Struck Membranophones/Timpani 1/Hit/Timpani3_Hit_v3_rr1_Sum.wav
+VCSL/Membranophones/Struck Membranophones/Tom 1/Stick/TomH_HitS_v3_rr1_Mid.wav
+VCSL/Membranophones/Struck Membranophones/Tom 1/Stick/TomH_HitS_v4_rr1_Mid.wav
+VCSL/Membranophones/Struck Membranophones/Tom 2/Stick/TomL_HitS_v3_rr1_Mid.wav
+VCSL/Membranophones/Struck Membranophones/Tom 2/Stick/TomL_HitS_v4_rr1_Mid.wav
+VSCO-2-CE/Strings/Cello Section/pizzT/pizzT_C3_v2_RR1.wav
+VSCO-2-CE/Strings/Cello Section/pizzT/pizzT_E3_v2_RR1.wav
+VSCO-2-CE/Strings/Cello Section/pizzT/pizzT_G3_v2_RR1.wav
+VSCO-2-CE/Strings/Harp/KSHarp_C3_mf.wav
+VSCO-2-CE/Strings/Harp/KSHarp_C5_mf.wav
+VSCO-2-CE/Strings/Harp/KSHarp_D4_mf.wav
+VSCO-2-CE/Strings/Harp/KSHarp_E3_mf.wav
+VSCO-2-CE/Strings/Harp/KSHarp_E5_mf.wav
+VSCO-2-CE/Strings/Harp/KSHarp_F4_mf.wav
+VSCO-2-CE/Strings/Harp/KSHarp_G3_mf.wav
+VSCO-2-CE/Strings/Harp/KSHarp_G5_mf.wav
+VSCO-2-CE/Woodwinds/Clarinet/stac/DCClar_stac_D3_v2_rr1_sum.wav
+VSCO-2-CE/Woodwinds/Clarinet/stac/DCClar_stac_D4_v2_rr1_sum.wav
+VSCO-2-CE/Woodwinds/Clarinet/stac/DCClar_stac_F3_v2_rr1_sum.wav
+VSCO-2-CE/Woodwinds/Clarinet/stac/DCClar_stac_F4_v2_rr1_sum.wav

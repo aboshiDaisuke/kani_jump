@@ -3,6 +3,16 @@
 
 import { DUST } from './fx.js';
 
+/** 手を振るコマでだけ、落としたことを知らせる。横に並んだ物もまとめて 1 回。 */
+export function poseChief(chief, s, dt, pose, onBossAttack) {
+  const { dropped } = chief;
+  pose.slam = Boolean(dropped) && dropped !== 'low';
+  pose.throwing = dropped === 'low';
+  chief.boss.update(dt, pose);
+  chief.dropped = null;
+  if (dropped && s.phase === 'run' && s.boss.hp > 0) onBossAttack?.(s.stage.boss.tricks);
+}
+
 /** 戻り値を (出来事, その回の state) で呼ぶ */
 export function createReactions(view) {
   const { fx } = view;

@@ -33,7 +33,8 @@ export function createTheater({ view, react, wipe, onLine, onSeen, prepare = () 
     mood = '';
     age = 0;
     const [item] = list;
-    onLine(sceneOf(item).beats[line], { index: indexOf(item), line }); // 札の大きさで写す所が決まるので、先に出す
+    const scene = sceneOf(item);
+    onLine(scene.beats[line], { index: indexOf(item), line, id: scene.id }); // 札の大きさで写す所が決まるので、先に出す
     view.cut(take);
   }
 
