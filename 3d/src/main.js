@@ -24,7 +24,7 @@ import { openingOf, thanksOf } from './openings.js';
 import { SCENES, foundBy, nextLetterOf, questOf, unseenScenes } from './story.js';
 import { HELP_AFTER, beatBossOf, currentStage, earned, isOpen, nextStage, stageById, stagesOf, ROUTE } from './stages.js';
 import { paintLogo } from './logo.js';
-import { prepareAudio, unlockAudio, isAudioRunning, setSfxOn, setBgmOn, sfx, bgm } from './audio.js';
+import { prepareAudio, unlockAudio, isAudioRunning, setSfxOn, setBgmOn, hushBgm, sfx, bgm } from './audio.js';
 
 const OFFER_TIME = 7;
 const RESUME_STEP = 0.5;
@@ -158,6 +158,7 @@ const input = createInput({
 function showScreen(name, options) {
   if (screen === 'story' && name !== 'story') sfx.storyLine();
   if (screen === 'clear' && name !== 'clear') sfx.leaveClear();
+  hushBgm(name === 'story');
   if (name !== 'run') sfx.air(null);
   // ぶつかる直前の連打で、つづきの貝がらを はらったり、けっかを飛ばしたりしないように
   if ((screen === 'run' && name !== 'pause') || name === 'end') deafUntil = performance.now() + 700;
@@ -1364,7 +1365,8 @@ function advance(dt) {
   else if (screen === 'story') theater.step(dt);
   wipe.step(dt);
   const running = screen === 'run' && resumeLeft <= 0 && !wipe.waiting && run.state.phase === 'run' && !run.state.boss;
-  sfx.air(running ? run.state.world : null);
+  const telling = screen === 'story' && !wipe.waiting && theater.take; // お話でも、その街の音がする
+  sfx.air(running ? run.state.world : telling ? theater.take.shot.world : null, telling ? 'story' : 'run');
   view.frame(dt, { run, playground: toy, take: theater.take ?? lobby.take, moving });
   showHint();
   const flying = screen === 'run' ? run.state.player.gliding : lobby.mode === 'play' && toy.state.player.gliding;

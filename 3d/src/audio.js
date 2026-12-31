@@ -8,6 +8,11 @@ const urlOf = (name) => FILES[`./sounds/${name}.mp3`];
 
 const SFX_VOLUME = 0.8;
 const BGM_VOLUME = 0.6;
+const HUSHED = 0.42; // お話のあいだの曲。話し声と街の音が主役になる
+const AIR = { run: 0.5, story: 0.85 }; // 街の空気。走っているときは、曲より 12 dB ほど小さい
+/** 追加の音の大きさ。録音のままだと曲に埋もれるので、曲と同じくらいまで上げる */
+const LOUD = { bossCame: 1.2, bossHit: 1.4, bossDown: 1.4, bossLast: 1.7, bossMissed: 1.9, memoryOpen: 1.9, memoryClose: 2, owner: 2.4, miku: 2.8, gift: 1.9, wipe: 2.2, star: 1.9, tally: 2.4, oops: 1.9 };
+const ATTACK = 1.6; // ボスの攻撃
 const OPEN = 20000; // BGM のこもり具合 (Hz)。一時停止中は低くしてこもらせる
 const MUFFLED = 520;
 const DECODE_RATE = 32000; // 曲はこの細かさで展開して、スマホのメモリを節約する
@@ -35,6 +40,8 @@ let bgmBus = null;
 let bgmFilter = null;
 let sfxOn = true;
 let bgmOn = true;
+let hushed = false;
+const bgmVolume = () => (bgmOn ? BGM_VOLUME * (hushed ? HUSHED : 1) : 0);
 let effects = null; // { buffer, shift }
 let extra = null;
 
@@ -58,7 +65,7 @@ function build() {
   bgmFilter.type = 'lowpass';
   bgmFilter.frequency.value = OPEN;
   bgmBus = ctx.createGain();
-  bgmBus.gain.value = bgmOn ? BGM_VOLUME : 0;
+  bgmBus.gain.value = bgmVolume();
   bgmBus.connect(bgmFilter).connect(limiter);
 
   loadEffects('effects').then((bank) => { effects = bank; });
@@ -124,7 +131,14 @@ export function setSfxOn(value) {
 
 export function setBgmOn(value) {
   bgmOn = value;
-  if (bgmBus) bgmBus.gain.setTargetAtTime(bgmOn ? BGM_VOLUME : 0, ctx.currentTime, 0.05);
+  if (bgmBus) bgmBus.gain.setTargetAtTime(bgmVolume(), ctx.currentTime, 0.05);
+}
+
+/** お話のあいだ、曲を小さくする */
+export function hushBgm(value) {
+  if (hushed === value) return;
+  hushed = value;
+  if (bgmBus) bgmBus.gain.setTargetAtTime(bgmVolume(), ctx.currentTime, 0.25);
 }
 
 // ---------------------------------------------------------------------------
@@ -164,7 +178,7 @@ function play(name, { index, vol = 1, rate = 1, delay = 0, group } = {}) {
   src.buffer = bank.buffer;
   src.playbackRate.value = rate;
   const gain = ctx.createGain();
-  gain.gain.value = vol;
+  gain.gain.value = vol * (added ? LOUD[name] ?? ATTACK : 1);
   src.connect(gain).connect(sfxBus);
   if (added) {
     const sound = { src, gain: gain.gain, group };
@@ -179,8 +193,14 @@ function play(name, { index, vol = 1, rate = 1, delay = 0, group } = {}) {
 let airWorld = null;
 let airCache = null;
 let air = null;
+let airLevel = AIR.run;
 
-function setAir(world) {
+/** where: 'run' か 'story' */
+function setAir(world, where = 'run') {
+  if (airLevel !== AIR[where]) {
+    airLevel = AIR[where];
+    if (world) air?.gain.setTargetAtTime(airLevel, ctx.currentTime, 0.3);
+  }
   const next = sfxOn && used && ctx?.state === 'running' && !document.hidden ? world : null;
   if (next === airWorld) return;
   airWorld = next;
@@ -204,7 +224,7 @@ function setAir(world) {
     src.loopEnd = 16.25;
     const gain = ctx.createGain();
     gain.gain.value = 0;
-    gain.gain.setTargetAtTime(0.19, ctx.currentTime, 0.15);
+    gain.gain.setTargetAtTime(airLevel, ctx.currentTime, 0.15);
     src.connect(gain).connect(sfxBus);
     src.start(0, src.loopStart);
     air = { src, gain: gain.gain };
