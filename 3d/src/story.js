@@ -5,8 +5,6 @@
 
 import { LETTERS, WORLDS } from './config.js';
 
-export const STORY_TITLE = 'みくちゃんの なふだ';
-
 /**
  * scenes[0] は はじまり。scenes[n] は n 文字目を見つけたあとの場面で、最後の 5 が おわり。
  * line: 走っている途中、文字を取った瞬間に出す ひとこと

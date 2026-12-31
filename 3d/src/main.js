@@ -4,7 +4,7 @@
 //   loading → title ⇄ shop / missions / records / settings
 //             title → run ⇄ pause、run → offer → run | over、over → run | title | shop
 //             title ⇄ stages → run → clear → run | stages | title (ステージは offer と over のかわりに clear)
-//             お話の場面 (story) は、はじめての run の前と、文字を見つけた run のあと。title・records ⇄ album → story → album
+//             お話の場面 (story) は、はじめての run の前と、文字を見つけた run のあと
 //             最後の場面のあとは end (おしまい) → run | over | title
 
 import { keepFresh } from './update.js';
@@ -90,21 +90,9 @@ const ui = createUi({
   clearMain: () => (afterClear ? startStage(afterClear) : openPanel('stages')),
   tutorial: () => pressStart({ tutorial: true }),
   mode: chooseMode,
-  album: () => {
-    sfx.uiTap();
-    albumFrom = 'records';
-    showAlbum();
-  },
   endRun: () => {
     sfx.uiTap();
     (afterEnd.run ?? afterEnd.result)();
-  },
-  chapter: (index) => {
-    sfx.uiTap();
-    playStory([index], () => {
-      view.enter('result', { cut: true });
-      showAlbum();
-    });
   },
   storyNext: () => theater.next(),
   storySkip: () => {
@@ -255,10 +243,6 @@ function openPanel(name) {
   if (name === 'missions') missionsSeen = save.data.missions.done.length;
   if (name === 'missions') ui.missions(save.data.missions.slots.map((m) => ({ ...m, done: false })), save.data.missions.done.length);
   if (name === 'records') ui.records(save.mode, save.record, lastRunAt);
-  if (name === 'album') {
-    albumFrom = 'title';
-    ui.album(save.data.story.found);
-  }
   showScreen(name);
   if (name === 'stages') ui.stages(save.data.stages, picking.id); // 選んだ章の見出しを見える所へ動かすので、画面を出してから
   refresh();
@@ -266,10 +250,6 @@ function openPanel(name) {
 
 function closePanel() {
   sfx.uiBack();
-  if (screen === 'album' && albumFrom === 'records') {
-    showScreen('records');
-    return;
-  }
   if (screen === 'shop') pick(null); // ためしていた物は、もとに戻す
   if (screen === 'shop') view.miku.setMood('normal');
   if (backTo === 'over') {
@@ -325,7 +305,6 @@ function playStory(list, after) {
   });
 }
 
-let albumFrom = 'title'; // お話の一覧を、どこから開いたか
 let afterEnd = null; // おしまいの画面から行ける所 { run, result }
 
 /** まだ見ていない場面を流してから、次へ進む。お話が終わったら、おしまいの画面を出す */
@@ -361,11 +340,6 @@ function onStoryLine(beat, { index, line }) {
     sfx.good();
     view.fx.confetti(0, 2, 0.4, 70);
   }
-}
-
-function showAlbum() {
-  ui.album(save.data.story.found);
-  showScreen('album');
 }
 
 // ---- ステージ ----
@@ -490,7 +464,7 @@ const showWorld = (world, dusk) => view.setWorld(view.ready(world) ? world : WOR
 function startRun({ tutorial = !save.data.tutorialDone, startDist = 0, seed = Date.now(), stage = null } = {}) {
   sfx.start();
   bankShells();
-  const fromTitle = ['title', 'settings', 'missions', 'records', 'album', 'stages'].includes(screen);
+  const fromTitle = ['title', 'settings', 'missions', 'records', 'stages'].includes(screen);
   lobby.close();
   const { color, upgrades, missions, known } = save.data;
   run = createRun({ seed, color, mode: save.mode, upgrades, missions: missions.slots, bestDist: stage ? 0 : save.record.bestDist, known, tutorial, startDist, found: stage ? null : save.data.story.found, at: save.data.story.at, stage, help: Boolean(stage) && !stage.bonus && misses[stage.id] >= HELP_AFTER, charms: !stage?.bonus, legs: !stage });
@@ -1394,7 +1368,7 @@ function stepBack() {
   if (ui.cancelDialog) ui.cancelDialog();
   else if (screen === 'run') pause();
   else if (screen === 'pause') resume();
-  else if (['shop', 'missions', 'records', 'album', 'settings', 'stages'].includes(screen)) closePanel();
+  else if (['shop', 'missions', 'records', 'settings', 'stages'].includes(screen)) closePanel();
   else if (screen === 'clear' || screen === 'end') goTitle();
   else if (screen === 'rest') finishRun();
   else return false;
