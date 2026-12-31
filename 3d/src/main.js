@@ -1576,9 +1576,10 @@ async function boot() {
   if (import.meta.env.PROD) switchVersion = keepFresh({ workers: navigator.serviceWorker, isIdle: () => screen === 'title', reload: () => location.reload() });
 }
 boot().then(() => {
-  // 開発サーバーだけ: ?story=0,5 で、その番号の場面をすぐ見る
+  // 開発サーバーだけ: ?story=0,5 で、その番号の場面をすぐ見る。?story=lap1 で、1 周目の お話を つづけて見る
   const list = import.meta.env.DEV && new URLSearchParams(location.search).get('story');
-  if (list) window.__kani.story(list.split(',').map(Number));
+  if (/^lap[1-5]$/.test(list)) import('../dev/scenes.js').then((m) => m.showLap(window.__kani, Number(list[3])));
+  else if (list) window.__kani.story(list.split(',').map(Number));
   // ?watch で、ボス戦を自動で遊んで見せる
   const seen = import.meta.env.DEV && new URLSearchParams(location.search).get('watch');
   if (import.meta.env.DEV && seen !== null) import('../dev/watch.js').then((m) => m.watch(window.__kani, seen));

@@ -93,7 +93,7 @@ npm run fonts         # 画面で使う文字だけのフォント。画面の�
 ```
 
 - 広報ちゃんは Tripo のモデルが元。`blender -b --factory-startup -P blender/rig_kouhou.py -- <TripoのGLB> src/models/kouhou.glb` で骨を入れ、`python3 art/kouhou_face.py <TripoのGLB> <表情の絵のフォルダ>` で表情の絵を並べる。表情は、`--base` で書き出した顔を Nano Banana に渡し、目・まゆ・口だけを変えてもらった物（元の GLB と絵は `_原本/広報ちゃん_2026-12-29/`。git には入れない）
-- お話の場面は、開発サーバーで `?story=0,5` のように番号を付けて開くと、すぐ見られる（0 = はじまり、5 = おわり）
+- お話の場面は、開発サーバーで `?story=0,5` のように番号を付けて開くと、すぐ見られる（0 = はじまり、5 = おわり）。`?story=lap1`〜`lap5` で、その周のお話をつづけて流す
 - みくちゃんのお手本は `art/reference_pompom_3colors.png`
 - ボスの形は `blender/build_boss_<章>.py` で 1 体ずつ作る（共通の道具は `blender/boss_kit.py`）
 - 世界のテクスチャは `src/world/build/README.md`、権利は `src/world/CREDITS.md`
