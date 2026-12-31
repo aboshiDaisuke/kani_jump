@@ -9,11 +9,16 @@ import { SCENES } from './story.js';
 const GUARD = { scene: 0.7, line: 0.25 }; // 出てすぐの操作は数えない。走っていたときの連打で、行が飛ばないように
 
 /**
+ * 流す物は、場面の番号 (story.js の SCENES) か、場面そのもの (openings.js)。場面そのものには番号がないので、index は null になる
+ * prepare(world): その世界を読みはじめて、「用意ができたか」を返す関数を返す。worldFor(world): 読めなかったときに、かわりに出す世界
  * onLine(行, { index: 場面の番号, line: 何行目か }): 行が出た
  * onSeen(index): 場面を最後まで見た、または飛ばした
  */
-export function createTheater({ view, react, wipe, onLine, onSeen }) {
-  let list = []; // これから流す場面の番号
+export function createTheater({ view, react, wipe, onLine, onSeen, prepare = () => () => true, worldFor = (world) => world }) {
+  const sceneOf = (item) => { const s = SCENES[item] ?? item; return { ...s, world: worldFor(s.world) }; };
+  const indexOf = (item) => (item in SCENES ? item : null);
+  const worldOf = (item) => (SCENES[item] ?? item).world;
+  let list = []; // これから流す場面
   let shots = [];
   let line = 0;
   let take = null;
@@ -27,14 +32,14 @@ export function createTheater({ view, react, wipe, onLine, onSeen }) {
     take = createTake(shots[line], look.color);
     mood = '';
     age = 0;
-    const [index] = list;
-    onLine(SCENES[index].beats[line], { index, line }); // 札の大きさで写す所が決まるので、先に出す
+    const [item] = list;
+    onLine(sceneOf(item).beats[line], { index: indexOf(item), line }); // 札の大きさで写す所が決まるので、先に出す
     view.cut(take);
   }
 
   function open() {
-    const [index] = list;
-    shots = shotsOf(SCENES[index], index, SCENES.length - 1, look);
+    const [item] = list;
+    shots = shotsOf(sceneOf(item), indexOf(item), SCENES.length - 1, look);
     line = 0;
     closing = false;
     view.enter('movie', { cut: true });
@@ -44,28 +49,29 @@ export function createTheater({ view, react, wipe, onLine, onSeen }) {
   /** いまの場面を閉じて、次の場面へ。なければ、布でかくれた所で終わる */
   function close() {
     closing = true;
-    onSeen(list.shift());
-    wipe.start(list.length ? SCENES[list[0]].world : take.shot.world, () => {
+    onSeen(indexOf(list.shift()));
+    const world = list.length ? worldOf(list[0]) : take.shot.world;
+    wipe.start(world, () => {
       if (list.length) {
         open();
         return;
       }
       take = null;
       done();
-    });
+    }, { until: prepare(world) });
   }
 
   return {
     get take() { return take; },
-    /** scenes: 場面の番号の一覧。onOpen・onDone は、布で画面がかくれている間に呼ぶ (始まるとき・ぜんぶ終わったとき) */
+    /** scenes: 場面の一覧。onOpen・onDone は、布で画面がかくれている間に呼ぶ (始まるとき・ぜんぶ終わったとき) */
     play(scenes, { color, calm, onOpen, onDone }) {
       list = [...scenes];
       look = { color, calm };
       done = onDone;
-      wipe.start(SCENES[list[0]].world, () => {
+      wipe.start(worldOf(list[0]), () => {
         onOpen();
         open();
-      });
+      }, { until: prepare(worldOf(list[0])) });
     },
     /** 次の行へ */
     next() {
@@ -85,7 +91,7 @@ export function createTheater({ view, react, wipe, onLine, onSeen }) {
       if (!take) return;
       const rest = list.splice(closing ? 0 : 1);
       if (!closing) close();
-      rest.forEach(onSeen);
+      rest.map(indexOf).forEach(onSeen);
     },
     step(dt) {
       if (!take) return;

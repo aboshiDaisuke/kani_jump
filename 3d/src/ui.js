@@ -461,12 +461,13 @@ export function createUi(on) {
       $('over-quest').querySelector('b').textContent = homeOf(count);
     },
     /** 場面の 1 行。tag = なふだの文字の数、fresh = いま ぬいつけた文字 */
-    line({ text, speaker, tag }, fresh = -1) {
+    line({ text, speaker, tag, far = false }, fresh = -1) {
+      $('memory').hidden = !far; // 回想の小窓
       $('caption-text').textContent = text;
       $('caption').classList.toggle('mine', speaker === 'miku');
       $('caption').classList.toggle('owner', speaker === 'owner');
       $('speaker').textContent = speaker === 'owner' ? 'こうほうちゃん' : 'みくちゃん';
-      if (fresh >= 0 || $('story-tag').querySelectorAll('.on').length !== tag) {
+      if (fresh >= 0 || !$('story-tag').firstChild || $('story-tag').querySelectorAll('.on').length !== tag) {
         $('story-tag').classList.toggle('torn', tag === 0);
         fillNametag($('story-tag'), tag, fresh);
       }

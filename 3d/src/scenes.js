@@ -6,6 +6,7 @@ import { FRIENDS } from './story.js';
 
 /** 1 行を見せる長さ (拍)。1 拍 = 約 0.59 秒 */
 export const LINE_BEATS = { opening: 5, memory: 6, ending: 8 };
+/** index: 場面の番号。ステージの前後の みじかい お話 (openings.js) は null */
 const lengthOf = (index, last) => (index === 0 ? LINE_BEATS.opening : index === last ? LINE_BEATS.ending : LINE_BEATS.memory);
 
 const smooth = (k) => k * k * (3 - 2 * k);
@@ -89,6 +90,10 @@ const ACTS = {
     ...still, yaw: (t) => Math.sin(t * 2.4) * 0.62,
     cam: cam({ ...CLOSE, az: 10, el: 5, w: 3.3 }, { ...CLOSE, az: -4, el: 3, w: 2.8 }, beats),
   }),
+  listen: (beats) => ({ // 顔の右上を、回想の小窓のために空けておく
+    ...still, yaw: (t) => lerp(0, 0.35, smooth(clamp01((t - 0.3) / 0.7))),
+    cam: cam({ az: -14, el: 1, w: 4.6, fov: 50, y: 1.25 }, { az: -4, el: 0, w: 4.1, fov: 50, y: 1.2 }, beats),
+  }),
   recall: (beats) => ({
     ...still, yaw: (t) => lerp(0.25, -0.2, smooth(clamp01(t / 3))),
     cam: cam({ az: -38, el: 3, w: 5.0, fov: 52, y: 1.15 }, { az: 24, el: -2, w: 3.7, fov: 52, y: 1.0 }, beats),
@@ -131,7 +136,7 @@ const ACTS = {
 };
 
 /** その世界の、見ばえのする所 (m) */
-const PLACE = { gotanda: 182, beach: 1850, town: 700, festival: 1000, snow: 1420 };
+const PLACE = { gotanda: 182, beach: 1850, town: 700, festival: 1000, snow: 1420, kyoto: 700, paris: 700, newyork: 700, cyber: 700 };
 
 /**
  * 1 つの場面を、1 行 = 1 カットの一覧にする。
@@ -141,7 +146,7 @@ export function shotsOf(scene, index, last, { calm = false } = {}) {
   const beats = lengthOf(index, last);
   let friendly = false; // 仲間が来たあとは、おわりまで いっしょにいる
   return scene.beats.map((line, n) => {
-    const shot = { id: `${scene.id}-${n}`, world: scene.world, from: PLACE[scene.world], beats, mood: [[0, line.mood]], ...ACTS[line.act](beats, n), owner: OWNER[line.act]?.(line, n) };
+    const shot = { id: `${scene.id}-${n}`, world: scene.world, dusk: Boolean(scene.dusk), from: PLACE[scene.world], beats, mood: [[0, line.mood]], ...ACTS[line.act](beats, n), owner: OWNER[line.act]?.(line, n) };
     if (line.act === 'gather') friendly = true;
     else if (friendly && !shot.things.length) Object.assign(shot, { things: friends, move: wait, cam: shot.cam.map(([b, c]) => [b, { ...c, ...(line.act === 'jump' ? { w: 5.6, tall: 5.6, el: 8, y: 1.35, up: 0.15 } : { w: 5.8, el: 11, y: 0.75, up: 0 }), fov: 42 }]) });
     if (calm) {

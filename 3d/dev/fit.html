@@ -116,6 +116,7 @@ const STATES = {
   'records-empty': () => { ui.show('records'); ui.records('easy', { top: [], bestDist: 0 }, 0); },
   'story-told': () => { ui.show('story'); ui.line({ ...longestLine(false), tag: 5 }); },
   'story-mine': () => { ui.show('story'); ui.line({ ...longestLine(true), tag: 4 }); },
+  'story-far': () => { ui.show('story'); ui.line({ text: 'タクシーの おじさんに、おちゃを とどけてね。', speaker: 'owner', far: true, tag: 5 }); },
   settings: () => ui.show('settings'),
   'settings-toast': () => { ui.show('settings'); ui.toast('さいしょから になったよ'); },
   pause: () => { hud(); ui.show('pause'); },
@@ -153,8 +154,8 @@ const STATES = {
 // 調べる
 // ---------------------------------------------------------------------------
 
-const PLATES = '.btn, .icon-btn, .tile, .pill, .panel, .score-card, .combo, .look, .hint, .toast, .ribbon, .letters span, .coach-card, .tag, .badge, .banner > *, .hat, .power, .tab, .toggle, .segments button, .modes, .modes button, .tabs, .mode-name, .stage, .goal, .target, .mission, .row, .records li, .stats > div, .price, .error, .nametag span, .caption, .speaker, .chapter';
-const PIECES = '.btn, .icon-btn, .tile, .pill, .panel, .score-card, .combo, .letters, .ring, .color, .look, .look-name, .hint, .toast, .coach-card, .tag, .badge, .banner > *, .ctl, .hat, .hat .name, .hat .state, .hat .price, .power, .power b, .power .text, .power .cost, .tab, .toggle, .segments button, .segments, .modes, .modes button, .mode-name, .stage, .stage b, .stage .stars, .goal, .goal > *, .target, .clear-title, .big-stars, .mission, .mission > *, .row, .row > span, .records li, .records li > *, .stats > div, .stats dt, .stats dd, .final, .note, h2, .photo, .load-text, .loading .yarn, #offer-time, .colors, .tabs, .nametag, .nametag span, .caption, .next-line, .chapter';
+const PLATES = '.memory, .btn, .icon-btn, .tile, .pill, .panel, .score-card, .combo, .look, .hint, .toast, .ribbon, .letters span, .coach-card, .tag, .badge, .banner > *, .hat, .power, .tab, .toggle, .segments button, .modes, .modes button, .tabs, .mode-name, .stage, .goal, .target, .mission, .row, .records li, .stats > div, .price, .error, .nametag span, .caption, .speaker, .chapter';
+const PIECES = '.memory, .btn, .icon-btn, .tile, .pill, .panel, .score-card, .combo, .letters, .ring, .color, .look, .look-name, .hint, .toast, .coach-card, .tag, .badge, .banner > *, .ctl, .hat, .hat .name, .hat .state, .hat .price, .power, .power b, .power .text, .power .cost, .tab, .toggle, .segments button, .segments, .modes, .modes button, .mode-name, .stage, .stage b, .stage .stars, .goal, .goal > *, .target, .clear-title, .big-stars, .mission, .mission > *, .row, .row > span, .records li, .records li > *, .stats > div, .stats dt, .stats dd, .final, .note, h2, .photo, .load-text, .loading .yarn, #offer-time, .colors, .tabs, .nametag, .nametag span, .caption, .next-line, .chapter';
 const SMALL = 'svg, .icon-btn, .pill small, .ribbon, .hat .state, .tile.new, .mini'; // 12px からでよい、小さな名札
 
 const seen = (e) => {

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<title>広報ちゃん 撮影</title>
+<!-- 回想の小窓の絵 (src/img/kouhou_memory.webp) を撮る。口をとじた顔・あけた顔・にっこり を横に 3 こま。window.sheet に PNG (データ URL) が入る -->
+<body style="margin:0;background:#f3d3b8">
+<script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { loadKouhou, createKouhou } from '/src/kouhou.js';
+const SIZE = 480;
+const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+r.setSize(SIZE, SIZE, false);
+r.toneMapping = THREE.NeutralToneMapping;
+const scene = new THREE.Scene();
+scene.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.6;
+const sun = new THREE.DirectionalLight(0xfff0dc, 2.2);
+sun.position.set(-1.5, 3, 3);
+scene.add(sun);
+await loadKouhou();
+const girl = createKouhou();
+scene.add(girl.root);
+const cam = new THREE.PerspectiveCamera(24, 1, 0.1, 50);
+const sheet = document.createElement('canvas');
+sheet.width = SIZE * 3; sheet.height = SIZE;
+const g = sheet.getContext('2d');
+['normal', 'gentle', 'tender'].forEach((mood, i) => {
+  for (let k = 0; k < 40; k++) girl.update(1 / 60, { x: 0, z: 0, turn: -0.18, pose: 'stand', mood, nod: 2 }, k === 0);
+  const box = new THREE.Box3().setFromObject(girl.root);
+  const top = box.max.y;
+  const y = top - 0.5;
+  cam.position.set(0, y + 0.05, 2.75); cam.lookAt(0, y, 0);
+  r.render(scene, cam);
+  g.drawImage(r.domElement, i * SIZE, 0);
+});
+document.body.append(sheet);
+window.sheet = sheet.toDataURL('image/png');
+</script>

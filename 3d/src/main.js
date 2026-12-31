@@ -20,6 +20,7 @@ import { createReactions, dustColor } from './reactions.js';
 import { createLobby, createWipe } from './lobby.js';
 import { createTheater } from './theater.js';
 import { BEAT } from './movie.js';
+import { openingOf, thanksOf } from './openings.js';
 import { SCENES, foundBy, nextLetterOf, questOf, unseenScenes } from './story.js';
 import { HELP_AFTER, beatBossOf, currentStage, earned, isOpen, nextStage, stageById, stagesOf, ROUTE } from './stages.js';
 import { paintLogo } from './logo.js';
@@ -289,8 +290,8 @@ function playStory(list, after) {
     after();
     return;
   }
-  const { tag, speaker } = SCENES[list[0]].beats[0];
-  ui.line({ text: '', speaker, tag: list[0] > 0 ? tag - 1 : tag }); // 新しい文字は、このあと ぬいつける
+  const { tag, speaker } = (SCENES[list[0]] ?? list[0]).beats[0];
+  ui.line({ text: '', speaker, tag: list[0] > 0 ? tag - 1 : tag ?? save.data.story.found }); // 新しい文字は、このあと ぬいつける
   showScreen('story');
   bgm.play('title');
   bgm.muffle(false);
@@ -307,9 +308,9 @@ function playStory(list, after) {
 
 let afterEnd = null; // おしまいの画面から行ける所 { run, result }
 
-/** まだ見ていない場面を流してから、次へ進む。お話が終わったら、おしまいの画面を出す */
-function tell(next) {
-  const list = unseen();
+/** まだ見ていない場面と、also (その面の前後の お話) を流してから、次へ進む。お話が終わったら、おしまいの画面を出す */
+function tell(next, also = null) {
+  const list = [...new Set([...unseen(), also])].filter((scene) => scene !== null);
   const ended = list.includes(SCENES.length - 1);
   playStory(list, () => {
     if (ended) showEnd(next);
@@ -330,7 +331,7 @@ function showEnd(next) {
 
 function onStoryLine(beat, { index, line }) {
   const fresh = index > 0 && line === 0 ? beat.tag - 1 : -1;
-  ui.line(beat, fresh);
+  ui.line({ ...beat, tag: beat.tag ?? save.data.story.found }, fresh); // ステージの前後の お話では、いま持っている文字を出す
   layout();
   sfx.glide(beat.act === 'scatter'); // 風の音
   if (fresh >= 0) sfx.letter(fresh);
@@ -364,7 +365,9 @@ function showPicked() {
 function startStage(stage, options) {
   if (!stage || !isOpen(save.data.stages, stage)) return;
   picking = stage;
-  tell({ run: () => startRun({ ...options, stage, seed: stage.seed }) });
+  const again = run?.state.stage === stage; // やり直しでは、同じ お話を くり返さない
+  prepare(stage.world, stage.boss?.tricks ? stage.chapter : null); // お話のあいだに、つぎの街とボスを読んでおく
+  tell({ run: () => startRun({ ...options, stage, seed: stage.seed }) }, again ? null : openingOf(stage));
 }
 
 /** ゴールしたか、ぶつかって終わった */
@@ -376,8 +379,9 @@ function finishStage(cleared) {
   const { fresh, reward } = save.recordStage({ id: stage.id, stars: got, missions: missionList() });
   misses[stage.id] = cleared ? 0 : (misses[stage.id] ?? 0) + 1;
   if (cleared) save.update((d) => { d.story.found = foundBy(d.story.found, (chapter) => beatBossOf(d.stages, chapter)); }); // ボスが持っていた文字
-  const told = unseen().length > 0;
-  tell({ result: () => showClear({ stage, cleared, first, stats, dist, got, fresh, reward, told }) });
+  const thanks = first ? thanksOf(stage) : null;
+  const told = unseen().length > 0 || Boolean(thanks);
+  tell({ result: () => showClear({ stage, cleared, first, stats, dist, got, fresh, reward, told }) }, thanks);
 }
 
 function showClear({ stage, cleared, first, stats, dist, got, fresh, reward, told }) {
@@ -1526,10 +1530,10 @@ async function boot() {
   react = createReactions(view);
   lobby = createLobby({ view, react, wipe, musicBeat, onPlay: openToy, onMovie: () => hints.movie() });
   theater = createTheater({
-    view, react, wipe, onLine: onStoryLine,
+    view, react, wipe, onLine: onStoryLine, prepare, worldFor: (world) => (view.ready(world) ? world : WORLDS[0].id),
     onSeen: (index) => {
       sfx.glide(false);
-      save.update((d) => { d.story.seen = Math.max(d.story.seen, index + 1); });
+      if (index !== null) save.update((d) => { d.story.seen = Math.max(d.story.seen, index + 1); });
     },
   });
   prepareAudio();

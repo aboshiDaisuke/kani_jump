@@ -1229,7 +1229,7 @@ export async function createView({ canvas, look, mode = 'auto', onProgress }) {
       const p = take.run.state.player;
       Object.assign(body, { x: p.x, y: p.y, z: 0, yaw: (dir > 0 ? Math.PI : 0) + take.yaw, lean: 0, spinning: false, tumble: 0, scale: p.scale > 1 ? FEVER_SCALE : 1 });
       Object.assign(filmed, { x: p.x, v: 0, to: p.x });
-      api.setWorld(take.shot.world, true);
+      api.setWorld(take.shot.world, true, take.shot.dusk);
       restart(road, p.x, take.shot.still ? 0 : dir);
     },
     resetThings: clearThings,
