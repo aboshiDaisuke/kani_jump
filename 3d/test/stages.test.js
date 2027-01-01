@@ -181,26 +181,33 @@ test('タコ船長: 足が近くにあれば、いつ とんでも ふめる。8
   }
 });
 
-test('おそうじロボ: けいとだまは 2 段ジャンプでだけ とどく。3 つ詰まらせると、ふんづけなくても勝ち', () => {
-  const stage = stageById('boss-town');
-  const tryJumps = (presses) => {
-    const run = createRun({ seed: stage.seed, stage });
-    const s = run.state;
-    s.safe = 1e9;
-    const yarn = () => s.items.find((i) => i.kind === 'yarn' && i.d > s.travel);
-    while (s.phase !== 'run' || !yarn()) run.step(DT);
-    s.player.lane = yarn().lane;
-    const events = [];
-    const left = [...presses];
-    const { d } = yarn();
-    while (s.travel < d + 3) events.push(...run.step(DT, { actions: left.length && (d - s.travel) / s.speed < left[0] ? [left.shift() && 'jump'] : [] }));
-    return events.some((e) => e.type === 'yarnThrown');
-  };
-  for (const t of [0.2, 0.4, 0.6]) assert.ok(!tryJumps([t]), `1 回だけ ${t}`);
-  for (const t of [0.55, 0.65, 0.75]) assert.ok(tryJumps([t, t - 0.3]), `2 段 ${t}`);
-  const { s, events } = play(stage, 'pink');
-  assert.equal(s.phase, 'cleared');
-  assert.ok(!events.some((e) => e.type === 'bossLast'));
+test('おそうじロボ: ゴミぶくろへ 1 回とぶだけで、踏んではねて、けいとだまが とれる。3 つ詰まらせると、ふんづけなくても勝ち', () => {
+  for (const stage of [stageById('boss-town'), ...STAGES.filter((x) => x.chapter === 'town')]) {
+    for (const early of [0.3, 0.45, 0.6, 0.75, 0.95]) {
+      for (const side of [0, 1, 2]) {
+        const run = createRun({ seed: stage.seed, stage });
+        const s = run.state;
+        s.safe = 1e9;
+        const bag = () => s.obstacles.find((o) => o.soft && o.lane === side && o.d > s.travel + 20);
+        while (s.phase !== 'run' || !bag()) run.step(DT);
+        const { home } = bag();
+        s.obstacles = s.obstacles.filter((o) => o.home === home);
+        Object.assign(s.player, { lane: side, x: bag().x });
+        s.safe = 0;
+        while ((home - s.travel) / s.speed > early) run.step(DT);
+        const events = [...run.step(DT, { actions: ['jump'] })];
+        while (s.travel < home + 12) events.push(...run.step(DT));
+        const count = (type) => events.filter((e) => e.type === type).length;
+        assert.deepEqual([count('stomped'), count('yarnThrown'), count('charmUsed') + count('hit')], [1, 1, 0], `${stage.id} ${early} 秒前 レーン ${side}`);
+      }
+    }
+  }
+  for (let seed = 1; seed <= 12; seed++) {
+    const { s, events } = play({ ...stageById('boss-town'), seed }, 'pink');
+    assert.equal(s.phase, 'cleared', `種 ${seed}: ${s.hitBy}`);
+    assert.ok(!events.some((e) => e.type === 'bossLast'));
+    assert.equal(s.stats.stomps, 0, '「ちびキャラを ふむ」の数には入れない');
+  }
 });
 
 /** ボス面で、いちばん手前の kind の列だけを残し、before 秒前に action をして通りすぎる。減った体力を返す */

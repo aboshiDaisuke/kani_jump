@@ -1387,7 +1387,7 @@ function showHint() {
     else ui.tag(null);
     return;
   }
-  ui.tag(HINTS[o.kind], view.project(o.x, OBSTACLES[o.kind].top + 0.45, run.state.travel + run.state.speed * run.lead - o.d));
+  ui.tag(HINTS[hint.kind], view.project(o.x, OBSTACLES[o.kind].top + 0.45, run.state.travel + run.state.speed * run.lead - o.d));
 }
 
 // ---------------------------------------------------------------------------

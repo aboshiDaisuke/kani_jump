@@ -10,6 +10,7 @@ export const PHYSICS = {
   jumpVelocity: 13.6, // 滞空 約 0.76 秒 / 最高 約 2.6 m
   doubleJumpVelocity: 11.5, // 空中でもう 1 回。だれでも 1 回、「げんき」は 2 回
   bounceVelocity: 15.5, // 踏みつけたときの跳ね返り
+  bagVelocity: 17, // ゴミぶくろを踏んだときの跳ね返り (高い けいとだまに とどく)
   fastFallVelocity: -24, // 空中で下を押したときの急降下
   glideFallSpeed: 3.2, // ふわふわ滑空の落下速度の上限
   laneSpeed: 24,
@@ -114,6 +115,7 @@ export const HINTS = {
   wall: 'よけて！',
   mover: 'くるよ！ ジャンプ！',
   critter: 'ふんでみて！',
+  bag: 'ふんで！',
   flock: 'とばないで！',
 };
 
@@ -144,7 +146,7 @@ export const ITEMS = {
 };
 export const CHARM = { max: 3, first: 260, every: 520, shells: 10 }; // もてる数、道に出る間隔 (m)、もう もてないときに かわりにもらう貝がら
 /** ボス。lead: 何秒先を走るか (落としてきた物を見てから、よけられる長さ)、first・every: けいとだまの出る間隔 (m)、fly: なげて とどくまでの秒数 */
-export const BOSS = { lead: 1.6, first: 45, every: 78, fly: 0.5, dizzy: 1.3, stagger: 2.6, stomp: 6, window: 0.6, leap: 0.3, aim: [0.28, 1], call: 0.9, high: 4.3, enter: 55, greet: 1.8, charms: 2 }; // さいごの 1 回。stagger: 立ちどまったボスに、何秒で走りつくか。stomp: この近さ (m) か、window 秒で とどく近さで とべば、leap 秒で頭に とびのる。aim: 道に出た足まで この秒数のあいだに とべば、ちょうど ふめる。call: 「ゴー！」から何秒で、戦い方の ひとことを出すか。high: 2 段ジャンプでだけ とどく けいとだまの高さ。enter: 面の終わりに 何 m 先から出てくるか。greet: 出てきてから何秒で、戦い方の ひとことを出すか。charms: ボスに会ったとき、おまもりをいくつまで もどすか
+export const BOSS = { lead: 1.6, first: 45, every: 78, fly: 0.5, dizzy: 1.3, stagger: 2.6, stomp: 6, window: 0.6, leap: 0.3, aim: [0.28, 1], call: 0.9, read: 2.2, high: 4.3, enter: 55, greet: 1.8, charms: 2 }; // さいごの 1 回。stagger: 立ちどまったボスに、何秒で走りつくか。stomp: この近さ (m) か、window 秒で とどく近さで とべば、leap 秒で頭に とびのる。aim: 道に出た足まで この秒数のあいだに とべば、ちょうど ふめる。call: 「ゴー！」から何秒で、戦い方の ひとことを出すか。high: 2 段ジャンプでだけ とどく けいとだまの高さ。enter: 面の終わりに 何 m 先から出てくるか。greet: 出てきてから何秒で、戦い方の ひとことを出すか。charms: ボスに会ったとき、おまもりをいくつまで もどすか
 /**
  * ボスへの当て方。
  * item: 道に出る物を取ると 1 回 (y: その高さ、throws: なげて とどいてから)。それ以外は、kind の障害物を on のやり方で切りぬけると 1 回 (kind がなければ何でも)。横に並んだ物は、まとめて 1 回

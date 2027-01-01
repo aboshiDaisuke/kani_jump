@@ -127,13 +127,14 @@ export const CHAPTERS = COURSES.flatMap((c) => c.chapters);
  * tricks: 得意技の名前 (patterns.js の部品の段の名前)。勝つまでに技が 2 つ増える
  * by: 当て方 (config.js の BOSS_WAYS)。3 つ並べると、技が増えるたびに当て方も変わる
  * finish: 当て終わると ふらふらになり、さいごに ふんづけて勝つ。chase: こちらへ来るのではなく、にげるボスを追いかける。every: 取る物の間隔 (m)
+ * soft: 踏むと高くはねる障害物の種類 (ぶつかる物ではなく、高い けいとだまへの ふみ台)
  * icon: 体力の印。tip: 面をえらぶ画面の ひとこと (# に回数が入る)。call: 戦い方の ひとこと。はじめに大きく、あとは戦っている間ずっと画面の下に出す (by が 3 つなら、技が増えるたびに 1 つずつ)
  * ボーナスは、ぶつかっても平気。shells = 貝がらだけの道、fever = ずっと大きいまま はじきとばす
  */
 const EXTRAS = {
   gotanda: { boss: 'ネコ ぶちょう', hp: 3, tricks: 'neko', finish: true, call: 'けいとだまを とって なげかえせ！', bonus: 'shells', name: 'さくらの 貝がらロード' },
   beach: { boss: 'タコ せんちょう', hp: 8, tricks: 'tako', by: 'stomp', tip: 'すなから でた タコの あしを、#本 ふんづけよう！', call: 'でてきた あしを ふんづけろ！', bonus: 'fever', name: 'なみうち だいばくそう' },
-  town: { boss: 'おそうじロボ', hp: 3, tricks: 'robo', by: 'high', tip: 'たかい けいとだまを 2だん ジャンプで とって、くちに つめよう！', call: 'たかい けいとだまは 2だん ジャンプ！', bonus: 'shells', name: 'しょうてんがい 貝がらまつり' },
+  town: { boss: 'おそうじロボ', hp: 3, tricks: 'robo', by: 'high', soft: 'low', every: 1, tip: 'ゴミぶくろを ふんで たかく はね、けいとだまを #つ くちに つめよう！', call: 'ゴミぶくろを ふんで たかく はねろ！', bonus: 'shells', name: 'しょうてんがい 貝がらまつり' },
   kyoto: { boss: 'きゅうびの キツネ', hp: 4, tricks: 'kitsune', by: 'stomp', icon: 'fox', tip: 'しっぽを ふっているのが ほんもの。#かい ふんづけよう！', call: 'しっぽが うごく ほんものを ふめ！', bonus: 'fever', name: 'もみじ だいばくそう' },
   festival: { boss: 'おばけ ちょうちん', hp: 8, tricks: 'chochin', by: 'light', every: 42, tip: 'きえた ちょうちんに さわって、#つ ともそう！', call: 'ちょうちんに さわって あかりを ともせ！', bonus: 'shells', name: 'よぞらの 貝がらみこし' },
   snow: { boss: 'ゆきだるま だいおう', hp: 8, tricks: 'yuki', by: 'jump', tip: 'ころがる ゆきだまを とびこえると、だいおうが とけていくよ！', call: 'ゆきだまを とびこえろ！', bonus: 'fever', name: 'ゆきけむり だいばくそう' },
@@ -144,10 +145,10 @@ const EXTRAS = {
 };
 /** 章のボス。full: 章の最後の面の、強いほう */
 function bossOf(chapter, full) {
-  const { boss: name, hp: most, tricks, by = 'yarn', finish = false, chase = false, every = BOSS.every, tip = 'けいとだまを とると なげかえすよ。#かい あてて、さいごは ふんづけよう！', call = null, icon } = EXTRAS[chapter];
+  const { boss: name, hp: most, tricks, by = 'yarn', finish = false, chase = false, soft = null, every = BOSS.every, tip = 'けいとだまを とると なげかえすよ。#かい あてて、さいごは ふんづけよう！', call = null, icon } = EXTRAS[chapter];
   const ways = [by].flat();
   const hp = full ? most : Math.ceil(most / 2);
-  return { name, hp, tricks, ways, finish, chase, every, icon: icon ?? BOSS_WAYS[ways[0]].icon, tip: tip.replace('#', hp), calls: [call].flat() };
+  return { name, hp, tricks, ways, finish, chase, soft, every, icon: icon ?? BOSS_WAYS[ways[0]].icon, tip: tip.replace('#', hp), calls: [call].flat() };
 }
 
 export const STAGES = ALL.map(({ id, key, chapter, world, t, name, length, deck, tier, focus, dusk = false, seed, targets }, index) => {

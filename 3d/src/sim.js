@@ -115,6 +115,7 @@ function leaveGround(p, velocity) {
  * (踏む位置が少し前後しても、連続ふみつけが途切れないように)
  */
 export function bounceOff(p, target, obstacles, travel, speed) {
+  if (target.soft) return leaveGround(p, PHYSICS.bagVelocity);
   let velocity = PHYSICS.bounceVelocity;
   for (const o of obstacles) {
     if (!OBSTACLES[o.kind].stomp || o === target || o.state === 'stomped' || Math.abs(o.lane - p.lane) > 1) continue;
@@ -123,7 +124,7 @@ export function bounceOff(p, target, obstacles, travel, speed) {
     velocity = (PHYSICS.gravity * t) / 2 + (OBSTACLES[o.kind].top * 0.6 - p.y) / t;
     if (o.lane === p.lane) break;
   }
-  leaveGround(p, velocity);
+  return leaveGround(p, velocity);
 }
 
 /** 上から踏んだことになるか。着地した直後 (coyote 秒) も、おまけで踏めたことにする */
@@ -239,6 +240,10 @@ export function layoutPattern(pattern, { mirror = false, tempo = 1 } = {}) {
       if (c === 'f') for (const a of [-0.13, 0, 0.13]) shell(t + a, 0.6);
       if (c === 'c') for (const a of BOUNCE_ARC) shell(t + a, bounceHeight(a) + 0.65);
       if (c === 'P') things.push({ t, lane, slot: true, y: 0.75 });
+      if (c === 'Y') {
+        for (const k of [0.35, 0.7]) shell(t - beat * (1 - k), lerp(OBSTACLES.low.top, BOSS.high, 1 - (1 - k) ** 2)); // はねていく道
+        things.push({ t, lane, slot: true, spring: true, y: 0.75 });
+      }
       if (c === 'H') things.push({ t, lane, slot: true, y: arcHeight(APEX) + 0.5 });
     });
   });
@@ -380,8 +385,8 @@ function createTrack(random, startDist, difficulty, letters, ends, extra) {
         }
         const letter = th.slot && !(letters().low && th.y > 1) ? letters().at(d) : null;
         // おまもりは貝がらとだけ入れかわる。パワーを先に決めて、乱数を引く回数 (= その先の並び) を変えない
-        const power = th.slot && letter === null && d >= s.nextPowerAt ? pickPower(d, powers) : null;
-        const special = th.slot && letter === null ? extra(d, th.y, power) : null;
+        const power = th.slot && !th.spring && letter === null && d >= s.nextPowerAt ? pickPower(d, powers) : null;
+        const special = th.slot && letter === null ? extra(d, th.y, power, th.spring) : null;
         if (letter !== null) {
           place({ ...base, y: th.y, item: 'letter', letter });
         } else if (special) {
@@ -499,12 +504,12 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
   const storied = storyLetters(startDist, () => first, () => s.letters);
   let charmAt = stage ? stage.length / 2 : startDist + CHARM.first; // つぎの おまもりを置く距離
   let yarnAt = BOSS.first;
-  function extra(d, y, power) {
-    if (s.boss?.hp && BOSS_WAYS[s.boss.by].item && d >= yarnAt && y < 1) {
+  function extra(d, y, power, spring = false) {
+    if (s.boss?.hp && spring === Boolean(stage.boss.soft) && BOSS_WAYS[s.boss.by].item && d >= yarnAt && y < 1) {
       yarnAt = d + stage.boss.every;
       return 'yarn';
     }
-    if (s.charms === null || power || d < charmAt || d > s.treat) return null;
+    if (s.charms === null || power || spring || d < charmAt || d > s.treat) return null;
     charmAt = d + (stage ? Infinity : CHARM.every);
     return 'charm';
   }
@@ -513,7 +518,13 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
   const courseEnd = () => Math.min(s.goal, s.arrive);
   /** ボスが落とす物の並べ方 */
   const bossRules = stage?.boss && { ...difficulty, tiers: [stage.boss.tricks], focus: '', tempo: difficulty.tempo.map(() => (difficulty.tempo[0] + difficulty.tempo[1]) / 2), gap: difficulty.gap.map(() => (difficulty.gap[0] + difficulty.gap[1]) / 2) };
-  let track = layTrack(startDist, s.boss ? bossRules : difficulty);
+  /** ボスの技を並べはじめる。踏み台のあるボスは、大きな案内を読み終わってから 1 つ目が来る */
+  const layTricks = (from) => {
+    const t = layTrack(from, bossRules);
+    if (stage.boss.soft) t.skipTo(from + FIRST_GAP + speedAt(from, difficulty) * BOSS.read);
+    return t;
+  };
+  let track = s.boss ? layTricks(startDist) : layTrack(startDist, difficulty);
   /** 門を goal m に立て、その手前を貝がらだけにする */
   function setGoal(goal, treat = goal - clamp(speedAt(goal, difficulty) * TREAT.seconds, TREAT.min, TREAT.max)) {
     s.goal = goal;
@@ -534,7 +545,7 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
     const base = { id: nextId++, lane: t.lane, x: t.x, d: toTravel(t.d), state: 'on', prop: Boolean(t.prop) };
     if (t.obstacle) {
       s.obstacles.push({
-        ...base, kind: t.obstacle, home: base.d, approach: OBSTACLES[t.obstacle].approach * difficulty.approach, world: t.world ?? worldOf(t.d), y: t.y ?? 0, decoy: Boolean(t.decoy), over: false, under: false, threatAt: -1, enterAt: -1, touch: 0, touching: false, spared: false, passed: false, called: false,
+        ...base, kind: t.obstacle, home: base.d, approach: OBSTACLES[t.obstacle].approach * difficulty.approach, world: t.world ?? worldOf(t.d), y: t.y ?? 0, decoy: Boolean(t.decoy), soft: Boolean(s.boss?.tricks) && stage.boss.soft === t.obstacle, over: false, under: false, threatAt: -1, enterAt: -1, touch: 0, touching: false, spared: false, passed: false, called: false,
       });
     } else {
       s.items.push({ ...base, kind: t.item, letter: t.letter ?? null, y: (t.item === 'yarn' && BOSS_WAYS[s.boss?.by]?.y) || t.y, group: t.group ?? null, pulled: false });
@@ -607,10 +618,22 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
     trample(o);
   }
 
-  /** ふんで勝つボスのとき。少し早く・おそく とんでも、すぐ先の足の ちょうど上に落ちる高さで とぶ */
+  /** ゴミぶくろを ふんだ。すぐ先に高い けいとだまがあれば、ちょうど そこへ はねる */
+  function springOff(o) {
+    removeObstacle(o, 'stomped');
+    addCombo();
+    const gained = addScore(SCORE.stomp);
+    bounceOff(player, o, s.obstacles, s.travel, s.speed);
+    const yarn = s.items.find((i) => i.kind === 'yarn' && i.d > s.travel && i.d - s.travel < s.speed * 0.8);
+    if (yarn) player.lane = yarn.lane;
+    aimAtYarn();
+    emit('stomped', { id: o.id, x: o.x, d: o.d, chain: 1, gained });
+  }
+
+  /** ふんで勝つボスや、ゴミぶくろのとき。少し早く・おそく とんでも、すぐ先の物の ちょうど上に落ちる高さで とぶ */
   function aimAtFoot() {
-    if (s.boss?.by !== 'stomp' || !s.boss.hp) return;
-    const foot = s.obstacles.find((o) => o.kind === 'critter' && o.state === 'on' && o.lane === player.lane && o.home > s.travel);
+    if (!s.boss?.hp) return;
+    const foot = s.obstacles.find((o) => (o.soft || (s.boss.by === 'stomp' && o.kind === 'critter')) && o.state === 'on' && o.lane === player.lane && o.home > s.travel);
     const t = foot ? (foot.home - s.travel) / s.speed : 0;
     if (t > BOSS.aim[0] && t < BOSS.aim[1]) player.vy = (PHYSICS.gravity * t) / 2 + (OBSTACLES.critter.top * 0.6) / t;
   }
@@ -712,6 +735,7 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
   }
 
   function touch(o, dt) {
+    if (o.soft && !s.powers.fever && canStomp(player)) return springOff(o);
     if (s.powers.fever || s.safe > 0) {
       smash(o, Boolean(s.powers.fever));
       if (s.powers.fever && o.kind === 'critter') trample(o);
@@ -759,7 +783,7 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
         emit('flockComing', { id: o.id, x: o.x, d: o.d });
       }
       // 飛びこえて真ん中を過ぎたら、着地がかすっても当たりにしない
-      const clearing = gap < 0 && player.mode === 'air' && !spec.stomp && spec.avoid.includes('jump');
+      const clearing = gap < 0 && player.mode === 'air' && !spec.stomp && !(o.soft && player.vy < 0) && spec.avoid.includes('jump');
       const cross = !clearing && crosses(player, o);
       if (Math.abs(gap) < reach) {
         if (o.enterAt < 0) o.enterAt = s.time;
@@ -792,13 +816,13 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
     if (s.phase !== 'run' || s.powers.fever) return;
     let best = null;
     for (const o of s.obstacles) {
-      if (o.passed || o.decoy || s.known.includes(o.kind)) continue;
+      if (o.passed || o.decoy || (!o.soft && s.known.includes(o.kind))) continue;
       const gap = o.d - s.travel;
       if (gap < 0 || gap > s.speed * HINT_TIME) continue;
       const off = Math.abs(o.x - player.x);
       if (!best || gap < best.gap - 2 || (gap < best.gap + 2 && off < best.off)) best = { gap, off, o };
     }
-    if (best) s.hint = { id: best.o.id, kind: best.o.kind };
+    if (best) s.hint = { id: best.o.id, kind: best.o.soft ? 'bag' : best.o.kind };
   }
 
   // ---- 拾えるもの ----
@@ -867,7 +891,7 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
     if (s.charms !== null) s.charms = Math.max(s.charms, BOSS.charms);
     if (help) giveGift(HELP);
     yarnAt = s.dist + BOSS.first;
-    track = layTrack(s.dist, bossRules);
+    track = layTricks(s.dist);
     emit('bossCame', { name: stage.boss.name });
   }
 
