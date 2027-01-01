@@ -395,8 +395,8 @@ function createTrack(random, startDist, difficulty, letters, ends, extra) {
           place({ ...base, y: th.y, item: power });
           s.nextPowerAt = d + 210 + random() * 110 + d * 0.03;
         } else {
-          group.total += 1;
-          place({ ...base, y: th.y, item: 'shell', group });
+          // 面の終わりで切れた列は、実際に並べられた分だけで数える
+          if (place({ ...base, y: th.y, item: 'shell', group })) group.total += 1;
         }
       }
       s.cursor = distAfter(start, layout.time + lerp(...gap, used), difficulty);
@@ -541,7 +541,7 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
 
   function place(t) {
     // れんしゅうは、道の長さに数えない
-    if (s.phase !== 'tutorial' && (t.d > courseEnd() - (t.obstacle ? GOAL_CLEAR : 3) || (t.obstacle && t.d > s.treat))) return;
+    if (s.phase !== 'tutorial' && (t.d > courseEnd() - (t.obstacle ? GOAL_CLEAR : 3) || (t.obstacle && t.d > s.treat))) return false;
     const base = { id: nextId++, lane: t.lane, x: t.x, d: toTravel(t.d), state: 'on', prop: Boolean(t.prop) };
     if (t.obstacle) {
       s.obstacles.push({
@@ -550,6 +550,16 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
     } else {
       s.items.push({ ...base, kind: t.item, letter: t.letter ?? null, y: (t.item === 'yarn' && BOSS_WAYS[s.boss?.by]?.y) || t.y, group: t.group ?? null, pulled: false });
     }
+    return true;
+  }
+
+  /** ボスの技やゴールが決まって先の道を切り詰めるときは、消える貝がらを列の枚数からも引く */
+  function trimItems(from) {
+    s.items = s.items.filter((i) => {
+      if (i.d < from) return true;
+      if (i.group) i.group.total -= 1;
+      return false;
+    });
   }
 
   // ---- 点とコンボ ----
@@ -683,7 +693,8 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
     if (s.phase === 'run' && (inLane || o.threatAt >= 0)) learn(o.kind);
     if (o.over) counter(o, 'jump');
     if (o.under) counter(o, 'slide');
-    counter(o, 'dodge');
+    // 横並びのパンは、同じ列の当たり判定がすべて済んでから回避を数える
+    if (s.boss?.by === 'dodge' && !s.obstacles.some((other) => other.state === 'on' && !other.passed && Math.abs(other.home - o.home) < 1)) counter(o, 'dodge');
     if (o.kind === 'flock' && inLane && player.mode === 'air' && player.y > spec.top - 0.1) {
       addCombo();
       emit('overFlock', { id: o.id, x: o.x, d: o.d, gained: addScore(SCORE.overFlock) });
@@ -945,7 +956,7 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
   function nextTrick(b) {
     const from = s.travel + b.gap + s.speed * 0.5;
     s.obstacles = s.obstacles.filter((o) => o.home < from);
-    s.items = s.items.filter((i) => i.d < from);
+    trimItems(from);
     const kept = Math.max(0, ...s.obstacles.map((o) => o.home)); // のこした物のすぐ うしろには、並べない
     track.rewind(Math.max(from, kept + s.speed) - s.origin);
     yarnAt = s.dist + stage.boss.every * 0.9;
@@ -964,6 +975,7 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
       b.gap += ((0.4 - b.gap) * step) / b.leap;
       b.leap -= step;
       if (b.leap > 1e-6) return undefined;
+      b.leap = 0;
       leaveGround(player, PHYSICS.jumpVelocity * 1.25);
       addScore(SCORE.boss);
       return beatBoss(b);
@@ -976,7 +988,6 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
     if (b.gap < Math.max(BOSS.stomp, s.speed * BOSS.window) && player.mode === 'air' && player.y > 0.3) {
       const y = Math.max(0, 4.4 - player.y);
       leaveGround(player, y / BOSS.leap + (PHYSICS.gravity * BOSS.leap) / 2);
-      player.doubled = 9; // とびのるあいだは、操作で高さを変えない
       player.lane = 1;
       b.leap = BOSS.leap;
     } else if (b.gap < 0.3) {
@@ -993,7 +1004,7 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
     setGoal(Math.ceil((s.dist + 75) / 30) * 30, s.dist);
     for (const o of s.obstacles) if (o.state === 'on') smash(o, false);
     s.obstacles = [];
-    s.items = s.items.filter((i) => i.d - s.origin < s.goal - 3);
+    trimItems(toTravel(s.goal - 3));
     s.safe = Math.max(s.safe, 1);
     emit('bossDown', {});
   }
@@ -1181,7 +1192,7 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
       const actions = pending;
       pending = [];
       if (s.phase === 'ready' && actions.length && s.phaseTime > READY_SKIP) enter('run');
-      actions.forEach(act);
+      if (!s.boss?.leap) actions.forEach(act); // 頭に飛び乗る間だけ、横移動や急降下で軌道を変えない
     } else {
       pending = [];
     }
@@ -1191,7 +1202,7 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
     s.speed += (target - s.speed) * (1 - Math.exp(-ease * dt));
     s.travel += s.speed * dt;
     movePlayerLane(player, dt);
-    movePlayerVertical(player, dt, ability, hold, ev);
+    movePlayerVertical(player, dt, ability, hold && !s.boss?.leap, ev);
     if (player.mode !== 'air' && player.sinceLand > PHYSICS.coyote) s.chain = 0;
 
     if (s.phase === 'down') {

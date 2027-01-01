@@ -20,6 +20,10 @@ const keyOf = (e) => (e.key.length === 1 ? e.key.toLowerCase() : e.key);
 export function createInput({ canvas, buttons, mode, onAction, onTap, onSpin, onPoint }) {
   const touches = new Map();
   const heldKeys = new Set();
+  const held = (action) => {
+    for (const key of heldKeys) if (KEYS[key] === action) return true;
+    return false;
+  };
   let buttonHold = false;
 
   const swipeLength = () => Math.min(46, Math.max(22, Math.min(window.innerWidth, window.innerHeight) * 0.06));
@@ -102,7 +106,10 @@ export function createInput({ canvas, buttons, mode, onAction, onTap, onSpin, on
     if (!t) return;
     clearTimeout(t.timer);
     touches.delete(e.pointerId);
-    if (e.type === 'pointerup' && !t.used && mode()) tap(t);
+    if (e.type === 'pointerup' && !t.used && mode()) {
+      track(t, e); // 速いスワイプでは、途中の pointermove が届かないこともある
+      if (!t.used) tap(t);
+    }
   }
   canvas.addEventListener('pointerup', end);
   canvas.addEventListener('pointercancel', end);
@@ -133,12 +140,11 @@ export function createInput({ canvas, buttons, mode, onAction, onTap, onSpin, on
     if (e.key === ' ' && document.activeElement?.matches('button, a, input')) return;
     e.preventDefault();
     if (e.repeat) return;
-    heldKeys.add(action);
+    heldKeys.add(keyOf(e));
     onAction(action);
   });
   window.addEventListener('keyup', (e) => {
-    const action = KEYS[keyOf(e)];
-    if (action) heldKeys.delete(action);
+    heldKeys.delete(keyOf(e));
   });
 
   function clear() {
@@ -153,11 +159,11 @@ export function createInput({ canvas, buttons, mode, onAction, onTap, onSpin, on
   return {
     /** ジャンプを押しつづけているか (キー・指・ボタンのどれでも) */
     get hold() {
-      return buttonHold || heldKeys.has('jump') || [...touches.values()].some((t) => t.jumping);
+      return buttonHold || held('jump') || [...touches.values()].some((t) => t.jumping);
     },
     /** 押しつづけている左右のキー */
     get dir() {
-      return (heldKeys.has('right') ? 1 : 0) - (heldKeys.has('left') ? 1 : 0);
+      return (held('right') ? 1 : 0) - (held('left') ? 1 : 0);
     },
     clear,
   };

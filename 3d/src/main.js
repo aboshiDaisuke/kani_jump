@@ -61,7 +61,7 @@ let banked = 0; // この回の貝がらのうち、もう財布に入れたぶ�
 let lastRunAt = 0;
 let backTo = 'title';
 let picking = null; // ステージえらびで、いま選んでいる面。走っている面は run.state.stage
-const misses = {}; // 面の id → つづけて しっぱいした数。何回かつづいたら、あわバリアを わたす
+let misses = {}; // 面の id → つづけて しっぱいした数。何回かつづいたら、あわバリアを わたす
 let usingKeys = !window.matchMedia('(pointer: coarse)').matches;
 let usingPad = false; // コントローラーで遊んでいる (usingKeys も true)
 let deafUntil = 0; // この時刻まで、コントローラーの けってい を数えない
@@ -313,7 +313,7 @@ async function pressTitle() {
   });
   if (!ok) return undefined;
   save.restart();
-  for (const id of Object.keys(misses)) delete misses[id];
+  misses = {};
   refresh();
   return pressStart();
 }
@@ -1115,11 +1115,12 @@ let thumbs = {};
 let thumbColor = null;
 let picked = null; // お店で選んでいる、まだ買っていない物 { kind: 'hat' | 'power', id, cost }
 function fillShop(redraw = false) {
+  const trying = picked?.kind === 'hat' ? picked.id : null;
   if (redraw && thumbColor !== save.data.color) {
     thumbColor = save.data.color;
-    thumbs = view.hatThumbs(save.data.hat);
+    thumbs = view.hatThumbs(trying ?? save.data.hat);
   }
-  ui.hats(save.data, thumbs, picked?.kind === 'hat' ? picked.id : null);
+  ui.hats(save.data, thumbs, trying);
   ui.powers(save.data, picked?.kind === 'power' ? picked.id : null);
   if (picked && picked.cost <= save.data.shells) ui.shopMain(picked.kind === 'hat' ? 'かう' : 'つよくする', picked.cost);
   else ui.shopMain('できた！');
@@ -1237,6 +1238,7 @@ async function resetData() {
   });
   if (!ok) return;
   save.reset();
+  misses = {};
   view.miku.setColor(save.data.color);
   view.miku.setHat(save.data.hat);
   toy?.setColor(save.data.color);
@@ -1465,6 +1467,10 @@ window.addEventListener('keydown', (e) => {
   usingKeys = true;
   setPad(false);
   const { key } = e;
+  if (e.repeat && (key === 'Escape' || key === 'p' || key === 'P' || (key === 'Enter' && ui.cancelDialog))) {
+    e.preventDefault();
+    return;
+  }
   if (screen === 'story') {
     if (key === 'Escape') theater.skip();
     else if ((key === 'Enter' || key === ' ') && document.activeElement?.matches('button')) return; // 「とばす」を選んでいる
@@ -1477,7 +1483,7 @@ window.addEventListener('keydown', (e) => {
     if (stepBack()) e.preventDefault();
     return;
   }
-  if (screen === 'title' && key === 'Enter' && !document.activeElement?.matches('button')) {
+  if (screen === 'title' && !ui.cancelDialog && key === 'Enter' && !document.activeElement?.matches('button')) {
     e.preventDefault();
     pressTitle();
     return;
@@ -1547,7 +1553,7 @@ function wakeSound() {
 
 // マウスや指で押したボタンに選択が残ると、スペースキーのジャンプがボタン押しになってしまう
 window.addEventListener('pointerup', () => {
-  if (screen === 'title') setTimeout(() => screen === 'title' && ui.blurTouch(), 0);
+  if (screen === 'title') setTimeout(() => screen === 'title' && !ui.cancelDialog && ui.blurTouch(), 0);
 }, true);
 
 document.addEventListener('visibilitychange', () => {

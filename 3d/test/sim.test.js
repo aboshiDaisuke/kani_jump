@@ -270,6 +270,17 @@ test('ミッションは途中で達成でき、ごほうびは 1 回だけ', ()
   assert.equal(run.state.stats.shells, 50);
 });
 
+test('貝がらを集めるミッションには、別のミッションのごほうびを数えない', () => {
+  for (const [id, progress] of [['shell50', 0], ['shell300', 250], ['shell200', 0]]) {
+    const run = emptyRun({ missions: [{ id: 'jump20', progress: 19 }, { id, progress }] });
+    run.debug.place({ item: 'shell', lane: 1, x: 0, y: 0.6, d: ahead(run, 0.5), group: { total: 1, taken: 0 } });
+    const events = advance(run, 2, { 1: 'jump' });
+    assert.deepEqual(events.filter((e) => e.type === 'missionDone').map((e) => e.id), ['jump20']);
+    assert.equal(run.state.stats.shells, 51);
+    assert.equal(run.missionProgress(run.state.missions[1]), progress + 1);
+  }
+});
+
 test('続きから遊ぶと、少しのあいだ無敵で走りだす', () => {
   const run = emptyRun();
   put(run, 'wall', 1, 0.6);

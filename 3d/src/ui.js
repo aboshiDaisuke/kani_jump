@@ -66,7 +66,6 @@ export function createUi(on) {
   fillIcons();
   makePoms(createRandom(3));
   let current = 'loading';
-  let returnFocus = null;
 
   // ---- 押したとき ----
   const click = (id, fn) => $(id).addEventListener('click', fn);
@@ -225,6 +224,7 @@ export function createUi(on) {
 
     /** 画面を切りかえる。name: screens の名前 または 'run' */
     show(name, { focus, slide = false } = {}) {
+      api.cancelDialog?.();
       const old = screens[current];
       current = name;
       stack = [];
@@ -661,7 +661,10 @@ export function createUi(on) {
     // ---- 確認・お知らせ ----
     /** buttons: [{ label, text: 小さな説明, kind, value }]、focus: 選んでおく物の番号。押された value を返す (やめたら null) */
     ask({ title, text = '', image = null, buttons, focus = buttons.length - 1 }) {
-      returnFocus = document.activeElement;
+      if (api.cancelDialog) return Promise.resolve(null);
+      const returnFocus = document.activeElement;
+      const behind = screens[current];
+      if (behind) behind.inert = true; // Tab で確認画面の裏にあるボタンを押せないようにする
       $('dialog-title').textContent = title;
       $('dialog-text').textContent = text;
       $('dialog-text').hidden = !text;
@@ -674,6 +677,7 @@ export function createUi(on) {
           screens.dialog.hidden = true;
           stack.pop();
           api.cancelDialog = null;
+          if (behind) behind.inert = false;
           returnFocus?.focus?.({ preventScroll: true });
           resolve(value);
         };

@@ -129,6 +129,33 @@ for (const color of ['pink', 'yellow', 'red']) {
   });
 }
 
+test('貝がらの道: ボスの手前や技の切り替えで短くなった列も、出た分を取りきれば数える', () => {
+  for (const [id, lines] of [['4-2', 5], ['n1-1', 6]]) {
+    const stage = stageById(id);
+    const { s, events } = play(stage, 'pink', { charms: true });
+    assert.equal(s.phase, 'cleared');
+    assert.equal(s.stats.lines, lines, stage.label);
+    assert.equal(events.filter((e) => e.type === 'line').length, s.stats.lines);
+    if (id === '4-2') assert.ok(earned(stage, s.stats, true) & 4);
+  }
+});
+
+test('さいごの踏みつけ: 頭に飛び乗る途中で横や下を押しても、中央で踏んではねる', () => {
+  for (const id of ['g1-1', 'n1-1', 'h1-1']) {
+    const stage = stageById(id);
+    const run = createRun({ stage, seed: stage.seed, charms: true });
+    const s = run.state;
+    const bot = createBot({ color: 'pink', greedy: true });
+    while (!s.boss?.leap && s.time < 100 && s.phase !== 'offer') run.step(DT, { actions: bot.actions(s) });
+    assert.ok(s.boss?.leap, id);
+    for (let i = 0; i < 30 && !s.boss.leaving; i++) run.step(DT, { actions: ['left', 'down'] });
+    assert.ok(s.boss.leaving && s.player.y > 4 && s.player.vy > 0, id);
+    assert.equal(s.player.x, 0);
+    run.step(DT, { actions: ['right'] });
+    assert.equal(s.player.lane, 2);
+  }
+});
+
 test('ネコ部長: 当てるたびに技が増え、さいごは ふんづけるまで何度でも近づいてくる', () => {
   const stage = stageById('boss-gotanda');
   for (let seed = 1; seed <= 12; seed++) {
@@ -251,6 +278,22 @@ test('のこりのボス: 当て方どおりに切りぬけたときだけ、横
   assert.equal(meet('boss-paris', 'low', { action: 'jump', before: 0.36 }).hits, 1);
   assert.equal(meet('boss-paris', 'bar', { action: 'down', before: 0.25 }).hits, 1);
   assert.deepEqual([meet('boss-paris', 'low').hits, meet('boss-paris', 'low').phase], [0, 'down']);
+});
+
+test('パリ: 横に並んだパンは、どのレーンでぶつかっても回避にならない', () => {
+  for (const lane of [0, 1, 2]) {
+    const { hits, phase } = meet('boss-paris', 'low', { pick: (o) => o.lane === lane });
+    assert.deepEqual([hits, phase], [0, 'down'], String(lane));
+  }
+  const stage = stageById('p1-1');
+  const run = createRun({ stage, seed: stage.seed, charms: true });
+  const bot = createBot({ color: 'pink', greedy: true });
+  const s = run.state;
+  while (!s.boss && s.time < 60 && s.phase !== 'offer') run.step(DT, { actions: bot.actions(s) });
+  const before = s.charms;
+  for (let i = 0; i < 180 && s.charms === before; i++) run.step(DT);
+  assert.equal(s.charms, before - 1);
+  assert.equal(s.boss.hp, s.boss.max);
 });
 
 test('のこりのボス: 取ってすぐ当たる物、さいごに ふむボス、段ごとに当て方の変わるボス', () => {
