@@ -192,14 +192,8 @@ const DUELS = CHAPTERS.map((chapter) => {
   const boss = bossOf(chapter, true);
   return { ...base, id: `boss-${chapter}`, label: 'ボス', name: boss.name, boss, length: 0, stars: starsFor('ボスに かつ', [['gathered', 10], ['nearMiss', 1]]), difficulty: { ...base.difficulty, charms: 2 } };
 });
-/**
- * 遊ぶ順。ボスを倒したら、つぎの街へ進む。10 の街を 1 面ずつまわって 1 周、5 周で ぜんぶの面 (周ごとに むずかしくなる)。
- * 同じ街を つづけて遊ばせない。さいごに、ボーナスを 街の順に
- */
-export const ROUTE = [
-  ...Array.from({ length: STAGES_PER_WORLD }, (_, lap) => CHAPTERS.map((_, town) => STAGES[town * STAGES_PER_WORLD + lap])).flat(),
-  ...CHAPTERS.map(bonusOf),
-];
+/** 遊ぶ順。1 つの街の 5 面とボーナスを おわらせてから、つぎの街へ進む */
+export const ROUTE = CHAPTERS.flatMap((chapter) => [...STAGES.filter((s) => s.chapter === chapter), bonusOf(chapter)]);
 
 export const stageById = (id) => [...ROUTE, ...DUELS].find((s) => s.id === id);
 export const nextStage = (stage) => ROUTE[ROUTE.indexOf(stage) + 1] ?? null;
@@ -218,8 +212,8 @@ export const isOpen = (records, stage) => (stage.bonus ? isCleared(records, last
 /** スタートで遊ぶ面。まだ クリアしていない、いちばん手前の面 (ボーナスも、とばさない)。全部クリアしていれば、星が のこっている面 */
 export const currentStage = (records) => ROUTE.find((s) => !isCleared(records, s)) ?? ROUTE.find((s) => starsOf(records, s) < 3) ?? STAGES[0];
 
-/** その街のボスに勝ったか (どの面でもよい。前の版は、ボスだけの面だった) */
-export const beatBossOf = (records, chapter) => STAGES.some((s) => s.chapter === chapter && isCleared(records, s)) || Boolean(records[`boss-${chapter}`]);
+/** その街のボスから文字を取りかえしたか。どの面で勝ってもよいが、さいごの海だけは 5 面目 (勝つと お話が おわるので)。前の版は、ボスだけの面だった */
+export const beatBossOf = (records, chapter) => STAGES.some((s) => s.chapter === chapter && (chapter !== CHAPTERS.at(-1) || s === lastOf(chapter)) && isCleared(records, s)) || Boolean(records[`boss-${chapter}`]);
 
 /** 走りの結果で取れた星。cleared: クリアしたか */
 export const earned = (stage, stats, cleared) => (cleared ? stage.stars.reduce((sum, { stat, goal }, n) => sum | (stat === null || stats[stat] >= goal ? 1 << n : 0), 0) : 0);

@@ -19,8 +19,8 @@ test('どの面も お話から始まる。五反田の 1 面は はじまり、
   assert.equal(new Set(asked).size, asked.length, '同じ おつかいは ない');
 });
 
-test('1 周目は、勝つたびに 思い出す お話がある', () => {
-  for (const stage of ROUTE.slice(0, 10)) assert.ok(thanksOf(stage) || SCENES.some((s, i) => i && (s.chapter ?? s.world) === stage.chapter), stage.id);
+test('それぞれの街の 1 面目に勝つと、思い出す お話がある', () => {
+  for (const stage of ROUTE.filter((s) => s.label.endsWith('-1'))) assert.ok(thanksOf(stage) || SCENES.some((s, i) => i && (s.chapter ?? s.world) === stage.chapter), stage.id);
 });
 
 test('ことばは短く、漢字がなく、ぶつからずに その世界のまま流れる', () => {

@@ -282,14 +282,14 @@ test('ボス: 落としてくる物は、見えてから 1.4 秒より前に ぶ
   }
 });
 
-test('ボスを倒したら、つぎの街へ進む。同じ街は つづかない', () => {
-  assert.deepEqual(ROUTE.slice(0, 10).map((s) => s.chapter), CHAPTERS);
-  assert.equal(new Set(ROUTE).size, STAGES.length + CHAPTERS.length);
-  ROUTE.slice(1).forEach((s, i) => assert.notEqual(s.chapter, ROUTE[i].chapter, s.id));
-  assert.equal(nextStage(STAGES[0]).id, '1-1');
-  assert.equal(currentStage({ 'g1-1': 7, 'g1-2': 7 }).id, '1-1', '五反田を 2 面 クリアしていても、つぎは海');
-  const bonus = stageById('bonus-gotanda');
+test('1 つの街の 5 面とボーナスを おわらせてから、つぎの街へ進む', () => {
+  assert.deepEqual(ROUTE.map((s) => s.chapter), CHAPTERS.flatMap((c) => Array(STAGES_PER_WORLD + 1).fill(c)));
+  assert.deepEqual(ROUTE.slice(0, 7).map((s) => s.label), ['1-1', '1-2', '1-3', '1-4', '1-5', 'ボーナス', '2-1']);
+  assert.equal(currentStage({ 'g1-1': 7, 'g1-2': 7, 'g1-3': 5 }).id, 'g1-4', '五反田の とちゅうなら、つづきから');
+  const [beach, bonus] = [stageById('1-1'), stageById('bonus-gotanda')];
+  assert.ok(!isOpen({ 'g1-1': 1 }, beach) && isOpen({ 'g1-5': 1 }, beach));
   assert.ok(!isOpen({}, bonus) && isOpen({ 'g1-5': 1 }, bonus));
+  assert.ok(!beatBossOf({ 'h1-4': 1 }, 'home') && beatBossOf({ 'h1-5': 1 }, 'home'), 'お話が おわるのは、さいごの面');
   // 前の版の、ボスだけの面で勝った記録も のこる
   assert.deepEqual(parseStages({ 'boss-gotanda': 3 }), { 'boss-gotanda': 3 });
   assert.ok(beatBossOf({ 'boss-gotanda': 1 }, 'gotanda') && beatBossOf({ 'g1-1': 1 }, 'gotanda') && !beatBossOf({ '1-1': 1 }, 'gotanda'));
@@ -327,7 +327,7 @@ test('ミッションは どれも、一本道の どこかの面で できる',
   for (const m of MISSIONS) assert.ok((m.once ? best : total)[m.stat] >= m.goal, m.id);
 });
 
-test('スタートは一本道: 五反田から 街を順にまわって、ぜんぶの面を 1 回ずつ通る', () => {
+test('スタートは一本道: 五反田から 1 つの街ずつ、ぜんぶの面を 1 回ずつ通る', () => {
   const records = {};
   const walked = [];
   while (walked.length < ROUTE.length) {

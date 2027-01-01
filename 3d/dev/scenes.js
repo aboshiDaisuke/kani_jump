@@ -1,13 +1,13 @@
-// お話の場面を、遊ばずに つづけて見る。?story=lap1 (1 周目。はじまりから おわりまで) 〜 lap5
+// お話の場面を、遊ばずに つづけて見る。?story=lap1 (それぞれの街の 1 面目と、文字の もどる場面) 〜 lap5 (5 面目)
 import { openingOf, thanksOf } from '../src/openings.js';
-import { ROUTE } from '../src/stages.js';
+import { STAGES, STAGES_PER_WORLD } from '../src/stages.js';
 import { SCENES } from '../src/story.js';
 
-/** その周で流れる順の一覧。小窓の お話には番号がないので、そのとき持っている文字の数を入れておく */
+/** それぞれの街の lap 面目の お話の一覧。小窓の お話には番号がないので、そのとき持っている文字の数を入れておく */
 export function lapOf(lap) {
   let found = lap > 1 ? SCENES.length - 1 : 0;
   const held = (scene) => (typeof scene === 'object' ? { ...scene, beats: scene.beats.map((b) => ({ ...b, tag: found })) } : scene);
-  return ROUTE.slice((lap - 1) * 10, lap * 10).flatMap((stage) => {
+  return STAGES.filter((s) => s.index % STAGES_PER_WORLD === lap - 1).flatMap((stage) => {
     const list = [held(openingOf(stage))];
     if (lap > 1) return list;
     const thanks = thanksOf(stage);

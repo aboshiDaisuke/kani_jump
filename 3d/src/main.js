@@ -428,7 +428,7 @@ function finishStage(cleared) {
 function showClear({ stage, cleared, first, stats, dist, got, fresh, reward, told }) {
   const next = nextStage(stage);
   const onward = cleared && next && isOpen(save.data.stages, next); // ステージえらびで先の面だけ進めていると、つぎが まだ開いていない
-  ui.clear({ stage, records: save.data.stages, stats, got, left: run.state.boss?.hp ?? 0, meters: Math.ceil(stage.length - dist), shells: stats.shells + reward, main: onward ? (next.bonus ? 'ボーナスへ！' : 'つぎの せかいへ！') : cleared ? 'ステージを えらぶ' : 'もう一回！' });
+  ui.clear({ stage, records: save.data.stages, stats, got, left: run.state.boss?.hp ?? 0, meters: Math.ceil(stage.length - dist), shells: stats.shells + reward, main: onward ? (next.bonus ? 'ボーナスへ！' : next.chapter === stage.chapter ? 'つぎの ステージ' : 'つぎの せかいへ！') : cleared ? 'ステージを えらぶ' : 'もう一回！' });
   view.resetThings();
   view.enter('result', { cut: told });
   view.miku.setMood(cleared ? 'happy' : 'normal');
@@ -1605,7 +1605,7 @@ async function boot() {
   if (import.meta.env.PROD) switchVersion = keepFresh({ workers: navigator.serviceWorker, isIdle: () => screen === 'title', reload: () => location.reload() });
 }
 boot().then(() => {
-  // 開発サーバーだけ: ?story=0,5 で、その番号の場面をすぐ見る。?story=lap1 で、1 周目の お話を つづけて見る
+  // 開発サーバーだけ: ?story=0,5 で、その番号の場面をすぐ見る。?story=lap1 で、それぞれの街の 1 面目の お話を つづけて見る
   const list = import.meta.env.DEV && new URLSearchParams(location.search).get('story');
   if (/^lap[1-5]$/.test(list)) import('../dev/scenes.js').then((m) => m.showLap(window.__kani, Number(list[3])));
   else if (list) window.__kani.story(list.split(',').map(Number));
