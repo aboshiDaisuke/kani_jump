@@ -33,7 +33,7 @@ const HOME_AFTER = 2.6; // 最後の文字の ことばを読み終わるくら�
 
 function browserStorage() {
   try {
-    if (import.meta.env.DEV && location.hash === '#temp') return undefined; // 点検 (dev/fit.html) で、ほんとうの記録にさわらない
+    if (import.meta.env.DEV && location.hash !== '#save') return undefined; // 手元で立ち上げたときは、いつも まっさらから始める。記録の点検だけ #save を付けて開く
     return window.localStorage;
   } catch {
     return undefined; // 保存を禁止している設定
