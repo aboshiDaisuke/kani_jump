@@ -21,6 +21,7 @@ from boss_kit import mats  # noqa: E402
 
 CAB, CAB_D, BLACK = srgb(0xFFD21C), srgb(0xE89A00), srgb(0x1B1D26)
 WHITE, CREAM, STEEL = srgb(0xFBF8EE), srgb(0xF6EFE2), srgb(0xC3CAD3)
+CAN, CAN_RIM = srgb(0x56D6B4), srgb(0xFFC93A)  # ゴミかん。夜の道の上で すぐ見つかる、ぬった色
 FUR, FUR_D, MASK = srgb(0xB6BFCF), srgb(0x747E95), srgb(0x23232E)
 RED, RED_D, GOLD, GLASS = srgb(0xD81F36), srgb(0x8E1024), srgb(0xFFD25A), srgb(0x2A4A6A)
 NAVY, SATIN, GLOW = srgb(0x2C3150), srgb(0xE22A40), srgb(0xFFF0B8)
@@ -753,7 +754,7 @@ def star(bn, kind, m, r, z, color, depth=0.02):
 def steel_can(seat, r, h):
     """たてみぞの入った、丸いゴミかん (口は開いている)"""
     prof = [(0.0, 0.0), (r * 0.86, 0.0), (r * 0.90, 0.03), (r * 0.91, h * 0.22), (r * 0.92, h * 0.45), (r * 0.94, h * 0.7), (r * 0.955, h * 0.94), (r * 1.0, h * 0.955), (r * 1.0, h), (r * 0.93, h), (r * 0.90, h * 0.9), (r * 0.86, h * 0.35), (0.0, h * 0.35)]
-    raw = lathe("can", O, prof, 66, mats["Shiny"], STEEL, closed=True)
+    raw = lathe("can", O, prof, 66, mats["Shiny"], CAN, closed=True)
 
     inner = lambda p: p[1] > h * 0.3 and p[1] < h * 0.97 and math.hypot(p[0], p[2]) < r * (0.875 + 0.055 * p[1] / h)
 
@@ -763,12 +764,12 @@ def steel_can(seat, r, h):
         k = clamp((p[1] - 0.03) / 0.05) * clamp((h * 0.93 - p[1]) / 0.05)
         return p * (1 + 0.022 * k * math.cos(math.atan2(p[0], p[2]) * 11), 1, 1 + 0.022 * k * math.cos(math.atan2(p[0], p[2]) * 11))
     reshape(raw, dent)
-    paint(raw, lambda p: srgb(0x353B48) if inner(p) or (p[1] > h * 0.3 and math.hypot(p[0], p[2]) < 0.01) else STEEL)
+    paint(raw, lambda p: srgb(0x353B48) if inner(p) or (p[1] > h * 0.3 and math.hypot(p[0], p[2]) < 0.01) else CAN)
     for v, q in zip(raw.data.vertices, seat([g(v.co) for v in raw.data.vertices])):
         v.co = b(q)
     out = [crisp(raw, 50)]
     for y in (0.24, 0.70):
-        out.append(tube("hoop", seat, [(math.sin(a) * r * 0.945, y * h, math.cos(a) * r * 0.945) for a in np.linspace(0, 2 * math.pi, 32, endpoint=False)], 0.020, mats["Shiny"], STEEL, nv=8, close=True))
+        out.append(tube("hoop", seat, [(math.sin(a) * r * 0.945, y * h, math.cos(a) * r * 0.945) for a in np.linspace(0, 2 * math.pi, 32, endpoint=False)], 0.020, mats["Shiny"], CAN_RIM, nv=8, close=True))
     for s in (-1, 1):
         out.append(tube("grip", seat, spline([(s * r * 0.93, h * 0.80, -0.10), (s * r * 1.10, h * 0.76, -0.07), (s * r * 1.10, h * 0.76, 0.07), (s * r * 0.93, h * 0.80, 0.10)], 12), 0.019, mats["Shiny"], srgb(0x8A93A2), nv=8))
     return out
@@ -777,10 +778,10 @@ def steel_can(seat, r, h):
 def steel_cover(bn, at, r):
     """ゴミかんの ふた。at: まん中が原点、+y が おもて"""
     prof = [(0.0, 0.155), (r * 0.25, 0.150), (r * 0.52, 0.120), (r * 0.80, 0.055), (r * 0.86, 0.030), (r * 0.97, 0.022), (r, 0.0), (r, -0.060), (r * 0.965, -0.060), (r * 0.955, -0.010), (r * 0.78, 0.020), (r * 0.5, 0.085), (0.0, 0.115)]
-    o = lathe("cover", at, prof, 64, mats["Shiny"], STEEL, closed=True)
+    o = lathe("cover", at, prof, 64, mats["Shiny"], CAN, closed=True)
     put(bn, "Steel", crisp(outward(o), 40))
     for q, y in ((0.52, 0.122), (0.80, 0.057)):
-        put(bn, "Steel", tube("ring", at, [(math.sin(a) * r * q, y, math.cos(a) * r * q) for a in np.linspace(0, 2 * math.pi, 34, endpoint=False)], 0.017, mats["Shiny"], srgb(0x9AA3B2), nv=8, close=True))
+        put(bn, "Steel", tube("ring", at, [(math.sin(a) * r * q, y, math.cos(a) * r * q) for a in np.linspace(0, 2 * math.pi, 34, endpoint=False)], 0.017, mats["Shiny"], CAN_RIM, nv=8, close=True))
     put("Paint" if bn == "Cover" else bn, "Shiny", tube("grip", at, spline([(-r * 0.27, 0.13, 0), (-r * 0.23, 0.235, 0), (r * 0.23, 0.235, 0), (r * 0.27, 0.13, 0)], 14), 0.034, mats["Shiny"], RED, nv=12))
 
 

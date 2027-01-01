@@ -5,7 +5,7 @@ import { POWERS } from './save.js';
 import { missionById } from './missions.js';
 import { icon, fillIcons } from './icons.js';
 import { makePoms } from './pom.js';
-import { createRandom, seaLeft } from './sim.js';
+import { createRandom, seaLeft, trickOf } from './sim.js';
 import { PLACES, homeOf, isFinished } from './story.js';
 import { CHAPTERS, hasStar, isOpen, stageById, stagesOf, starsOf, totalStars, ROUTE } from './stages.js';
 
@@ -487,6 +487,7 @@ export function createUi(on) {
       $('targets').hidden = !stage;
       $('meters-head').textContent = legs ? 'ゴールまで ' : '';
       $('boss').hidden = true;
+      $('way').hidden = true;
       if (stage?.boss) $('boss-name').textContent = stage.boss.name;
       $('targets').replaceChildren(...(stage ? stage.stars.slice(1).map((g) => el('span', { className: 'target' }, iconEl('star'), el('span', { textContent: TARGET_NAMES[g.stat] }), el('b'))) : []));
       $('pops').querySelectorAll('.pop').forEach((p) => p.getAnimations().forEach((a) => a.cancel()));
@@ -518,6 +519,13 @@ export function createUi(on) {
           $('boss').hidden = v < 0; // 出てくるまでは かくしておく
           $('boss-hp').replaceChildren(...Array.from({ length: s.stage.boss.hp }, (_, i) => el('span', { className: i < v ? 'on' : '' }, iconEl(s.stage.boss.icon))));
           $('boss').classList.toggle('done', !v);
+        });
+        const b = s.boss; // 戦い方。戦っている間は、ずっと出しておく
+        put('way', !b || b.leaving || s.phase !== 'run' ? '' : b.last ? 'ボスを ジャンプで ふんづけろ！' : b.wait > 0 ? '' : s.stage.boss.calls[trickOf(b)] ?? s.stage.boss.calls[0], (v) => {
+          $('way').hidden = !v;
+          if (!v) return;
+          $('way-icon').replaceChildren(iconEl(b.last ? 'up' : s.stage.boss.icon));
+          $('way-text').textContent = v;
         });
       }
       put('shells', s.stats.shells, (v) => { $('hud-shells').textContent = number(v); });

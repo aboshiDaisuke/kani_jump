@@ -331,3 +331,9 @@ test('スタートは一本道: 五反田から 街を順にまわって、ぜ�
   }
   assert.deepEqual(walked, ROUTE);
 });
+
+test('どのボスにも、戦っている間ずっと出す 戦い方の ことばがある', () => {
+  for (const { id, boss } of ROUTE.filter((s) => s.boss)) {
+    assert.equal(boss.calls.filter(Boolean).length, boss.ways.length, id);
+  }
+});

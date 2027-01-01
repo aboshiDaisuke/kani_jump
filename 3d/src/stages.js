@@ -127,11 +127,11 @@ export const CHAPTERS = COURSES.flatMap((c) => c.chapters);
  * tricks: 得意技の名前 (patterns.js の部品の段の名前)。勝つまでに技が 2 つ増える
  * by: 当て方 (config.js の BOSS_WAYS)。3 つ並べると、技が増えるたびに当て方も変わる
  * finish: 当て終わると ふらふらになり、さいごに ふんづけて勝つ。chase: こちらへ来るのではなく、にげるボスを追いかける。every: 取る物の間隔 (m)
- * icon: 体力の印。tip: 面をえらぶ画面の ひとこと (# に回数が入る)。call: 戦いの はじめの ひとこと (by が 3 つなら、技が増えるたびに 1 つずつ)
+ * icon: 体力の印。tip: 面をえらぶ画面の ひとこと (# に回数が入る)。call: 戦い方の ひとこと。はじめに大きく、あとは戦っている間ずっと画面の下に出す (by が 3 つなら、技が増えるたびに 1 つずつ)
  * ボーナスは、ぶつかっても平気。shells = 貝がらだけの道、fever = ずっと大きいまま はじきとばす
  */
 const EXTRAS = {
-  gotanda: { boss: 'ネコ ぶちょう', hp: 3, tricks: 'neko', finish: true, bonus: 'shells', name: 'さくらの 貝がらロード' },
+  gotanda: { boss: 'ネコ ぶちょう', hp: 3, tricks: 'neko', finish: true, call: 'けいとだまを とって なげかえせ！', bonus: 'shells', name: 'さくらの 貝がらロード' },
   beach: { boss: 'タコ せんちょう', hp: 8, tricks: 'tako', by: 'stomp', tip: 'すなから でた タコの あしを、#本 ふんづけよう！', call: 'でてきた あしを ふんづけろ！', bonus: 'fever', name: 'なみうち だいばくそう' },
   town: { boss: 'おそうじロボ', hp: 3, tricks: 'robo', by: 'high', tip: 'たかい けいとだまを 2だん ジャンプで とって、くちに つめよう！', call: 'たかい けいとだまは 2だん ジャンプ！', bonus: 'shells', name: 'しょうてんがい 貝がらまつり' },
   kyoto: { boss: 'きゅうびの キツネ', hp: 4, tricks: 'kitsune', by: 'stomp', icon: 'fox', tip: 'しっぽを ふっているのが ほんもの。#かい ふんづけよう！', call: 'しっぽが うごく ほんものを ふめ！', bonus: 'fever', name: 'もみじ だいばくそう' },

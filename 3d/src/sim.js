@@ -301,7 +301,7 @@ const NO_LETTERS = { late: () => false, at: () => null };
  * extra(d): いつものアイテムより先に置く物 (おまもり・けいとだま)。なければ null
  */
 /** ボスの技の段 (0〜2)。勝つまでを 3 つに分けて、1 つずつ増える */
-const trickOf = (b) => Math.floor(((b.max - Math.max(1, b.hp)) * 3) / b.max);
+export const trickOf = (b) => Math.floor(((b.max - Math.max(1, b.hp)) * 3) / b.max);
 
 function createTrack(random, startDist, difficulty, letters, ends, extra) {
   const { tempo, gap, ramp, streak, tierWeight, focus = '' } = difficulty;

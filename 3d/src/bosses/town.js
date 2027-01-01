@@ -375,7 +375,7 @@ export default {
   surface: {
     Paint: ['enamel', { size: 1.3, depth: 0.45 }], Steel: ['metal', { depth: 0.9 }], Gold: ['metal', { depth: 0.6 }],
     Leather: ['leather', { size: 0.45, depth: 0.28 }], // ゴム
-    Bag_Leather: ['leather', { size: 2.6, depth: 0.4 }], Trash_Leather: ['leather', { size: 3.2, depth: 0.7 }], Ball_Leather: ['leather', { size: 2.6, depth: 0.8 }], // ビニール
+    Bag_Leather: 'vinyl', Trash_Leather: 'vinyl', Ball_Leather: ['vinyl', { size: 0.8 }],
   },
   sway: 0.9,
   bones,

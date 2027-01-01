@@ -1363,7 +1363,7 @@ export async function createView({ canvas, look, mode = 'auto', onProgress, onBo
       const me = current === 'movie' ? take.run.state.player : current === 'run' ? run.state.player : null;
       mark(road, body.x, me && Math.abs(flow) > 0.5 && me.mode !== 'air' ? (me.mode === 'slide' ? 2 : 1) : 0);
       if (me && me.mode !== 'air' && Math.abs(flow) > 0.5) fx.kick(dt, body.x, Math.sign(flow), worldId, me.mode === 'slide');
-      world.update(dt, road, clock);
+      world.update(dt, road, clock, (m) => current === 'run' && !run.state.boss && !run.state.obstacles.some((o) => o.state === 'on' && o.home - run.state.travel > m - (OBSTACLES[o.kind].approach ? 40 : 4) && o.home - run.state.travel < m + 4)); // 走ってくる車は、線路を こえて手前まで来る
       if (chief && giant?.lit) renderer.toneMappingExposure *= giant.lit; // 明かりを消すボス
       lightMiku(shot);
       draw();

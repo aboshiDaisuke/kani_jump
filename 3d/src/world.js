@@ -63,14 +63,46 @@ function createTrains(scene) {
     const ease = (s) => (s >= slow ? speed * (s - slow / 2) : (speed * s * s) / (2 * slow));
     return from < 0 ? -ease(-from) : ease(Math.max(0, from - wait));
   };
+  /** 曲がった線路の、はじめから s m の所 */
+  const onPath = (path, s) => {
+    for (let k = 1; ; k++) {
+      const [a, b] = [path[k - 1], path[k]];
+      const long = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (s <= long || k === path.length - 1) return [a[0] + ((b[0] - a[0]) * s) / long, a[1] + ((b[1] - a[1]) * s) / long];
+      s -= long;
+    }
+  };
+  /** 道を横切る電車を置く。前と後ろの車輪を線路にのせて、向きを決める。left: 線路のある景色の はじまりまで あと何 m か */
+  const turn = new THREE.Matrix4();
+  const leaving = new Map(); // 線路 → { go: 出発したか, ran }。出発する所を通ったときに 1 回だけ決める。とちゅうから見えたとき・面を始め直したとき・線路の上に物があるときは、駅で待ったまま
+  const cross = (mesh, rail, left, free) => {
+    const { path, from, gap, pace, scale, y, road } = rail;
+    const ran = gap + left - path.at(-1)[1]; // 出発する所から、みくちゃんが走った道のり
+    const was = leaving.get(rail);
+    const go = ran > 0 && (was?.ran > 0 ? was.go && Math.abs(ran - was.ran) < 6 : ran < 3 && free(gap - ran));
+    leaving.set(rail, { go, ran });
+    const gone = go ? ran : 0;
+    const s = from + pace * (gone < 18 ? (gone * gone) / 36 : gone - 9); // ゆっくり動きだす
+    const [a, b] = [onPath(path, s - 3), onPath(path, s + 3)];
+    const x = (a[0] + b[0]) / 2;
+    const low = THREE.MathUtils.smoothstep(Math.abs(x), 4, 9); // 道の上では、線路が低い
+    mesh.matrix.makeScale(scale, scale, scale).premultiply(turn.makeRotationY(Math.atan2(b[1] - a[1], b[0] - a[0])));
+    mesh.matrix.setPosition(x, road + (y - road) * low, left - (a[1] + b[1]) / 2);
+    return x < 88;
+  };
   return {
-    update(slots, dist, clock) {
+    update(slots, dist, clock, free) {
       for (const mesh of cars.values()) mesh.visible = false;
       for (const { index, plan, root } of slots) {
         if (!plan?.rails || !root.visible) continue;
         for (const rail of plan.rails) {
           const mesh = carOf(rail);
           if (mesh.visible) continue;
+          if (rail.path) {
+            mesh.visible = cross(mesh, rail, dist - index * LENGTH, free);
+            mesh.matrixWorldNeedsUpdate = true;
+            continue;
+          }
           const x = along(rail, (clock + rail.at) % rail.every) ;
           mesh.visible = Math.abs(x) < REACH;
           mesh.matrix.makeTranslation(x * rail.dir, rail.y, dist - index * LENGTH - rail.p);
@@ -355,7 +387,8 @@ export function createWorld({ scene, renderer, camera, quality = 'high' }) {
       ambient = new Ambient(scene, name !== 'high');
     },
 
-    update(dt, d, clock) {
+    /** free(m): m 先の道の上を、電車が横切ってよいか */
+    update(dt, d, clock, free = () => false) {
       dist = d;
       if (pending && dist > pending.at - 16) {
         startLook(pending.id, pending.late);
@@ -381,7 +414,7 @@ export function createWorld({ scene, renderer, camera, quality = 'high' }) {
         }
       }
       lastShown = first + slots.length - 1;
-      trains.update(slots, dist, clock);
+      trains.update(slots, dist, clock, free);
       sea.visible = seaTo > seaFrom;
       mats.water.uniforms.uFrom.value = seaFrom <= first * LENGTH ? -1e6 : seaFrom;
       mats.water.uniforms.uTo.value = seaTo >= (lastShown + 1) * LENGTH ? 1e6 : seaTo;

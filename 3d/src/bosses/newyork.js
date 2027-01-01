@@ -600,7 +600,7 @@ export default {
     Torso_Shiny: ['twill', { size: 0.8, depth: 0.6 }], Arm_Shiny: ['twill', { size: 0.8, depth: 0.6 }], Satin: ['silk', { size: 0.7, depth: 0.25 }],
     Cape_Shiny: ['silk', { size: 0.9, depth: 0.3 }], Hat_Leather: ['coat', { size: 0.6, depth: 0.35 }], Hat_Shiny: ['twill', { size: 0.6, depth: 0.7 }], // 絹の帽子は、ねかせた毛の つや
     Glove_Shiny: ['cotton', { size: 0.7, depth: 0.5 }], Body_Shiny: ['enamel', { depth: 0.8 }], Trunk_Shiny: ['enamel', { depth: 0.8 }], Trunk_Leather: '', Torso_Leather: ['leather', { size: 0.5, depth: 0.5 }],
-    Leather: ['leather', { size: 0.6, depth: 0.6 }], Can_Leather: 'paper', Crate_Leather: 'wood', Crate_Shiny: '', Steel: ['metal', { depth: 0.8 }], Gold: ['metal', { size: 0.6, depth: 0.5 }],
+    Leather: ['leather', { size: 0.6, depth: 0.6 }], Can_Leather: 'paper', Can_Steel: ['enamel', { depth: 0.4 }], Cover_Steel: ['enamel', { depth: 0.4 }], Crate_Leather: 'wood', Crate_Shiny: '', Steel: ['metal', { depth: 0.8 }], Gold: ['metal', { size: 0.6, depth: 0.5 }],
   },
   sway: 1.3,
   bones,

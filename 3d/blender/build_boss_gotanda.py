@@ -616,11 +616,11 @@ def make_goods():
     at = lambda v: np.asarray(v, float) + grip
     put("Stamp", "Shiny", wooden(lathe("handle", at, spline([(0.0, 0.330), (0.070, 0.318), (0.098, 0.260), (0.080, 0.195), (0.052, 0.140), (0.048, 0.0), (0.060, -0.110), (0.105, -0.175), (0.165, -0.205)], 40), 44, shiny, WOOD, closed=True)))
     put("Stamp", "Gold", lathe("collar", at, [(0.10, -0.195), (0.175, -0.198), (0.185, -0.210), (0.185, -0.235), (0.175, -0.247), (0.10, -0.247)], 40, gold, GOLD, closed=True))
-    block = wooden(lathe("block", at, [(0.0, -0.240), (0.235, -0.242), (0.258, -0.258), (0.262, -0.285), (0.262, -0.315), (0.262, -0.345), (0.262, -0.375), (0.250, -0.395), (0.0, -0.395)], 72, shiny, WOOD, closed=True))
-    for v, c in zip(block.data.vertices, block.data.color_attributes["Color"].data):  # 使いこんで、朱肉が しみている
+    block = wooden(lathe("block", at, [(0.0, -0.240), (0.235, -0.242), (0.258, -0.258), (0.262, -0.285), (0.262, -0.315), *[(0.262, -0.325 - 0.0035 * i) for i in range(15)], (0.250, -0.395), (0.0, -0.395)], 144, shiny, WOOD, closed=True))
+    for v, c in zip(block.data.vertices, block.data.color_attributes["Color"].data):  # 使いこんで、朱肉が しみている。さかいめが ギザギザにならないよう、ここだけ細かく分けてある
         q = g(v.co) - grip
         a = math.atan2(q[0], q[2])
-        k = min(1, max(0, (-0.352 + 0.022 * math.sin(a * 5) + 0.016 * math.sin(a * 11 + 1) - q[1]) / 0.012))
+        k = min(1, max(0, (-0.356 + 0.010 * math.sin(a * 4) + 0.004 * math.sin(a * 7 + 1) - q[1]) / 0.005))
         c.color = (*[c.color[i] * (1 - k) + INK[i] * 0.8 * k for i in range(3)], 1)
     put("Stamp", "Shiny", block)
     put("Stamp", "Felt", lathe("rubber", at, [(0.0, -0.390), (0.236, -0.390), (0.240, -0.400), (0.236, -0.425), (0.0, -0.427)], 48, felt, INK, closed=True))

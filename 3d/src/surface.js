@@ -61,6 +61,12 @@ const KINDS = {
     const c = cells(u + 0.02 * noise(u, v, 8), v, 13), crease = smooth(clamp(c.edge * 3.2));
     return { h: crease * 0.8 + 0.2 * c.id, t: 0.72 + 0.28 * crease + 0.08 * (cloud(u, v, 4) - 0.5), r: 0.72 - 0.25 * crease };
   } },
+  // つやのあるビニール。口から下へ、やわらかいしわが流れる。ひび割れには見せない
+  vinyl: { size: 0.9, depth: 0.55, sheen: 0.35, at(u, v) {
+    const pull = u + 0.05 * Math.sin(v * TAU) + 0.05 * (noise(u, v, 4) - 0.5);
+    const fold = smooth(1 - Math.abs(2 * noise(pull, v, 11, 3, 2) - 1)), soft = cloud(u, v, 3, 4);
+    return { h: 0.9 * fold + 0.4 * soft, t: 0.95 + 0.07 * fold, r: 0.12 + 0.10 * soft };
+  } },
   // ねかせた短い毛なみ。ふわふわではなく、くしを通した感じ
   coat: { size: 0.40, depth: 0.7, sheen: 0.25, at(u, v) {
     const bend = u + 0.03 * Math.sin(v * TAU * 2) + 0.02 * (noise(u, v, 6) - 0.5);

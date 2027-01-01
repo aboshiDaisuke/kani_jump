@@ -141,12 +141,11 @@ const VARIANTS = [
     b.put('t_nobori', 4.55, 23.8, { rot: 4 });
     b.put('t_crates', -5.8, 28.5, { rot: 90 });
   },
-  // 4 ふみきりと、小さな駅。のりばの電車が こちらを向いて待つ。線路は まがって道を横切る
+  // 4 ふみきりと、小さな駅。のりばの電車は、みくちゃんが近づくと出発して、まがって道を横切る (下の RAILS)
   (b) => {
     street(b, { left: EMPTY, right: ['cafe', 'fish', null, null, 'dango'], pole: 't_pole2', leftLamp: 27.6 });
     b.put('t_track', 0, 0, { y: 0.02, shadow: false });
     b.put('t_platform', -10.75, 6.5, { rot: -90, y: 0.1, scale: 0.8 });
-    b.put('t_tram', -8, 6.2, { rot: 90, y: 0.3, scale: 0.9 });
     b.put('t_xgate', 0, 12.0, { y: 0.02, shadow: false });
     b.put('t_signal', 5.5, 12.6, { y: 0.13, scale: 1.35 });
     b.put('t_signal', -5.5, 20.2, { rot: 180, y: 0.13, scale: 1.35 });
@@ -358,8 +357,11 @@ const VARIANTS = [
 // 23〜28 番は、お話とオープニングが使うので 今の景色のまま。残りは 終わりなしの面で見える。
 const ORDER = [15, 0, 4, 14, 1, 11, 12, 5, 13, 8, 3, 7, 15, 9, 2, 10, 14, 6, 12, 15, 1, 4, 13, 3, 0, 1, 2, 3, 0, 12];
 
-// 川を通る屋形船。橋の下をくぐる
+// 川を通る屋形船は、橋の下をくぐる。
+// ふみきりの電車は、時計ではなく みくちゃんとの距離で動かす (gap: ふみきりまで何 m で出発するか、pace: みくちゃんの何倍の速さか)。道をわたりきってから みくちゃんが来るので、ぶつからない
+const TRACK = [[-8, 0.4], [-8, 10], ...Array.from({ length: 12 }, (_, k) => { const a = (Math.PI / 24) * (k + 1); return [-1.5 - 6.5 * Math.cos(a), 10 + 6.5 * Math.sin(a)]; }), [92, 16.5]]; // 部品 t_track の線路のまん中
 const RAILS = {
+  4: [{ train: 't_tram', path: TRACK, from: 5.8, gap: 71, pace: 0.75, scale: 0.9, y: 0.3, road: 0.05 }],
   8: [
     { train: 't_boat', p: 18.2, y: -2.6, dir: 1, speed: 2.6, every: 14, at: 5 },
     { train: 't_boat', p: 12.4, y: -2.6, dir: -1, speed: 2.2, every: 16, at: 9 },

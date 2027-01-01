@@ -507,11 +507,11 @@ def strands(bn, half, y, length, n, w, way):
 
 def make_drops():
     """道に出す物。大きさはゲームの当たりに合わせてある"""
-    # ゴミぶくろ 2 つと、空きかん (高さ 0.95)
-    for x, z, r, h, c in ((-0.42, 0.0, 0.50, 0.40, BAG), (0.46, 0.04, 0.44, 0.34, srgb(0x2F8F6A))):
+    # ゴミぶくろ 2 つと、空きかん (高さ 0.95)。灰色の道の上で すぐ見つかる、明るい色
+    for x, z, r, h, c in ((-0.42, 0.0, 0.50, 0.40, srgb(0x3FA9F0)), (0.46, 0.04, 0.44, 0.34, srgb(0x3CCB84))):
         o = ball("bag", O, (x, h, z), (r, h * 1.02, 0.42), mats["Felt"], c, 38, 24)
         reshape(o, lambda p, x=x, h=h: p + (0.035 * math.sin(p[1] * 24 + 5 * math.sin(p[0] * 6)), 0, 0.030 * math.sin(math.atan2(p[0] - x, p[1] - h * 2.4) * 16)))
-        put("Trash", "Leather", paint(o, lambda p, c=c: mix(tuple(np.array(c) * 0.55), c, clamp(0.55 + 0.6 * speckle(p, 5) + (p[1] - 0.4) * 0.5))))
+        put("Trash", "Leather", paint(o, lambda p, c=c: mix(tuple(np.array(c) * 0.72), c, clamp(0.75 + (p[1] - 0.4) * 0.9))))
         t = np.array((x, h * 2 - 0.01, z))
         put("Trash", "Felt", tube("tie", O, [t + (math.sin(a) * 0.075, 0, math.cos(a) * 0.075) for a in np.linspace(0, 2 * math.pi, 24, endpoint=False)], 0.024, mats["Felt"], YELLOW, nv=8, close=True))
         for s in (-1, 1):
@@ -533,8 +533,7 @@ def make_drops():
     R = 0.62
     core = ball("core", O, (0, 0, 0), R, mats["Felt"], BAG, 46, 30)
     reshape(core, lambda p: p * (1 + 0.075 * speckle(p, 4)))
-    pal = [srgb(0x54607A), srgb(0x7A5C40), srgb(0x3F6B5A), srgb(0x6A4A6E)]
-    put("Ball", "Leather", paint(core, lambda p: pal[int(clamp(0.5 + speckle(p, 2.6, 7)) * 3.99)]))
+    put("Ball", "Leather", paint(core, lambda p: mix(srgb(0x2F8FDC), srgb(0x55B8F5), clamp(0.5 + p[1]))))
     r = np.random.default_rng(12)
     k = np.arange(26) + 0.5
     for i, (h, a) in enumerate(zip(1 - 2 * k / 26, k * 2.39996)):
