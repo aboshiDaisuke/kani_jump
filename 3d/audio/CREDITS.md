@@ -54,10 +54,10 @@ python3 audio/effects.py /tmp             # 効果音
 | ボス命中（bossHit） | VCSL / Tom 1・Woodblock・Marimba | Versilian Studios ほか | https://github.com/sgossner/VCSL | CC0 1.0 |
 | ボス撃破（bossDown） | VCSL / Timpani 1・Tom 2・Tom 1 | Versilian Studios ほか | https://github.com/sgossner/VCSL | CC0 1.0 |
 | いまだ（bossLast） | VCSL / Marimba・Glockenspiel | Versilian Studios ほか | https://github.com/sgossner/VCSL | CC0 1.0 |
-| おっとっと・こうほうちゃんの声・あれっ（bossMissed・owner・oops） | VSCO 2 CE / Clarinet stac | Sam Gossner・Simon Dalzell | https://github.com/sgossner/VSCO-2-CE | CC0 1.0 |
-| 回想の小窓を開く・閉じる（memoryOpen・memoryClose） | VSCO 2 CE / Harp | Sam Gossner・Simon Dalzell | https://github.com/sgossner/VSCO-2-CE | CC0 1.0 |
-| 回想の小窓を開く・みくちゃんの声（memoryOpen・miku） | VCSL / Ocarina, Typical | Versilian Studios ほか | https://github.com/sgossner/VCSL | CC0 1.0 |
-| ふたりの声（owner・miku） | VCSL / Marimba | Versilian Studios ほか | https://github.com/sgossner/VCSL | CC0 1.0 |
+| おっとっと・あれっ（bossMissed・oops） | VSCO 2 CE / Clarinet stac | Sam Gossner・Simon Dalzell | https://github.com/sgossner/VSCO-2-CE | CC0 1.0 |
+| 回想の小窓を開く・閉じる・こうほうちゃんの声（memoryOpen・memoryClose・owner） | VSCO 2 CE / Harp | Sam Gossner・Simon Dalzell | https://github.com/sgossner/VSCO-2-CE | CC0 1.0 |
+| 回想の小窓を開く（memoryOpen） | VCSL / Ocarina, Typical | Versilian Studios ほか | https://github.com/sgossner/VCSL | CC0 1.0 |
+| みくちゃんの声（miku） | VCSL / Kalimba, Tanzania・Marimba | Versilian Studios ほか | https://github.com/sgossner/VCSL | CC0 1.0 |
 | 品物をもらう（gift） | VCSL / Kalimba, Tanzania・Glockenspiel | Versilian Studios ほか | https://github.com/sgossner/VCSL | CC0 1.0 |
 | 場面の布（wipe） | Foley_Clothes_Jacket_Whoosh_Sequence_Stereo.wav | Nox_Sound | https://freesound.org/people/Nox_Sound/sounds/495390/ | CC0 1.0 |
 | 星（star） | VCSL / Marimba・Kalimba, Tanzania | Versilian Studios ほか | https://github.com/sgossner/VCSL | CC0 1.0 |

@@ -53,12 +53,16 @@ def sounds(work):
         .n('ocarina', 'C5', .01, .21, .55, .44, bend=hop(7, .25))]
     yield 'memoryClose', -27, .36, [
         run(Fx(.32), 'harp', ['E5', 'C5', 'G4'], .045, v=.56)]
-    # 口を閉じる短い音と、息が少し持ち上がる音。行の長さに応じてゲーム側でつなぐ。
-    for who, inst, notes in [('owner', 'clarstac', ('C4', 'E4', 'D4')), ('miku', 'ocarina', ('G4', 'C5', 'A4'))]:
-        yield who, -28 if who == 'owner' else -29, .23, [
-            Fx(.118, seed=i, wet=.2).n(inst, p, 0, .055, .65, 1, attack=.006, bend=hop(3 - i, .066))
-            .n('marimba', p, 0, .04, .48, .46, bend=up(-2, .08))
-            for i, p in enumerate(notes)]
+    # お話の声。1 行に 1 回だけ、短い一節で話しかける (1 文字ごとには鳴らさない)。順に ふつう・ふつう・「？」・「！」・「！」
+    # こうほうちゃんは やわらかいハープ、みくちゃんは ころんとした カリンバとマリンバ。お話の曲と同じハ長調の音だけ
+    yield 'owner', -28, .3, [
+        run(Fx(sec, seed=i, wet=.5), 'harp', notes, gap, v=.55, dur=.5)
+        for i, (sec, gap, notes) in enumerate([
+            (.8, .13, ['E4', 'G4']), (.8, .13, ['G4', 'E4']), (.85, .14, ['E4', 'G4', 'C5']), (.85, .075, ['C4', 'G4', 'E5']), (.85, .075, ['G4', 'C5', 'E5'])])]
+    yield 'miku', -29, .3, [
+        run(run(Fx(sec, seed=i, wet=.5), 'kalimba', notes, gap, v=.6), 'marimba', notes, gap, v=.5, g=.5, bend=hop(1, .06))
+        for i, (sec, gap, notes) in enumerate([
+            (.55, .11, ['C5', 'E5']), (.55, .11, ['E5', 'D5']), (.6, .12, ['C5', 'D5', 'G5']), (.6, .07, ['G4', 'C5', 'G5']), (.6, .07, ['E5', 'C5', 'A5'])])]
     yield 'gift', -24, .45, [
         run(Fx(.53), 'kalimba', ['C5', 'E5', 'G5'], .066)
         .n('glock', 'C6', .16, g=.45)]

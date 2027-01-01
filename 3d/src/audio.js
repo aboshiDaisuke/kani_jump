@@ -11,7 +11,7 @@ const BGM_VOLUME = 0.6;
 const HUSHED = 0.42; // お話のあいだの曲。話し声と街の音が主役になる
 const AIR = { run: 0.5, story: 0.85 }; // 街の空気。走っているときは、曲より 12 dB ほど小さい
 /** 追加の音の大きさ。録音のままだと曲に埋もれるので、曲と同じくらいまで上げる */
-const LOUD = { bossCame: 1.2, bossHit: 1.4, bossDown: 1.4, bossLast: 1.7, bossMissed: 1.9, memoryOpen: 1.9, memoryClose: 2, owner: 2.4, miku: 2.8, gift: 1.9, wipe: 2.2, star: 1.9, tally: 2.4, oops: 1.9 };
+const LOUD = { bossCame: 1.2, bossHit: 1.4, bossDown: 1.4, bossLast: 1.7, bossMissed: 1.9, memoryOpen: 1.9, memoryClose: 2, owner: 1.8, miku: 1.4, gift: 1.9, wipe: 2.2, star: 1.9, tally: 2.4, oops: 1.9 };
 const ATTACK = 1.6; // ボスの攻撃
 const OPEN = 20000; // BGM のこもり具合 (Hz)。一時停止中は低くしてこもらせる
 const MUFFLED = 520;
@@ -235,21 +235,24 @@ function setAir(world, where = 'run') {
 }
 
 let memory = false;
+const turns = {}; // ふつうの行と「！」の行は、ひとりずつ 2 つの節を かわりばんこに
 function storyLine({ far = false, speaker, text } = {}, gift = false, letter = false) {
   stopGroup('line');
-  if (memory !== far) {
+  const turned = memory !== far;
+  if (turned) {
     stopGroup('window');
     play(far ? 'memoryOpen' : 'memoryClose', { group: 'window' });
   }
   memory = far;
   if (gift) play('gift', { group: 'line', delay: letter ? 0.42 : 0 });
-  if (!speaker) return;
-  const length = Array.from(text.replace(/[\s、。！？…「」]/gu, '')).length;
-  const count = Math.min(11, Math.ceil(length / 2));
-  for (let i = 0; i < count; i++) {
-    const delay = i * 0.12 + Math.floor(i / 4) * 0.055;
-    play(speaker, { group: 'line', index: [0, 1, 2, 0, 2, 1][i % 6], delay, vol: i % 2 ? 0.8 : 1 });
+  if (!speaker || gift || letter) return; // もらった音・文字の音と かさねない
+  // 1 行に 1 回だけ。たずねる・よろこぶ行は、節を変える
+  let index = 2;
+  if (!/？[」]?$/u.test(text)) {
+    turns[speaker] = 1 - (turns[speaker] ?? 1);
+    index = (/！[」]?$/u.test(text) ? 3 : 0) + turns[speaker];
   }
+  play(speaker, { group: 'line', index, delay: turned ? 0.4 : 0 });
 }
 
 const attacks = new Map();
