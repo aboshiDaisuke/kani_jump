@@ -79,7 +79,7 @@ const buzz = (pattern) => {
 // ---------------------------------------------------------------------------
 
 const ui = createUi({
-  start: () => pressStart(),
+  start: () => pressTitle(),
   restart: () => (run?.state.stage ? startStage(run.state.stage) : pressStart()),
   startStage: () => startStage(picking),
   stage: chooseStage,
@@ -287,6 +287,35 @@ function closePanel() {
 /** スタートのボタン。つぎの面から、一本道で進む */
 function pressStart(options) {
   startStage(currentStage(save.data.stages), options);
+}
+
+/** タイトルの スタート。とちゅうまで遊んでいれば、つづきからか さいしょからかを選んでもらう */
+async function pressTitle() {
+  const { stages } = save.data;
+  if (screen !== 'title' || !Object.keys(stages).length) return pressStart();
+  sfx.uiTap();
+  const name = ({ label, name: text }) => `${label} ${text}`;
+  const from = await ui.ask({
+    title: 'どこから あそぶ？',
+    buttons: [
+      { label: 'つづきから', text: name(currentStage(stages)), kind: 'choice primary', value: 'on' },
+      { label: 'さいしょから', text: name(ROUTE[0]), kind: 'choice', value: 'first' },
+    ],
+    focus: 0,
+  });
+  if (from === 'on') return pressStart();
+  if (from !== 'first') return undefined;
+  const ok = await ui.ask({
+    title: 'さいしょから あそぶ？',
+    text: 'ほしと おはなしは、はじめに もどるよ。貝がらと ぼうしは、そのままだよ。',
+    buttons: [{ label: 'やめる', value: false }, { label: 'さいしょから', kind: 'primary', value: true }],
+    focus: 0,
+  });
+  if (!ok) return undefined;
+  save.restart();
+  for (const id of Object.keys(misses)) delete misses[id];
+  refresh();
+  return pressStart();
 }
 
 function chooseMode(id) {
@@ -1450,7 +1479,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (screen === 'title' && key === 'Enter' && !document.activeElement?.matches('button')) {
     e.preventDefault();
-    pressStart();
+    pressTitle();
     return;
   }
   if (key.startsWith('Arrow') && (ui.cancelDialog || !['run', 'title', 'loading'].includes(screen))) {
@@ -1501,7 +1530,7 @@ const pad = createGamepad({
     else if (performance.now() < deafUntil) return;
     else if (name === 'ok') ui.pressFocus();
     else if (name === 'back') stepBack();
-    else if (name === 'menu' && screen === 'title' && !ui.cancelDialog) pressStart();
+    else if (name === 'menu' && screen === 'title' && !ui.cancelDialog) pressTitle();
     else if (name === 'menu') stepBack();
   },
   onLost: pause, // 電池が切れたときなど

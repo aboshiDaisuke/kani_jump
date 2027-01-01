@@ -159,6 +159,18 @@ test('データを消すと記録は消え、設定は残る', () => {
   assert.equal(save.data.settings.music, false);
 });
 
+test('さいしょから: ステージと お話だけが はじめに もどり、貝がらと ぼうしは のこる', () => {
+  const storage = memory();
+  const save = openSave(storage);
+  const [hat] = HATS.filter((h) => h.price > 0);
+  save.update((d) => { Object.assign(d, { shells: 120, hats: [...d.hats, hat.id], hat: hat.id, stages: { 'g1-1': 7, 'g1-2': 7 }, story: { found: 1, seen: 2, at: 1 }, tutorialDone: true }); });
+  save.restart();
+  for (const { data } of [save, openSave(storage)]) {
+    assert.deepEqual([data.stages, data.story], [{}, { found: 0, seen: 0, at: 0 }]);
+    assert.deepEqual([data.shells, data.hat, data.tutorialDone], [120, hat.id, true]);
+  }
+});
+
 test('切りぬけたことのある障害物を覚え、データを消すと忘れる', () => {
   const values = {};
   const storage = { getItem: (k) => values[k] ?? null, setItem: (k, v) => { values[k] = String(v); } };

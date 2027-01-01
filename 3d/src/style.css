@@ -277,6 +277,8 @@ i[data-icon] svg, .icon svg { width: 100%; height: 100%; }
 p, .choice small { text-wrap: balance; } /* 折り返すときは、行の長さをそろえる */
 .choice { padding: 8px 20px 10px; }
 .choice small { font-family: var(--font); font-size: 16px; font-weight: 900; line-height: 1.25; color: var(--ink-sub); }
+.choice.primary { min-height: 84px; padding-block: 12px 14px; font-size: 24px; }
+.choice.primary small { color: inherit; text-shadow: none; }
 
 h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-height: 1.3; text-align: center; }
 .note { font-size: 16px; font-weight: 900; color: var(--ink-sub); text-align: center; }
@@ -1162,8 +1164,8 @@ h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-heigh
   .stack:not(.choices) { grid-template-columns: 1fr 1.25fr; }
   #screen-dialog .panel:has(.choices) { max-width: 760px; }
   .stack:not(.choices) .btn { min-height: 54px; padding: 0 8px; font-size: 19px; white-space: nowrap; }
-  .choices { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-  .choice { padding-inline: 10px; font-size: 20px; }
+  .choices { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+  .choice, .choice.primary { padding-inline: 14px; font-size: 20px; }
 }
 /* 高さがないときの、ひとやすみ: ボタンを横にならべる */
 @container frame (max-height: 520px) {

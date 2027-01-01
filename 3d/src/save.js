@@ -185,6 +185,12 @@ export function openSave(storage) {
       return { fresh, reward };
     },
 
+    /** ステージと お話だけを、はじまりに もどす。貝がら・ぼうし・パワーアップは そのまま */
+    restart() {
+      Object.assign(data, { stages: {}, story: { found: 0, seen: 0, at: 0 } });
+      store();
+    },
+
     reset() {
       const { settings } = data;
       data = parseSave({ settings });
