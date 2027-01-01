@@ -2,7 +2,7 @@
 // 使い方の約束は、ゲーム側からは loadWorld / createWorld / createObstacle / createItem だけを呼ぶこと。
 import * as THREE from 'three';
 import { OBSTACLES, LETTERS, WORLDS, CORE_WORLDS } from './config.js';
-import { loadAssets, loadGuest, keepSky, dropGuest, textures, horizonColor, skyAmbient, props } from './world/assets.js';
+import { loadAssets, keepGuest, dropGuest, textures, horizonColor, skyAmbient, props } from './world/assets.js';
 import { materials, uniforms, setMaterialQuality, skyMaterial } from './world/materials.js';
 import { ambient as liteAmbient } from './world/lite.js';
 import { Builder, Slot, LENGTH, singleGeometry, hasSign } from './world/chunks.js';
@@ -110,7 +110,16 @@ function createTrains(scene) {
         }
       }
     },
-    dispose() { for (const mesh of cars.values()) mesh.removeFromParent(); },
+    dispose(rails = cars.keys()) {
+      for (const rail of rails) {
+        const mesh = cars.get(rail);
+        if (!mesh) continue;
+        mesh.removeFromParent();
+        mesh.geometry.dispose();
+        cars.delete(rail);
+        leaving.delete(rail);
+      }
+    },
   };
 }
 
@@ -287,36 +296,41 @@ export function createWorld({ scene, renderer, camera, quality = 'high' }) {
 
   /** 追加の世界。id → { job, ready, used } */
   const guests = new Map();
+  let disposed = false;
   let visits = 0;
   /** 走っている途中で画面が止まらないように、用意を何コマかに分ける */
   const breath = () => new Promise((ok) => { setTimeout(ok, 34); });
   async function prepare(id) {
-    const { packed, sky, colors } = await buildGuest(id);
+    const { packed, sky, colors, parts } = await buildGuest(id);
     await breath();
-    await loadGuest(id);
-    await breath();
+    if (disposed) { sky.close(); return; }
     const list = unpackPlan(packed);
     const color = (key) => new THREE.Color().fromArray(colors[key]);
-    keepSky(id, sky);
+    keepGuest(id, sky, parts);
     renderer.initTexture(tex.sky[id]);
     horizon[id] = color('horizon');
     softLight[id] = { up: color('up'), side: color('side'), down: color('down') };
     await breath();
+    if (disposed) return;
     env.add(id);
     plans[id] = { gate: list.at(-1), list: list.slice(0, -1).map((plan, i) => ({ ...plan, rails: LAYOUTS[id].rails?.[i] })) };
+  }
+  function releaseGuest(id) {
+    guests.delete(id);
+    trains.dispose(Object.values(LAYOUTS[id].rails ?? {}).flat());
+    slots.forEach((s) => { if (s.plan?.world === id) s.index = null; });
+    if (plans[id]) geometriesOf(plans[id]).forEach((g) => g.dispose());
+    delete plans[id];
+    env.drop(id);
+    dropGuest(id);
   }
   /** 遠ざかった世界を手放す。いま見えている物と、これから行く所は残す */
   function tidy() {
     const busy = new Set([current, previous, pending?.id, ...segments.map((s) => s.id)]);
-    const old = [...guests].filter(([id, g]) => g.ready && !busy.has(id)).sort((a, b) => a[1].used - b[1].used);
-    for (const [id] of old.slice(0, Math.max(0, guests.size - GUESTS_KEPT))) {
-      guests.delete(id);
-      slots.forEach((s) => { if (s.plan?.world === id) s.index = null; });
-      geometriesOf(plans[id]).forEach((g) => g.dispose());
-      delete plans[id];
-      env.drop(id);
-      dropGuest(id);
-    }
+    // 同時に何か所か選んだとき、読みこみ中の街を数えると、先に届いた選択先まで消えてしまう
+    const ready = [...guests].filter(([, g]) => g.ready);
+    const old = ready.filter(([id, g]) => !busy.has(id) && g.used !== visits).sort((a, b) => a[1].used - b[1].used);
+    for (const [id] of old.slice(0, Math.max(0, ready.length - GUESTS_KEPT))) releaseGuest(id);
   }
 
   const world = {
@@ -330,7 +344,14 @@ export function createWorld({ scene, renderer, camera, quality = 'high' }) {
       if (!guests.has(id)) {
         const guest = { ready: false, used: 0, job: null };
         guests.set(id, guest);
-        guest.job = prepare(id).then(() => { guest.ready = true; tidy(); }, (err) => { guests.delete(id); throw err; });
+        guest.job = prepare(id).then(() => {
+          if (disposed) return;
+          guest.ready = true;
+          tidy();
+        }, (err) => {
+          if (!disposed) releaseGuest(id);
+          throw err;
+        });
       }
       guests.get(id).used = visits += 1;
       return guests.get(id).job;
@@ -485,6 +506,8 @@ export function createWorld({ scene, renderer, camera, quality = 'high' }) {
     },
 
     dispose() {
+      disposed = true;
+      for (const id of guests.keys()) releaseGuest(id);
       slots.forEach((s) => s.dispose());
       trains.dispose();
       ambient.dispose();

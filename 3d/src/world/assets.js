@@ -55,8 +55,6 @@ async function loadModels(href) {
 
 export const loadModelsOf = (world) => loadModels(GUEST_MODELS[world]);
 
-/** 追加の世界の、障害物の形。空の絵は guest.worker.js が読んで、keepSky で受けとる */
-export const loadGuest = loadModelsOf;
 /** 処理係の中で空の絵を開き、色の計算に使えるようにする。返り値は GPU へそのまま送れる、上下を返した絵 */
 export async function openSky(world) {
   const res = await fetch(url(`sky_${world}`));
@@ -66,14 +64,19 @@ export async function openSky(world) {
   images[`sky_${world}`] = im;
   return flipped;
 }
-export function keepSky(world, bitmap) {
+const guestNames = new Map();
+export function keepGuest(world, bitmap, parts) {
+  guestNames.set(world, parts.map((p) => p.name));
+  for (const part of parts) props.set(part.name, part);
   images[`sky_${world}`] = bitmap;
   const t = imageTexture(`sky_${world}`, { mip: false });
   t.flipY = false; // ImageBitmap は、送るときに上下を返せない
   textures().sky[world] = t;
 }
-/** 使わなくなった、空の絵と、景色の小物を手放す (障害物の形は小さいので残す) */
+/** 使わなくなった空の絵と、障害物・乗り物の元データを手放す */
 export function dropGuest(world) {
+  for (const name of guestNames.get(world) ?? []) props.delete(name);
+  guestNames.delete(world);
   textures().sky[world]?.dispose();
   delete textures().sky[world];
   images[`sky_${world}`]?.close();

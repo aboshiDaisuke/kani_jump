@@ -545,7 +545,7 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
     const base = { id: nextId++, lane: t.lane, x: t.x, d: toTravel(t.d), state: 'on', prop: Boolean(t.prop) };
     if (t.obstacle) {
       s.obstacles.push({
-        ...base, kind: t.obstacle, home: base.d, approach: OBSTACLES[t.obstacle].approach * difficulty.approach, world: t.world ?? worldOf(t.d), y: t.y ?? 0, decoy: Boolean(t.decoy), soft: Boolean(s.boss?.tricks) && stage.boss.soft === t.obstacle, over: false, under: false, threatAt: -1, enterAt: -1, touch: 0, touching: false, spared: false, passed: false, called: false,
+        ...base, kind: t.obstacle, home: base.d, approach: OBSTACLES[t.obstacle].approach * difficulty.approach, world: t.world ?? worldOf(t.d), y: t.y ?? 0, decoy: Boolean(t.decoy), soft: Boolean(s.boss?.tricks) && stage.boss.soft === t.obstacle, over: false, under: false, threatAt: -1, enterAt: -1, touch: 0, touching: false, sidestep: false, spared: false, passed: false, called: false,
       });
     } else {
       s.items.push({ ...base, kind: t.item, letter: t.letter ?? null, y: (t.item === 'yarn' && BOSS_WAYS[s.boss?.by]?.y) || t.y, group: t.group ?? null, pulled: false });
@@ -781,7 +781,12 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
         // よけた先も同じ列の物でふさがっていたら、元のレーンに戻される
         const target = s.obstacles.find((other) => other.home === o.home && other.lane === nextLane && other.state === 'on' && !other.prop && !other.passed);
         if (target && crosses({ ...player, x: LANES[nextLane] }, target)) continue;
-      } else if (!OBSTACLES[o.kind].avoid.includes(action === 'down' ? 'slide' : 'jump')) continue;
+        // 横移動は切り返せるので、通りすぎたときに加点する
+        o.sidestep = true;
+        o.threatAt = o.enterAt;
+        continue;
+      }
+      if (!OBSTACLES[o.kind].avoid.includes(action === 'down' ? 'slide' : 'jump')) continue;
       o.spared = true;
       o.threatAt = -1; // 通り過ぎたときにもう一度加点しない
       nearMiss(o);
@@ -806,13 +811,16 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
       const cross = !clearing && crosses(player, o);
       if (Math.abs(gap) < reach) {
         if (o.enterAt < 0) o.enterAt = s.time;
-        if (Math.abs(o.x - player.x) < spec.halfX + PLAYER.halfX) {
+        const inLane = Math.abs(o.x - player.x) < spec.halfX + PLAYER.halfX;
+        if (inLane) {
           if (player.mode === 'air') o.over = true;
           if (player.mode === 'slide') o.under = true;
         }
         o.touching = false;
-        if (cross && !o.spared) touch(o, dt);
-        else if (!cross && o.touch > 0) o.spared = true;
+        // 横に離れたあと、同じ物の前に戻ったら当たり判定を再開する
+        if (!inLane || player.lane === o.lane) o.sidestep = false;
+        if (cross && !o.spared && !o.sidestep) touch(o, dt);
+        else if (inLane && !cross && o.touch > 0) o.spared = true;
         if (s.phase === 'down') return;
       } else if (gap > 0) {
         if (cross) o.threatAt = s.time;
@@ -1269,14 +1277,16 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
   }
 
   // 出来事から記録を数え、ミッションの達成を見る
-  function tally(from) {
+  function tally(from, before) {
+    if (before !== 'run' && before !== 'ready' && before !== 'tutorial') return;
     for (let i = from; i < ev.length; i++) {
       const e = ev[i];
       if (e.type === 'jumped' || e.type === 'doubleJumped') s.stats.jumps += 1;
       if (e.type === 'slid') s.stats.slides += 1;
       if (e.type === 'stomped' && s.phase === 'tutorial') s.tutorial.stomped = true;
     }
-    if (s.phase !== 'run') return;
+    // ゴールや衝突で走り終えた最後の 1 コマも、得点とミッションに含める
+    if (s.phase !== 'run' && before !== 'run') return;
     s.stats.score = Math.floor(s.score);
     for (const m of s.missions) {
       const def = missionById(m.id);
@@ -1306,8 +1316,9 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
       leftover += Math.min(Math.max(dt, 0), MAX_FRAME);
       while (leftover >= TICK) {
         const from = ev.length;
+        const before = s.phase;
         tick(TICK);
-        tally(from);
+        tally(from, before);
         leftover -= TICK;
       }
       updateHint();

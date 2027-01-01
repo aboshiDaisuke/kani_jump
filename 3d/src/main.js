@@ -81,7 +81,11 @@ const buzz = (pattern) => {
 
 const ui = createUi({
   start: () => pressTitle(),
-  restart: () => (run?.state.stage ? startStage(run.state.stage) : pressStart()),
+  restart: () => {
+    if (!run?.state.stage) return pressStart();
+    // 設定から「れんしゅう」を選んだ回も、途中でやり直すときは練習から
+    return startStage(run.state.stage, { tutorial: run.state.phase === 'tutorial' });
+  },
   startStage: () => startStage(picking),
   stage: chooseStage,
   stageChapter: (id) => chooseStage((stagesOf(id).find((s) => s === currentStage(save.data.stages)) ?? stagesOf(id)[0]).id),
@@ -197,7 +201,8 @@ function refresh() {
 
 let switchVersion = () => {}; // 新しい版が届いていたら切り替える
 
-function goTitle() {
+function goTitle({ resumeMovie = false } = {}) {
+  clearTimeout(tuneLater);
   bankShells();
   run = null;
   toy = null;
@@ -205,7 +210,7 @@ function goTitle() {
   refresh();
   bgm.play('title');
   bgm.muffle(false);
-  lobby.open({ color: save.data.color, calm: calmQuery.matches, from: 0, covered: true });
+  lobby.open({ color: save.data.color, calm: calmQuery.matches, from: resumeMovie ? null : 0, covered: !resumeMovie });
   switchVersion();
 }
 
@@ -271,13 +276,13 @@ function closePanel() {
   sfx.uiBack();
   if (screen === 'shop') pick(null); // ためしていた物は、もとに戻す
   if (screen === 'shop') view.miku.setMood('normal');
-  if (backTo === 'over') {
-    view.enter('result');
-    showScreen('over', { focus: usingKeys ? 'btn-retry' : undefined });
-  } else {
-    showScreen('title');
-    lobby.open({ color: save.data.color, calm: calmQuery.matches });
+  if (backTo !== 'over') {
+    // けっか → ステージえらび → タイトルでも走りを終える。タイトルから開いたときだけ、ムービーの続きへ
+    goTitle({ resumeMovie: !run });
+    return;
   }
+  view.enter('result');
+  showScreen('over', { focus: usingKeys ? 'btn-retry' : undefined });
   refresh();
 }
 
@@ -426,9 +431,11 @@ function chooseStage(id) {
 /** 選んだ面の世界を、うしろに出す。まだ読めていなければ、読めてから替える */
 function showPicked() {
   const { world, dusk } = picking;
+  const selected = () => screen === 'stages' && picking.world === world && picking.dusk === dusk;
   const swap = () => {
-    if (screen !== 'stages' || picking.world !== world || picking.dusk !== dusk) return;
-    if (view.worldId !== world || view.dusk !== dusk) wipe.start(world, () => { if (screen === 'stages') showWorld(world, dusk); });
+    if (!selected() || (view.worldId === world && view.dusk === dusk)) return;
+    // 布が閉じるまでに別の面を選んだら、前の選択で景色を上書きしない
+    wipe.start(world, () => { if (selected()) showWorld(world, dusk); });
   };
   view.need(world).then(swap, (err) => console.warn('世界を読めませんでした', world, err));
 }

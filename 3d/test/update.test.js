@@ -58,3 +58,29 @@ test('はじめて開いたときと、対応していないブラウザでは�
   assert.equal(page.reloads, 0);
   assert.doesNotThrow(keepFresh({ workers: undefined }));
 });
+
+test('初回登録のあと、同じタブで新しい版が届いたらタイトルで一度だけ開き直す', async () => {
+  for (const idle of [true, false]) {
+    const page = await open({ controller: null, waiting: false, idle });
+    page.workers.controller = {};
+    page.workers.dispatchEvent(new Event('controllerchange'));
+    assert.equal(page.reloads, 0);
+    page.arrive();
+    assert.equal(page.reloads, idle ? 1 : 0);
+    page.idle = true;
+    page.settle();
+    page.settle();
+    assert.equal(page.reloads, 1);
+    assert.equal(page.registration.waiting, null);
+  }
+});
+
+test('初回登録のあと、別のタブで更新してもプレイ中は待つ', async () => {
+  const page = await open({ controller: null, waiting: false, idle: false });
+  page.workers.dispatchEvent(new Event('controllerchange'));
+  page.workers.dispatchEvent(new Event('controllerchange'));
+  assert.equal(page.reloads, 0);
+  page.idle = true;
+  page.settle();
+  assert.equal(page.reloads, 1);
+});

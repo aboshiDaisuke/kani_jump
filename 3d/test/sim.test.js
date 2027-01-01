@@ -128,6 +128,18 @@ test('横並びの案内板: ふさがったレーンへ移ってもすり抜け
   }
 });
 
+test('横移動: 障害物の前で切り返し、元のレーンに戻ったら当たる', () => {
+  // 1-4 は接触の途中でレーンをまたぐ。1-1 と 1-2 は空いている左へよけ始めてすぐ戻る
+  for (const [id, start, back] of [['g1-4', 487, 496], ['g1-4', 488, 497], ['g1-1', 637, 638], ['g1-2', 620, 622]]) {
+    const stage = stageById(id);
+    const run = createRun({ stage, seed: stage.seed, charms: true });
+    const events = [];
+    for (let i = 0; i < back + 60; i++) events.push(...run.step(TICK, { actions: i === start ? ['left'] : i === back ? ['right'] : [] }));
+    assert.deepEqual([run.state.charms, run.state.stats.nearMiss], [0, 0], id);
+    assert.equal(events.filter((e) => e.type === 'charmUsed').length, 1, id);
+  }
+});
+
 test('着地の直前に押したジャンプは、着地と同時に出る', () => {
   const run = emptyRun();
   const air = (2 * PHYSICS.jumpVelocity) / PHYSICS.gravity;
@@ -291,6 +303,33 @@ test('ミッションは途中で達成でき、ごほうびは 1 回だけ', ()
   const events = advance(run, 5, { 0.1: 'jump', 1.2: 'jump', 2.4: 'jump', 3.6: 'jump' });
   assert.equal(events.filter((e) => e.type === 'missionDone').length, 1);
   assert.equal(run.state.stats.shells, 50);
+});
+
+test('ゴールと同時のジャンプもミッションに数え、ごほうびは 1 回だけ', () => {
+  const stage = stageById('bonus-gotanda');
+  const run = createRun({ stage, seed: stage.seed, missions: [{ id: 'jump20', progress: 19 }] });
+  const s = run.state;
+  while (s.time < 60 && s.dist + s.speed * TICK < stage.length) run.step(TICK);
+  const events = run.step(TICK, { actions: ['jump'] });
+  assert.equal(s.phase, 'goal');
+  assert.ok(types(events).includes('jumped'));
+  while (s.phase === 'goal') events.push(...run.step(FRAME));
+  assert.deepEqual(events.filter((e) => e.type === 'missionDone').map((e) => e.id), ['jump20']);
+  assert.equal(s.stats.shells, s.stats.gathered + 50);
+  assert.equal(s.stats.score, Math.floor(s.score));
+});
+
+test('倒れる瞬間に 5000 点になっても得点とミッションの達成を記録する', () => {
+  const run = emptyRun({ missions: [{ id: 'score5000', progress: 0 }] });
+  const s = run.state;
+  put(run, 'wall', 1, 1);
+  while (s.time < 4 && s.obstacles[0].touch + TICK <= PHYSICS.coyote) run.step(TICK);
+  s.score = 4999.99;
+  const events = run.step(TICK);
+  assert.equal(s.phase, 'down');
+  assert.equal(s.stats.score, 5000);
+  assert.deepEqual(events.filter((e) => e.type === 'missionDone').map((e) => e.id), ['score5000']);
+  assert.equal(s.stats.shells, s.stats.gathered + 150);
 });
 
 test('貝がらを集めるミッションには、別のミッションのごほうびを数えない', () => {

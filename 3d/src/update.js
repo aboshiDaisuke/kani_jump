@@ -5,14 +5,22 @@
  */
 export function keepFresh({ workers, isIdle, reload }) {
   if (!workers) return () => {};
-  const first = !workers.controller; // はじめて開いたときは、もう新しい版で動いている
+  let first = !workers.controller; // 初回の登録だけは、いま開いた版と同じ
   let waiting = null;
   let changed = false;
   const settle = () => {
     if (first || !isIdle()) return;
     if (changed) { changed = false; reload(); } else waiting?.postMessage({ type: 'SKIP_WAITING' });
   };
-  workers.addEventListener('controllerchange', () => { changed = true; waiting = null; settle(); });
+  workers.addEventListener('controllerchange', () => {
+    waiting = null;
+    if (first) {
+      first = false;
+      return;
+    }
+    changed = true;
+    settle();
+  });
   workers.register('./sw.js').then((registration) => {
     const arrived = () => { waiting = registration.waiting; settle(); };
     const follow = () => registration.installing?.addEventListener('statechange', arrived);

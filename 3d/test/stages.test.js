@@ -362,7 +362,8 @@ test('ミッションは どれも、一本道の どこかの面で できる',
   const total = {};
   for (const stage of ROUTE) {
     const { s } = play(stage, 'yellow', { charms: !stage.bonus });
-    for (const [k, v] of Object.entries({ ...s.stats, dist: s.dist, score: s.score })) {
+    assert.equal(s.stats.score, Math.floor(s.score), stage.id);
+    for (const [k, v] of Object.entries(s.stats)) {
       best[k] = Math.max(best[k] ?? 0, v);
       total[k] = (total[k] ?? 0) + v;
     }
