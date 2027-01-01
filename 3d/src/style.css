@@ -734,6 +734,7 @@ h2 { font-family: var(--font-pop); font-weight: 400; font-size: 24px; line-heigh
 @keyframes talk { 0% { background-position: 0 0, 0 0; } 50% { background-position: 50% 0, 0 0; } }
 .caption { --round: 28px; --lift: 6px; grid-area: caption; justify-self: center; display: grid; align-content: center; justify-items: center; width: 100%; max-width: 680px; min-height: 104px; padding: 16px 38px 18px; font-size: 21px; font-weight: 900; line-height: 1.4; text-align: center; }
 .caption::before { inset: 7px; }
+#caption-text > span:not(.on) { opacity: 0; }
 .caption .speaker { display: none; }
 /* みくちゃんの せりふ: 黄色いフェルトに、名前の札 */
 .caption.mine { --felt: var(--yellow); --felt-hi: var(--yellow-hi); --felt-side: var(--yellow-side); --seam: var(--yellow-seam); color: #4a2b26; font-family: var(--font-pop); font-weight: 400; }

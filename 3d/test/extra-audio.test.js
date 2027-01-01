@@ -52,11 +52,13 @@ test('呼び出す効果音がそろい、10体に2種類ずつある', () => {
   for (const [, name] of source.matchAll(/(?:play|simple)\('([\w]+)'/g)) {
     assert.ok(REGIONS[name] || EXTRA[name], name);
   }
-  for (const key of ['owner', 'miku', 'memoryOpen', 'memoryClose', 'powerUp', 'fever']) {
+  for (const key of ['memoryOpen', 'memoryClose', 'powerUp', 'fever']) {
     assert.ok(EXTRA[key] || REGIONS[key], key);
   }
   assert.equal(EXTRA.star.length, 3);
-  assert.deepEqual([EXTRA.owner.length, EXTRA.miku.length], [5, 5]);
+  assert.ok(!EXTRA.owner && !EXTRA.miku, 'お話に声は付けない');
+  assert.equal(EXTRA.type.length, 3);
+  assert.ok(EXTRA.type.every(([, sec]) => sec < 0.1), '文字の音は、つぎの文字の音と重ならない短さ');
 });
 
 const settled = () => new Promise((resolve) => setImmediate(resolve));
@@ -115,39 +117,24 @@ test('攻撃は0.8秒以上あけて交互、目印の補正は別々。残り�
   assert.ok(sounds.at(-1).playbackRate.value > sounds.at(-2).playbackRate.value);
 });
 
-test('小窓を閉じたら前の声が止まり、とばしたら予約した声も残らない', async () => {
-  const { sfx, sounds, ctx } = await setup();
+test('お話の行が変わるときは、小窓の開け閉めだけ鳴る。文字の音は、みくちゃんが高く、行を送ると止まる', async () => {
+  const { sfx, sounds } = await setup();
   const view = { cut() {}, enter() {}, miku: { setMood() {} } };
   const wipe = createWipe(() => {});
   const theater = createTheater({ view, wipe, react() {}, onLine: (beat) => sfx.storyLine(beat), onSeen: () => sfx.storyLine() });
   theater.play([openingOf(stageById('g1-2'))], { color: 'pink', calm: false, onOpen() {}, onDone() {} });
   for (let i = 0; i < 56; i++) { wipe.step(1 / 60); theater.step(1 / 60); }
-  const owner = sounds.slice();
-  assert.equal(owner[0].offset, EXTRA.memoryOpen[0][0] + 0.007);
-  assert.equal(owner.length, 2, '声は 1 行に 1 回だけ');
-  assert.ok(owner.at(-1).at + owner.at(-1).duration <= ctx.currentTime + 1.5);
   theater.next();
-  assert.ok(owner.every((s) => s.stopAt <= ctx.currentTime + 0.013));
-  const miku = sounds.slice(owner.length);
-  assert.equal(miku[0].offset, EXTRA.memoryClose[0][0] + 0.007);
-  assert.equal(miku.length, 2);
+  assert.deepEqual(sounds.map((s) => s.offset), ['memoryOpen', 'memoryClose'].map((k) => EXTRA[k][0][0] + 0.007));
   theater.skip();
-  assert.ok(miku.slice(1).every((s) => s.stopAt <= ctx.currentTime + 0.013));
-  const before = sounds.length;
-  sfx.storyLine({ speaker: null, text: '地の文' });
-  assert.equal(sounds.length, before);
   sfx.storyLine({ speaker: 'owner', text: 'ね！' });
-  assert.equal(sounds.length, before + 1);
-  // ふつうの行は かわりばんこ、「？」と「！」は別の節。もらった音とは かさねない
-  const heard = (text, ...rest) => { const n = sounds.length; sfx.storyLine({ speaker: 'miku', text }, ...rest); return sounds.slice(n).map((s) => EXTRA.miku.findIndex(([at]) => at + 0.007 === s.offset)); };
-  const [a, b] = [heard('うみだよ。'), heard('あおいね。')].flat();
-  assert.deepEqual([a, b].sort(), [0, 1]);
-  assert.deepEqual(heard('どこかな？'), [2]);
-  const joy = heard('やった！');
-  sfx.storyLine({ speaker: 'owner', text: 'よかったね。' });
-  heard('なあに？');
-  assert.deepEqual([joy, heard('わーい！')].flat().sort(), [3, 4], 'あいだに別の行が入っても、同じ節が続かない');
-  assert.deepEqual(heard('ありがとう！', true), [-1]);
+  sfx.storyLine({ speaker: 'miku', text: 'いってきます！' });
+  assert.equal(sounds.length, 2);
+  for (const who of ['miku', null, 'owner']) sfx.type(who);
+  const [high, mid, low] = sounds.slice(2).map((s) => s.playbackRate.value);
+  assert.ok(high > mid && mid > low);
+  sfx.storyLine();
+  assert.ok(sounds.slice(2).every((s) => s.stopAt));
 });
 
 test('もらった音は文字のあと。星は獲得した位置で順に高く、画面を離れたら取り消す', async () => {

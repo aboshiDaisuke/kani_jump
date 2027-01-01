@@ -53,16 +53,8 @@ def sounds(work):
         .n('ocarina', 'C5', .01, .21, .55, .44, bend=hop(7, .25))]
     yield 'memoryClose', -27, .36, [
         run(Fx(.32), 'harp', ['E5', 'C5', 'G4'], .045, v=.56)]
-    # お話の声。1 行に 1 回だけ、短い一節で話しかける (1 文字ごとには鳴らさない)。順に ふつう・ふつう・「？」・「！」・「！」
-    # こうほうちゃんは やわらかいハープ、みくちゃんは ころんとした カリンバとマリンバ。お話の曲と同じハ長調の音だけ
-    yield 'owner', -28, .3, [
-        run(Fx(sec, seed=i, wet=.5), 'harp', notes, gap, v=.55, dur=.5)
-        for i, (sec, gap, notes) in enumerate([
-            (.8, .13, ['E4', 'G4']), (.8, .13, ['G4', 'E4']), (.85, .14, ['E4', 'G4', 'C5']), (.85, .075, ['C4', 'G4', 'E5']), (.85, .075, ['G4', 'C5', 'E5'])])]
-    yield 'miku', -29, .3, [
-        run(run(Fx(sec, seed=i, wet=.5), 'kalimba', notes, gap, v=.6), 'marimba', notes, gap, v=.5, g=.5, bend=hop(1, .06))
-        for i, (sec, gap, notes) in enumerate([
-            (.55, .11, ['C5', 'E5']), (.55, .11, ['E5', 'D5']), (.6, .12, ['C5', 'D5', 'G5']), (.6, .07, ['G4', 'C5', 'G5']), (.6, .07, ['E5', 'C5', 'A5'])])]
+    # せりふの文字が出る音。木を軽く たたいた「ト」だけ。節は付けない
+    yield 'type', -27, .2, [Fx(.07, seed=i, wet=.1).h('wood', 'p', semis=-4 + .25 * i) for i in range(3)]
     yield 'gift', -24, .45, [
         run(Fx(.53), 'kalimba', ['C5', 'E5', 'G5'], .066)
         .n('glock', 'C6', .16, g=.45)]

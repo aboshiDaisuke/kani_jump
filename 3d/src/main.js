@@ -21,6 +21,7 @@ import { createLobby, createWipe } from './lobby.js';
 import { createTheater } from './theater.js';
 import { BEAT } from './movie.js';
 import { openingOf, thanksOf } from './openings.js';
+import { TYPE } from './scenes.js';
 import { SCENES, foundBy, nextLetterOf, questOf, unseenScenes } from './story.js';
 import { HELP_AFTER, beatBossOf, currentStage, earned, isOpen, nextStage, stageById, stagesOf, ROUTE } from './stages.js';
 import { paintLogo } from './logo.js';
@@ -95,7 +96,7 @@ const ui = createUi({
     sfx.uiTap();
     (afterEnd.run ?? afterEnd.result)();
   },
-  storyNext: () => theater.next(),
+  storyNext: () => nextLine(),
   storySkip: () => {
     sfx.uiTap();
     theater.skip();
@@ -345,9 +346,31 @@ function showEnd(next) {
   view.fx.confetti(0, 2, 0.6, 200);
 }
 
+let typing = null; // 出ている途中の せりふ { chars, speaker, shown, heard, time }
+
+/** せりふを 1 文字ずつ出し、2 文字に 1 回、文字の音を鳴らす */
+function typeLine(dt) {
+  if (!typing) return;
+  typing.time += dt;
+  const n = Math.min(typing.chars.length, Math.max(0, Math.floor((typing.time - TYPE.from) / TYPE.step) + 1));
+  for (; typing.shown < n; typing.shown++) {
+    if (!/[\s、。！？…「」]/u.test(typing.chars[typing.shown]) && typing.heard++ % 2 === 0) sfx.type(typing.speaker);
+  }
+  ui.typed(n);
+  if (n === typing.chars.length) typing = null;
+}
+
+/** さわられた。文字が出ている途中なら ぜんぶ出し、出おわっていれば次の行へ */
+function nextLine() {
+  if (!typing) return theater.next();
+  ui.typed(Infinity);
+  typing = null;
+}
+
 function onStoryLine(beat, { index, line, id }) {
   const fresh = index > 0 && line === 0 ? beat.tag - 1 : -1;
   ui.line({ ...beat, tag: beat.tag ?? save.data.story.found }, fresh); // ステージの前後の お話では、いま持っている文字を出す
+  typing = { chars: [...beat.text], speaker: beat.speaker, shown: 0, heard: 0, time: 0 };
   layout();
   sfx.glide(beat.act === 'scatter'); // 風の音
   if (fresh >= 0) sfx.letter(fresh);
@@ -1362,7 +1385,10 @@ function advance(dt) {
   if (screen === 'run' || screen === 'offer') moving = wipe.waiting ? 0 : stepRun(dt);
   else if (screen === 'pause') moving = 0;
   else if (screen === 'title') stepToy(dt);
-  else if (screen === 'story') theater.step(dt);
+  else if (screen === 'story') {
+    typeLine(dt);
+    theater.step(dt);
+  }
   wipe.step(dt);
   const running = screen === 'run' && resumeLeft <= 0 && !wipe.waiting && run.state.phase === 'run' && !run.state.boss;
   const telling = screen === 'story' && !wipe.waiting && theater.take; // お話でも、その街の音がする
@@ -1413,7 +1439,7 @@ window.addEventListener('keydown', (e) => {
   if (screen === 'story') {
     if (key === 'Escape') theater.skip();
     else if ((key === 'Enter' || key === ' ') && document.activeElement?.matches('button')) return; // 「とばす」を選んでいる
-    else if (key === 'Enter' || key === ' ' || key.startsWith('Arrow')) theater.next();
+    else if (key === 'Enter' || key === ' ' || key.startsWith('Arrow')) nextLine();
     else return;
     e.preventDefault();
     return;
@@ -1465,7 +1491,7 @@ const pad = createGamepad({
       return;
     } else if (screen === 'story') {
       if (name === 'menu') theater.skip();
-      else if (!again && ['ok', 'back', 'other'].includes(name)) theater.next();
+      else if (!again && ['ok', 'back', 'other'].includes(name)) nextLine();
       return;
     }
     if (ARROW[name]) ui.moveFocus(ARROW[name]);
@@ -1562,6 +1588,7 @@ async function boot() {
   theater = createTheater({
     view, react, wipe, onLine: onStoryLine, prepare, worldFor: (world) => (view.ready(world) ? world : WORLDS[0].id),
     onSeen: (index) => {
+      typing = null; // とばしたとき、文字の音を残さない
       sfx.storyLine();
       sfx.glide(false);
       if (index !== null) save.update((d) => { d.story.seen = Math.max(d.story.seen, index + 1); });

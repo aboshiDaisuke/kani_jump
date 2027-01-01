@@ -463,7 +463,7 @@ export function createUi(on) {
     /** 場面の 1 行。tag = なふだの文字の数、fresh = いま ぬいつけた文字 */
     line({ text, speaker, tag, far = false }, fresh = -1) {
       $('memory').hidden = !far; // 回想の小窓
-      $('caption-text').textContent = text;
+      $('caption-text').replaceChildren(...[...text].map((c) => el('span', { textContent: c }))); // 札の大きさは、はじめから全部の文字で決める
       $('caption').classList.toggle('mine', speaker === 'miku');
       $('caption').classList.toggle('owner', speaker === 'owner');
       $('speaker').textContent = speaker === 'owner' ? 'こうほうちゃん' : 'みくちゃん';
@@ -471,6 +471,10 @@ export function createUi(on) {
         $('story-tag').classList.toggle('torn', tag === 0);
         fillNametag($('story-tag'), tag, fresh);
       }
+    },
+    /** せりふを n 文字目まで出す */
+    typed(n) {
+      [...$('caption-text').children].forEach((c, i) => c.classList.toggle('on', i < n));
     },
     /** 走っている途中で、お話の文字を見つけた */
     foundLetter(index, text) {

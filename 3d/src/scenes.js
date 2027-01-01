@@ -56,7 +56,9 @@ const watching = FRIENDS.map((world) => ({ prop: true, obstacle: 'critter', worl
  * 広報ちゃん (みくちゃんの飼い主)。owner(t) = そのときの居場所とポーズ (kouhou.js の update に渡す)。
  * みくちゃんは x = 0 にいて、広報ちゃんは画面の右。turn のマイナスで、みくちゃんの方を向く
  */
-const speaking = (line, t) => line.speaker === 'owner' && t > 0.25 && t < 0.4 + [...line.text].length * 0.11;
+/** せりふの文字が出はじめる時と、1 文字の間 (秒)。口も、文字が出ているあいだだけ動く */
+export const TYPE = { from: 0.25, step: 0.07 };
+const speaking = (line, t) => line.speaker === 'owner' && t > TYPE.from && t < TYPE.from + [...line.text].length * TYPE.step;
 const FACING = 1.3; // だきしめる時の、みくちゃんの向き。まっすぐ向かい合って 1.27 m だと、どこも刺さらずに両手が届く
 const OWNER = {
   ask: (line, n) => (t) => ({ x: n % 2 ? 1.56 : 1.42, z: 0.1, turn: -0.75, pose: n % 2 ? 'offer' : 'ask', look: -0.12, nod: 2, mood: n % 2 && t > 2.1 ? 'tender' : 'normal', talking: speaking(line, t) }),
