@@ -48,7 +48,6 @@ function createTrains(scene) {
     const mesh = new THREE.Mesh(singleGeometry(rail.train), materials().solid);
     mesh.matrixAutoUpdate = false;
     mesh.visible = false;
-    mesh.frustumCulled = false;
     mesh.receiveShadow = true;
     scene.add(mesh);
     cars.set(rail, mesh);
@@ -91,13 +90,14 @@ function createTrains(scene) {
     return x < 88;
   };
   return {
-    update(slots, dist, clock, free) {
+    update(slots, dist, clock, free, cull) {
       for (const mesh of cars.values()) mesh.visible = false;
       for (const { index, plan, root } of slots) {
         if (!plan?.rails || !root.visible) continue;
         for (const rail of plan.rails) {
           const mesh = carOf(rail);
           if (mesh.visible) continue;
+          mesh.frustumCulled = cull;
           if (rail.path) {
             mesh.visible = cross(mesh, rail, dist - index * LENGTH, free);
             mesh.matrixWorldNeedsUpdate = true;
@@ -414,7 +414,7 @@ export function createWorld({ scene, renderer, camera, quality = 'high' }) {
         }
       }
       lastShown = first + slots.length - 1;
-      trains.update(slots, dist, clock, free);
+      trains.update(slots, dist, clock, free, quality !== 'high');
       sea.visible = seaTo > seaFrom;
       mats.water.uniforms.uFrom.value = seaFrom <= first * LENGTH ? -1e6 : seaFrom;
       mats.water.uniforms.uTo.value = seaTo >= (lastShown + 1) * LENGTH ? 1e6 : seaTo;
@@ -448,12 +448,31 @@ export function createWorld({ scene, renderer, camera, quality = 'high' }) {
       eye.position.set(0, 5, 8);
       eye.updateMatrixWorld();
       slots.forEach((s) => s.root.traverse((o) => { o.frustumCulled = false; }));
-      for (const [i, { id }] of CORE_WORLDS.entries()) {
-        ambient.weight(id, 1);
+      const drawPlans = (id) => {
         for (const plan of [plans[id].gate, ...plans[id].list]) {
           slots[0].show(0, plan);
           slots[0].place(0, { ends: [1e3, 1e3], shadowTo: 1e3, sceneryShadow: true }, 1e3);
           renderer.render(scene, eye);
+        }
+      };
+      for (const [i, { id }] of CORE_WORLDS.entries()) {
+        ambient.weight(id, 1);
+        if (quality === 'high') drawPlans(id);
+        else {
+          // 読みこみ中は転送だけが目的。画面の小さな一角に描き、待ち時間に入る前に戻す
+          const viewport = renderer.getViewport(new THREE.Vector4());
+          const scissor = renderer.getScissor(new THREE.Vector4());
+          const enabled = renderer.getScissorTest();
+          try {
+            renderer.setViewport(0, 0, 8, 8);
+            renderer.setScissor(0, 0, 8, 8);
+            renderer.setScissorTest(true);
+            drawPlans(id);
+          } finally {
+            renderer.setScissorTest(enabled);
+            renderer.setScissor(scissor);
+            renderer.setViewport(viewport);
+          }
         }
         env.blend(WORLDS[0].id, id, 0.5); // 世界の変わり目で空の光を混ぜるシェーダーも、ここで作る
         onStep((i + 1) / CORE_WORLDS.length);

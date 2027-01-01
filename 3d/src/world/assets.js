@@ -199,28 +199,37 @@ const letGo = (t) => {
   t.onUpdate = null;
 };
 
+const grid = { cell: layers.size, cols: layers.cols, count: layers.names.length, size: layers.size };
 let shared = null;
 /** GPU に置くテクスチャ一式。ページで 1 組だけ作って使い回す */
 export function textures() {
   if (shared) return shared;
-  const grid = { cell: layers.size, cols: layers.cols, count: layers.names.length, size: layers.size };
   shared = {
     layersC: arrayTexture('layers_c', { ...grid, srgb: true, anisotropy: 4 }),
-    layersN: arrayTexture('layers_n', { ...grid, size: layers.size / 2, srgb: false, anisotropy: 2 }),
     signs: imageTexture('signs', { anisotropy: 4 }),
     decals: imageTexture('decals', { anisotropy: 8 }),
     foliage: imageTexture('foliage'),
     water: imageTexture('water', { srgb: false, wrap: THREE.RepeatWrapping, anisotropy: 4 }),
-    sky: {}, groundC: {}, groundN: {},
+    sky: {}, groundC: {},
   };
   for (const w of WORLD_IDS) {
     shared.sky[w] = imageTexture(`sky_${w}`, { mip: false });
     shared.groundC[w] = arrayTexture(`ground_${w}_c`, { cell: 1024, cols: 1, count: 3, size: 1024, srgb: true, anisotropy: 8 });
-    shared.groundN[w] = arrayTexture(`ground_${w}_n`, { cell: 512, cols: 1, count: 3, size: 512, srgb: false, anisotropy: 4 });
   }
-  for (const [w, from] of Object.entries(BORROW)) for (const k of ['groundC', 'groundN']) shared[k][w] = shared[k][from];
+  for (const [w, from] of Object.entries(BORROW)) shared.groundC[w] = shared.groundC[from];
   shared.sky.gotanda = shared.sky.town;
   return shared;
+}
+
+// 法線マップは高画質のときだけ使う。使わないと GPU に送られず、手もとに 18.5 MiB 残ってしまう
+let layersN;
+const groundN = {};
+export function layerNormals() {
+  return layersN ??= arrayTexture('layers_n', { ...grid, size: layers.size / 2, srgb: false, anisotropy: 2 });
+}
+export function groundNormals(id) {
+  const w = paintedAs(id);
+  return groundN[w] ??= arrayTexture(`ground_${w}_n`, { cell: 512, cols: 1, count: 3, size: 512, srgb: false, anisotropy: 4 });
 }
 
 /** 色を読むための小さな紙。処理係の中には document がない */

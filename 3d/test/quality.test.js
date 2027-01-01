@@ -98,9 +98,38 @@ test('144Hz に届かないときは、ばらばらにならず 72 コマでそ�
 
 test('どこまで軽くしても 60fps に届かないパソコンは、30fps でそろえる', () => {
   const pc = computer({ screen: SCREENS.note, msPerM: 60, fixed: 36 }).run(20);
-  assert.equal(pc.level, LEVELS.length - 1);
+  assert.equal(pc.level, LEVELS.length - 2);
   assert.equal(pc.pace.every, 2);
   assert.deepEqual([...new Set(pc.last)], [33]);
+});
+
+test('通常の下限で 20fps になる端末だけ、実際におくれが続いたらもう一段軽くする', () => {
+  for (const [screen, msPerM] of [[SCREENS.fullHd, 155], [SCREENS.phone, 180]]) {
+    for (const timer of [false, true]) {
+      const pc = computer({ screen, msPerM, fixed: 22, timer });
+      assert.equal(pc.fps(), 20);
+      assert.equal(pc.run(0.8).fps(), 20);
+      assert.equal(pc.run(2).fps(), 30);
+      assert.equal(pc.level, LEVELS.length - 1);
+      assert.deepEqual([...new Set(pc.run(20).last)], [33]);
+    }
+  }
+});
+
+test('画面の合成だけで 30fps を割っても、軽い絵を最後の段には落とさない', () => {
+  const pc = computer({ screen: SCREENS.phone, level: LEVELS.length - 2, msPerM: 4, page: 35 });
+  assert.equal(pc.run(30).level, LEVELS.length - 2);
+});
+
+test('スマホが途中で大きく遅くなっても、画面の更新頻度に合わせて 30fps に戻す', () => {
+  for (const hz of [30, 60, 90, 120]) {
+    const phone = computer({ screen: SCREENS.phone, msPerM: 5, hz, every: hz === 120 ? 2 : 1 }).run(4);
+    assert.equal(phone.level, 0);
+    phone.ms = 180;
+    phone.fixed = 22;
+    assert.equal(phone.run(6).fps(), 30, `${hz}Hz`);
+    assert.deepEqual([...new Set(phone.run(20).last)], [33]);
+  }
 });
 
 test('30fps にそろえたあと、軽くなったら 60fps へ戻る。だめなら、試す間をあけていく', () => {

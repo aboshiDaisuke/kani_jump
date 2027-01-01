@@ -18,7 +18,7 @@ const logo = {
 };
 
 // 縮めた glb は、前に公開した縮めていない glb と取りちがえないように、名前を分ける
-const output = { assetFileNames: ({ names }) => `assets/[name]-[hash]${names?.[0]?.endsWith('.glb') ? '.k' : ''}[extname]` };
+const output = { assetFileNames: ({ names }) => `assets/[name]-[hash]${names?.[0]?.endsWith('.glb') ? '.k2' : ''}[extname]` };
 
 export default defineConfig({
   // 相対パスにして、どのサブディレクトリに置いても動くようにする

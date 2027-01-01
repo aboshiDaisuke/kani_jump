@@ -1,11 +1,21 @@
 // 形のファイル (glb) を読む。公開用は glb-pack.js が縮めてあるので、もとの glb に戻してから渡す。開発中は、そのままの glb が届く
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { gunzipSync } from 'three/addons/libs/fflate.module.js';
 
 export const PACKED = 0x494e414b; // 'KANI'
 const pad = (n) => (n + 3) & ~3;
 
 /** 縮めた形: 印, 見出しの長さ, 見出し (JSON: もとの長さと、切れ目ごとの [置き場所, 個数, 幅, 縮め方, 縮めた長さ]), 中身 */
 export async function unpackGlb(buf) {
+  // 新しい公開版だけ外側が gzip。旧版のキャッシュと開発用の glb もそのまま読める
+  if (new DataView(buf).getUint16(0) === 0x1f8b) {
+    if (typeof DecompressionStream === 'function') {
+      const stream = new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'));
+      buf = await new Response(stream).arrayBuffer();
+    } else {
+      buf = gunzipSync(new Uint8Array(buf)).buffer;
+    }
+  }
   const view = new DataView(buf);
   if (view.getUint32(0, true) !== PACKED) return buf;
   await MeshoptDecoder.ready;

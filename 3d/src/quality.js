@@ -14,7 +14,9 @@ export const LEVELS = [
   { quality: 'lite', ratio: 1, pixels: 0.9e6 },
   { quality: 'lite', ratio: 0.8, pixels: 0.6e6, min: 0.3e6 },
   { quality: 'lite', ratio: 0.65, pixels: 0.4e6, min: 0.3e6 },
+  { quality: 'lite', ratio: 0.5, pixels: 0.24e6, min: 0.19e6 }, // 通常の下限でも 30fps に届かないときだけ
 ];
+const NORMAL_LIMIT = LEVELS.length - 2;
 export const LOW = 3; // 設定で「かるい」を選んだときの、はじめの段
 const FIRST = { high: 0, low: LOW, lite: 5 }; // その材質の、いちばん上の段
 
@@ -84,6 +86,7 @@ export function createAuto({ level, screen, setLevel, measure, pace, gpu = () =>
   let time; let frames; let late; let skips; let costs = null;
   let mode = 'slow'; // 何のために測っているか。'slow' = 60fps に足りない、'quick' = モニターの速さにだけ足りない、'back' = 間引きをやめられるか
   let share = 0; // 直前の 1 秒で、おくれたコマの割合
+  let below30 = false;
   let strikes = 0; // 続けて少しおくれた秒数
   let trials = 0;
   let before = Infinity; // ためしに下げたときの share
@@ -108,7 +111,7 @@ export function createAuto({ level, screen, setLevel, measure, pace, gpu = () =>
     return true;
   }
 
-  function lower(rate, floor) {
+  function lower(rate, floor = NORMAL_LIMIT) {
     const next = lowerFrom(level(), rate, screen(), floor);
     if (next === level()) return false;
     setLevel(next);
@@ -130,7 +133,10 @@ export function createAuto({ level, screen, setLevel, measure, pace, gpu = () =>
       if (cost < step() * LIGHT) leave();
       else if (!lower((step() * TARGET) / cost, FINE) && !even(EVEN_QUICK) && !lower((step() * TARGET) / cost)) leave();
     } else if (cost >= budget() * LIGHT) {
-      if (!lower((budget() * TARGET) / cost) && !even(EVEN_SLOW)) leave();
+      if (lower((budget() * TARGET) / cost)) return;
+      // 30fps で安定する端末や、描画以外が重いときには最後の段を使わない
+      if (below30 && cost >= 2 * FRAME * TARGET && lower(1, LEVELS.length - 1)) return;
+      if (!even(EVEN_SLOW)) leave();
     } else if (trials < TRIALS && share < before * 0.7) { // 4K の重ね合わせで いっぱいなのかもしれない。下げて楽になるなら続ける
       trials += 1;
       before = share;
@@ -187,6 +193,7 @@ export function createAuto({ level, screen, setLevel, measure, pace, gpu = () =>
       late = Math.min(late, lost(budget()));
       skips = Math.min(skips, lost(step()));
       share = late / frames;
+      below30 = time * 1000 > frames * EVEN_SLOW;
       const quick = share <= SOME && skips / frames > SOME;
       const some = share > SOME || quick;
       strikes = some ? strikes + 1 : 0;

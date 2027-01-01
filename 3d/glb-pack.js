@@ -1,4 +1,5 @@
 // 公開用に書き出すときだけ、glb を縮める。数値は 1 つも丸めない。戻すのは src/glb.js
+import { gzipSync } from 'node:zlib';
 import { MeshoptEncoder } from 'meshoptimizer';
 import { PACKED } from './src/glb.js';
 
@@ -49,7 +50,8 @@ export async function packGlb(raw) {
   out.set(head, 8);
   let at = start;
   for (const b of bodies) { out.set(b, at); at += b.length; }
-  return out;
+  // 見出しや、形の圧縮で残った繰り返しも縮める。Buffer の余った領域は含めない
+  return new Uint8Array(gzipSync(out, { level: 9 }));
 }
 
 export const glbPack = () => ({

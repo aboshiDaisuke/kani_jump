@@ -8,7 +8,7 @@
 //   glow    … 明かりのにじみ
 //   sky / water
 import * as THREE from 'three';
-import { textures, layers, foliageCells, paintedAs } from './assets.js';
+import { textures, layerNormals, groundNormals, layers, foliageCells, paintedAs } from './assets.js';
 import { trailTexture, TRAIL_LENGTH } from './trail.js';
 import { liteLight } from './lite.js';
 import { skipUnlit, SKIP_CLEAR } from './thrift.js';
@@ -146,7 +146,7 @@ export function materials() {
 
   const makeSolid = (signs) => patch(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1 }), signs ? 'sign' : 'solid', (sh) => {
     sh.uniforms.uLayers = { value: tex.layersC };
-    sh.uniforms.uLayersN = { value: tex.layersN };
+    if (tier === 'high') sh.uniforms.uLayersN = { value: layerNormals() };
     sh.uniforms.uSigns = { value: tex.signs };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
@@ -457,7 +457,7 @@ function groundMaterial(tex, id) {
   const gain = { beach: 1.06, town: 1.7, festival: 1.25, snow: 1, kyoto: 1.42, paris: 1.7, newyork: 1.5, cyber: 1 }[id]; // 写真の明るさをゲームの見た目に合わせる
   return patch(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }), `ground-${id}`, (sh) => {
     sh.uniforms.uMapC = { value: tex.groundC[id] };
-    sh.uniforms.uMapN = { value: tex.groundN[id] };
+    if (tier === 'high') sh.uniforms.uMapN = { value: groundNormals(id) };
     sh.uniforms.uTrail = { value: trailTexture };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aMix; attribute vec4 aLight; varying vec4 vMix; varying vec3 vLocal; varying vec2 vP;')
