@@ -463,7 +463,7 @@ export function createUi(on) {
     /** 場面の 1 行。tag = なふだの文字の数、fresh = いま ぬいつけた文字 */
     line({ text, speaker, tag, far = false }, fresh = -1) {
       $('memory').hidden = !far; // 回想の小窓
-      $('caption-text').replaceChildren(...[...text].map((c) => el('span', { textContent: c }))); // 札の大きさは、はじめから全部の文字で決める
+      $('caption-text').replaceChildren(...[...text].map((c) => (c === ' ' ? c : el('span', { textContent: c })))); // 札の大きさは、はじめから全部の文字で決める。空白を包むと、折り返した行が ずれる
       $('caption').classList.toggle('mine', speaker === 'miku');
       $('caption').classList.toggle('owner', speaker === 'owner');
       $('speaker').textContent = speaker === 'owner' ? 'こうほうちゃん' : 'みくちゃん';
@@ -474,7 +474,7 @@ export function createUi(on) {
     },
     /** せりふを n 文字目まで出す */
     typed(n) {
-      [...$('caption-text').children].forEach((c, i) => c.classList.toggle('on', i < n));
+      $('caption-text').childNodes.forEach((c, i) => c.classList?.toggle('on', i < n));
     },
     /** 走っている途中で、お話の文字を見つけた */
     foundLetter(index, text) {
