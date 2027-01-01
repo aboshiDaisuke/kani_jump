@@ -404,7 +404,7 @@ function finishStage(cleared) {
 
 function showClear({ stage, cleared, first, stats, dist, got, fresh, reward, told }) {
   const next = nextStage(stage);
-  const onward = cleared && next;
+  const onward = cleared && next && isOpen(save.data.stages, next); // ステージえらびで先の面だけ進めていると、つぎが まだ開いていない
   ui.clear({ stage, records: save.data.stages, stats, got, left: run.state.boss?.hp ?? 0, meters: Math.ceil(stage.length - dist), shells: stats.shells + reward, main: onward ? (next.bonus ? 'ボーナスへ！' : 'つぎの せかいへ！') : cleared ? 'ステージを えらぶ' : 'もう一回！' });
   view.resetThings();
   view.enter('result', { cut: told });

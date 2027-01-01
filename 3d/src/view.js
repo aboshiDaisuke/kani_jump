@@ -680,7 +680,8 @@ export async function createView({ canvas, look, mode = 'auto', onProgress, onBo
 
     miku.update(dt, {
       vx: vx * Math.cos(facing), vy, airborne: mode === 'air' && !gliding, running: running && mode === 'run', squash: calm ? body.squash * 0.7 : body.squash,
-      gait: speed < 0 ? -0.75 + speed / 22 : 0.75 + speed / 22, // うしろへ下がるときは、足も逆に回す cheer: gliding ? 1 : body.cheer,
+      gait: speed < 0 ? -0.75 + speed / 22 : 0.75 + speed / 22, // うしろへ下がるときは、足も逆に回す
+      cheer: gliding ? 1 : body.cheer,
     });
 
     const s = (2.1 * body.scale) / (1 + y * 0.28);

@@ -36,7 +36,7 @@ export function createInput({ canvas, buttons, mode, onAction, onTap, onSpin, on
     t.used = true;
     t.jumping = true;
     if (mode() === 'play') onAction('jump');
-    else onTap(t.x, t.y);
+    else if (mode() === 'toy') onTap(t.x, t.y);
   }
 
   canvas.addEventListener('pointerdown', (e) => {

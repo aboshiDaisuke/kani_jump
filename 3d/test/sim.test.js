@@ -5,6 +5,7 @@ import { createRun, difficultyOf, layoutPattern, patternsFor, distAfter, speedAt
 import { PATTERNS } from '../src/patterns.js';
 import { COLORS, DIFFICULTIES, LANES, LETTERS, OBSTACLES, PHYSICS, SCORE, WORLDS, WORLD_LENGTH, ITEMS } from '../src/config.js';
 import { nextLetterOf, startWorldOf, SCENES } from '../src/story.js';
+import { stageById } from '../src/stages.js';
 import { playRun } from './bot.js';
 
 const FRAME = 1 / 60;
@@ -321,6 +322,23 @@ test('れんしゅう: 止まって待ち、正しい操作で進む。何をし
     if (wild.state.phase !== 'tutorial') break;
   }
   assert.ok(!seen.has('hit'));
+
+  // ステージの れんしゅうでも、長くかかって面の長さを こえても、ボーナスの面でも、物が出つづける
+  for (const id of ['g1-1', 'bonus-gotanda']) {
+    const stage = stageById(id);
+    const slow = createRun({ seed: stage.seed, tutorial: true, stage });
+    let steps = 0;
+    for (let i = 0; i < 60 * 60; i++) { // 何もしないで、走りつづける
+      for (const e of slow.step(FRAME, { actions: slow.state.tutorial.stage === 'frozen' ? ['jump', 'jump'] : [] })) {
+        if (e.type !== 'tutorialStep') continue;
+        steps += 1;
+        assert.ok(slow.state.obstacles.some((o) => o.state === 'on' && !o.passed), `${id}: ${Math.round(slow.state.travel)}m で、れんしゅうの物が出ない`);
+      }
+      if (slow.state.tutorial.stage === 'frozen' && TUTORIAL[slow.state.tutorial.index].id !== 'jump') slow.step(FRAME, { actions: [TUTORIAL[slow.state.tutorial.index].actions[0], 'jump'] });
+      if (TUTORIAL[slow.state.tutorial.index]?.id === 'stomp' && slow.state.player.mode === 'air' && slow.state.player.vy < 4) slow.step(FRAME, { actions: ['jump'] }); // 2 段ジャンプで、とびこしてしまう
+    }
+    assert.ok(steps > 12, id);
+  }
 
   const skipped = createRun({ seed: 1, tutorial: true });
   skipped.step(1);

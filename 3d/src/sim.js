@@ -529,7 +529,8 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
   // ---- 物を置く ----
 
   function place(t) {
-    if (t.d > courseEnd() - (t.obstacle ? GOAL_CLEAR : 3) || (t.obstacle && t.d > s.treat)) return;
+    // れんしゅうは、道の長さに数えない
+    if (s.phase !== 'tutorial' && (t.d > courseEnd() - (t.obstacle ? GOAL_CLEAR : 3) || (t.obstacle && t.d > s.treat))) return;
     const base = { id: nextId++, lane: t.lane, x: t.x, d: toTravel(t.d), state: 'on', prop: Boolean(t.prop) };
     if (t.obstacle) {
       s.obstacles.push({
