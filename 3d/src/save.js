@@ -103,15 +103,21 @@ export function openSave(storage) {
 
   let data = load();
   const store = () => write(STORAGE.save, JSON.stringify(data));
-  /** 1 回走ったあとの、ミッションの一覧 */
-  const afterRun = (missions) => refillMissions(
+  function updateBest(score) {
+    const points = whole(score);
+    if (points <= best) return;
+    best = points;
+    write(STORAGE.best, String(best));
+  }
+  /** 途中で何度保存しても同じ達成を重ねないよう、走り始めの記録をもとにする */
+  const afterRun = (missions, doneAtStart = data.missions.done) => refillMissions(
     missions.filter((m) => !m.done).map(({ id, progress }) => ({ id, progress })),
-    [...data.missions.done, ...missions.filter((m) => m.done).map((m) => m.id)],
+    [...doneAtStart, ...missions.filter((m) => m.done).map((m) => m.id)],
   );
 
   return {
     get data() { return data; },
-    /** ぜんぶの難しさを通した最高点 (トップページと共通の場所に入れる) */
+    /** ステージと以前の遊び方を通した最高点 (トップページと共通) */
     get best() { return best; },
     /** いま選んでいる難しさ */
     get mode() { return data.mode ?? 'normal'; },
@@ -150,37 +156,42 @@ export function openSave(storage) {
       return true;
     },
 
+    /** 途中でやめるときも、ごほうびと達成の記録は一緒に残す */
+    bankShells({ shells, missions, doneAtStart }) {
+      data.shells += shells;
+      if (missions.some((m) => m.done)) data.missions = afterRun(missions, doneAtStart);
+      store();
+    },
+
     /**
      * プレイの終わりに 1 回だけ呼ぶ。その難しさの中での { newBest, newBestDist, rank } を返す
      * missions: [{ id, progress, done }]
      */
-    recordRun({ score, dist, color, mode, missions, at }) {
+    recordRun({ score, dist, color, mode, missions, doneAtStart, at }) {
       const old = data.records[mode];
       const newBest = score > old.best;
       const newBestDist = dist > old.bestDist;
-      if (score > best) {
-        best = score;
-        write(STORAGE.best, String(best));
-      }
+      updateBest(score);
       const entry = { score, dist, color, at };
       const top = score > 0 ? [...old.top, entry].sort((a, b) => b.score - a.score).slice(0, TOP_SIZE) : old.top;
       Object.assign(data, {
         records: { ...data.records, [mode]: { best: Math.max(old.best, score), bestDist: Math.max(old.bestDist, dist), top } },
         runs: data.runs + 1,
-        missions: afterRun(missions),
+        missions: afterRun(missions, doneAtStart),
       });
       store();
       return { newBest, newBestDist, rank: top.indexOf(entry) + 1 };
     },
 
     /** ステージの終わりに 1 回だけ呼ぶ。stars: この回で取った星。{ fresh: はじめて取った星の数, reward } を返す */
-    recordStage({ id, stars, missions }) {
+    recordStage({ id, stars, score, missions, doneAtStart }) {
       const stage = stageById(id);
+      updateBest(score);
       const before = starsOf(data.stages, stage);
       if (stars) data.stages = { ...data.stages, [id]: (data.stages[id] ?? 0) | stars };
       const fresh = starsOf(data.stages, stage) - before;
       const reward = fresh * STAR_REWARD;
-      Object.assign(data, { shells: data.shells + reward, runs: data.runs + 1, missions: afterRun(missions) });
+      Object.assign(data, { shells: data.shells + reward, runs: data.runs + 1, missions: afterRun(missions, doneAtStart) });
       store();
       return { fresh, reward };
     },

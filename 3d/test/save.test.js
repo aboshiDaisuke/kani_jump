@@ -89,6 +89,23 @@ test('難しさが分かれる前の記録は ふつう のものになり、難
   assert.equal(openSave(storage).mode, 'hard');
 });
 
+test('ステージの得点は入口の最高点に反映し、前の記録と難しさ別の順位は守る', () => {
+  const storage = memory({ [STORAGE.best]: '321' });
+  const save = openSave(storage);
+  const records = structuredClone(save.data.records);
+  const result = { id: 'g1-1', stars: 1, missions: [] };
+  save.recordStage({ ...result, score: 200 });
+  assert.equal(save.best, 321);
+  save.recordStage({ ...result, score: 2161.9 });
+  assert.equal(storage.map.get(STORAGE.best), '2161');
+  save.recordStage({ ...result, score: 500 });
+  save.restart();
+  assert.equal(openSave(storage).best, 2161);
+  assert.deepEqual(openSave(storage).data.records, records);
+  save.reset();
+  assert.equal(openSave(storage).best, 0);
+});
+
 test('記録は難しさごと。トップページの最高点は、ぜんぶの中でいちばん高い点', () => {
   const storage = memory({ [STORAGE.best]: '321' });
   const save = openSave(storage);
@@ -138,6 +155,24 @@ test('ミッション: 24 種類以上あり、数え方が実在し、終わる
   assert.equal(slots.length, ACTIVE_MISSIONS);
   assert.equal(slots.find((s) => s.id === second.id).progress, 7);
   assert.ok(!slots.some((s) => s.id === first.id));
+});
+
+test('途中でやめても、ごほうびをもらったミッションは達成済み。再開して終えても二重にならない', () => {
+  const storage = memory();
+  const save = openSave(storage);
+  const doneAtStart = save.data.missions.done;
+  const missions = save.data.missions.slots.map((m) => m.id === 'jump20' ? { ...m, done: true, progress: 20 } : m);
+  save.bankShells({ shells: 57, missions, doneAtStart });
+  const again = openSave(storage).data;
+  assert.equal(again.shells, 57);
+  assert.deepEqual(again.missions.done, ['jump20']);
+  assert.ok(!again.missions.slots.some((m) => m.id === 'jump20'));
+  assert.equal(again.runs, 0);
+  assert.deepEqual(again.stages, {});
+  save.bankShells({ shells: 1, missions, doneAtStart });
+  save.recordStage({ id: 'g1-1', stars: 0, missions, doneAtStart });
+  assert.equal(save.data.shells, 58);
+  assert.deepEqual(save.data.missions, again.missions);
 });
 
 test('ミッションを全部おわらせても、次の 1 周が始まる', () => {

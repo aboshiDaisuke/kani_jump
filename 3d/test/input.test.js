@@ -34,6 +34,34 @@ test('スマホ: スワイプは1回だけ数え、途中で中断されたタ�
   assert.deepEqual(actions, ['right']);
 });
 
+test('スマホ: 指を離さず切り返したら、折り返した位置から反対向きの動きを数える', (t) => {
+  const { actions, pointer } = setup(t);
+  pointer('pointerdown', 205, 480);
+  pointer('pointermove', 170, 480);
+  pointer('pointermove', 140, 480);
+  pointer('pointermove', 190, 480);
+  assert.deepEqual(actions, ['left', 'right']);
+  pointer('pointerup', 220, 480);
+  assert.deepEqual(actions, ['left', 'right']);
+});
+
+test('スマホ: 戻る途中の移動が届かなくても、指を離した位置までの切り返しを拾う', (t) => {
+  const { actions, pointer } = setup(t);
+  pointer('pointerdown', 150, 480);
+  pointer('pointermove', 200, 480);
+  pointer('pointerup', 150, 480);
+  assert.deepEqual(actions, ['right', 'left']);
+});
+
+test('スマホ: 小刻みに戻すときも切り返しに必要な距離を超えたときだけ動く', (t) => {
+  const { actions, pointer } = setup(t);
+  pointer('pointerdown', 200, 480);
+  for (const x of [160, 130, 134, 138, 148, 153]) pointer('pointermove', x, 480);
+  assert.deepEqual(actions, ['left']);
+  pointer('pointerup', 154, 480);
+  assert.deepEqual(actions, ['left', 'right']);
+});
+
 test('PC: 同じ操作のキーを2つ押して片方だけ離しても、押し続けている方は効く', (t) => {
   const { input, key } = setup(t);
   key('keydown', 'ArrowUp');

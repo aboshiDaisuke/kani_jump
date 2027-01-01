@@ -700,7 +700,10 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
       emit('overFlock', { id: o.id, x: o.x, d: o.d, gained: addScore(SCORE.overFlock) });
       return;
     }
-    if (o.spared || o.threatAt < 0) return;
+    // 触れる直前から横移動していたときも、よけきれたら数える。rescue で加点済みの物は除く
+    if (o.threatAt < 0) return;
+    // 速い面では、となりの物への衝突がこのコマのあとで確定することがある
+    if (s.obstacles.some((other) => other.home === o.home && !other.passed && other.touching && !other.spared)) return;
     const late = o.enterAt - o.threatAt;
     if (late < NEAR_TIME) nearMiss(o);
     else if (late < WIDE_TIME && o.kind !== 'flock') s.nearChain = 0; // 余裕でよけたら、つながりは切れる
@@ -708,6 +711,7 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
 
   function hit(o) {
     if (s.boss) s.boss.row = o.home; // ぶつかった列は、よけた数に入れない
+    for (const other of s.obstacles) if (other.home === o.home) other.threatAt = -1; // 同じ列でギリギリを出さない
     if (s.phase === 'tutorial') {
       // れんしゅうでは倒れない。はねかえって、もう 1 回
       smash(o, false);
@@ -770,12 +774,16 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
   }
 
   /** 触れかけている物を、いまの操作でよけたことにする */
-  function rescue(action) {
+  function rescue(action, nextLane) {
     for (const o of s.obstacles) {
       if (o.state !== 'on' || !o.touching || o.spared) continue;
-      const works = action === 'left' || action === 'right' || OBSTACLES[o.kind].avoid.includes(action === 'down' ? 'slide' : 'jump');
-      if (!works) continue;
+      if (nextLane !== undefined) {
+        // よけた先も同じ列の物でふさがっていたら、元のレーンに戻される
+        const target = s.obstacles.find((other) => other.home === o.home && other.lane === nextLane && other.state === 'on' && !other.prop && !other.passed);
+        if (target && crosses({ ...player, x: LANES[nextLane] }, target)) continue;
+      } else if (!OBSTACLES[o.kind].avoid.includes(action === 'down' ? 'slide' : 'jump')) continue;
       o.spared = true;
+      o.threatAt = -1; // 通り過ぎたときにもう一度加点しない
       nearMiss(o);
     }
   }
@@ -1071,7 +1079,7 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
         emit('edge', { dir: action === 'left' ? -1 : 1 });
         return;
       }
-      rescue(action);
+      rescue(action, next);
       player.fromLane = player.lane;
       player.lane = next;
       s.stats.moves += 1;

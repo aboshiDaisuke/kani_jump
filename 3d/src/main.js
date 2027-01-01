@@ -58,6 +58,7 @@ let storyLeft = 0; // お話の文字を見つけたあと、時間がゆっく�
 let homeLeft = 0; // 最後の文字を見つけてから、おかえりの場面へ行くまでの残り
 let offerLeft = 0;
 let banked = 0; // この回の貝がらのうち、もう財布に入れたぶん
+let doneAtStart = []; // この回を始める前に達成していたミッション
 let lastRunAt = 0;
 let backTo = 'title';
 let picking = null; // ステージえらびで、いま選んでいる面。走っている面は run.state.stage
@@ -446,7 +447,7 @@ function finishStage(cleared) {
   const { stage, stats, dist } = run.state;
   const first = cleared && !save.data.stages[stage.id];
   const got = earned(stage, stats, cleared);
-  const { fresh, reward } = save.recordStage({ id: stage.id, stars: got, missions: missionList() });
+  const { fresh, reward } = save.recordStage({ id: stage.id, stars: got, score: run.state.score, missions: missionList(), doneAtStart });
   misses[stage.id] = cleared ? 0 : (misses[stage.id] ?? 0) + 1;
   if (cleared) save.update((d) => { d.story.found = foundBy(d.story.found, (chapter) => beatBossOf(d.stages, chapter)); }); // ボスが持っていた文字
   const thanks = first ? thanksOf(stage) : null;
@@ -542,6 +543,7 @@ function startRun({ tutorial = !save.data.tutorialDone, startDist = 0, seed = Da
   const fromTitle = ['title', 'settings', 'missions', 'records', 'stages'].includes(screen);
   lobby.close();
   const { color, upgrades, missions, known } = save.data;
+  doneAtStart = missions.done;
   run = createRun({ seed, color, mode: save.mode, upgrades, missions: missions.slots, bestDist: stage ? 0 : save.record.bestDist, known, tutorial, startDist, found: stage ? null : save.data.story.found, at: save.data.story.at, stage, help: Boolean(stage) && !stage.bonus && misses[stage.id] >= HELP_AFTER, charms: !stage?.bonus, legs: !stage });
   banked = 0;
   hitStop = resumeLeft = storyLeft = homeLeft = 0;
@@ -621,7 +623,7 @@ function bankShells() {
   const fresh = run.state.stats.shells - banked;
   if (fresh <= 0) return;
   banked += fresh;
-  save.update((d) => { d.shells += fresh; });
+  save.bankShells({ shells: fresh, missions: missionList(), doneAtStart });
 }
 
 function offerOrFinish() {
@@ -668,7 +670,7 @@ function finishRun() {
   const list = missionList();
   lastRunAt = Date.now();
   const mode = s.difficulty.id;
-  const { newBest, newBestDist, rank } = save.recordRun({ score, dist, color: save.data.color, mode, missions: list, at: lastRunAt });
+  const { newBest, newBestDist, rank } = save.recordRun({ score, dist, color: save.data.color, mode, missions: list, doneAtStart, at: lastRunAt });
   const badge = newBest ? 'さいこう きろく！' : newBestDist ? 'いちばん とおくまで はしった！' : null;
   const told = unseen().length > 0;
   tell({ result: () => showResult({ list, badge, rank, mode, score, dist, told }) });

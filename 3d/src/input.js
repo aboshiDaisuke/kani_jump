@@ -81,23 +81,21 @@ export function createInput({ canvas, buttons, mode, onAction, onTap, onSpin, on
       onSpin(dx);
       return;
     }
-    if (!t.armed) {
-      // 指が止まったか、来た道を戻りはじめたら、次のスワイプを受けつける
-      const gone = { x: t.x - t.from.x, y: t.y - t.from.y };
-      const back = t.dir && gone.x * t.dir.x + gone.y * t.dir.y < t.reach - 6;
-      t.reach = Math.max(t.reach, t.dir ? gone.x * t.dir.x + gone.y * t.dir.y : 0);
-      if (quiet > 90 || Math.hypot(dx, dy) < 0.6 || back) {
-        t.armed = true;
-        t.from = { x: t.x, y: t.y };
-      }
-      return;
-    }
     const sx = t.x - t.from.x;
     const sy = t.y - t.from.y;
+    if (!t.armed) {
+      // いちばん遠くまで進んだ位置を残し、切り返した最初の動きもそこから数える
+      const forward = sx * t.dir.x + sy * t.dir.y;
+      if (forward >= -6) {
+        t.armed = quiet > 90 || Math.hypot(dx, dy) < 0.6;
+        if (forward > 0 || t.armed) t.from = { x: t.x, y: t.y };
+        return;
+      }
+      t.armed = true;
+    }
     if (Math.max(Math.abs(sx), Math.abs(sy)) < swipeLength()) return;
     const sideways = Math.abs(sx) > Math.abs(sy);
     t.dir = sideways ? { x: Math.sign(sx), y: 0 } : { x: 0, y: Math.sign(sy) };
-    t.reach = 0;
     fire(t, sideways ? (sx < 0 ? 'left' : 'right') : sy < 0 ? 'jump' : 'down');
   }
 
@@ -106,7 +104,7 @@ export function createInput({ canvas, buttons, mode, onAction, onTap, onSpin, on
     if (!t) return;
     clearTimeout(t.timer);
     touches.delete(e.pointerId);
-    if (e.type === 'pointerup' && !t.used && mode()) {
+    if (e.type === 'pointerup' && mode()) {
       track(t, e); // 速いスワイプでは、途中の pointermove が届かないこともある
       if (!t.used) tap(t);
     }

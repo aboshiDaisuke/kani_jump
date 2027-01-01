@@ -105,6 +105,29 @@ test('ぶつかった直後の操作は coyote のあいだだけ間に合う', 
   assert.ok(contact(14).includes('hit'));
 });
 
+test('横並びの案内板: ふさがったレーンへ移ってもすり抜けず、当たった列ではギリギリにならない', () => {
+  const check = (id, tick, action, dodged) => {
+    const stage = stageById(id);
+    const run = createRun({ stage, seed: stage.seed, charms: true });
+    const events = [];
+    for (let i = 0; i < tick + 60; i++) events.push(...run.step(TICK, { actions: i === tick ? [action] : [] }));
+    const { charms, stats } = run.state;
+    const bonus = events.filter((e) => e.type === 'nearMiss').map((e) => e.gained);
+    assert.deepEqual([charms, stats.nearMiss, bonus], dodged ? [1, 1, [SCORE.nearMiss[0]]] : [0, 0, []], `${stage.label} ${tick} ${action}`);
+  };
+  // 1-4 の最初の案内板は 3 レーン全部。接触の直前・直後とも、しゃがめば通れる
+  for (const tick of [480, 500]) {
+    check('g1-4', tick, 'right', false);
+    check('g1-4', tick, 'left', false);
+    check('g1-4', tick, 'down', true);
+  }
+  // 1-1 は左だけ空いている。触れかけた瞬間でも、左ならよけられる
+  for (const tick of [630, 637]) {
+    check('g1-1', tick, 'left', true);
+    check('g1-1', tick, 'right', false);
+  }
+});
+
 test('着地の直前に押したジャンプは、着地と同時に出る', () => {
   const run = emptyRun();
   const air = (2 * PHYSICS.jumpVelocity) / PHYSICS.gravity;
