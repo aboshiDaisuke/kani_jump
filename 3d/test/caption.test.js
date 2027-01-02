@@ -2,17 +2,18 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCaption } from '../src/caption.js';
 import { SCENES } from '../src/story.js';
-import { ROUTE } from '../src/stages.js';
+import { PLAYABLE, pastScenes } from '../src/stages.js';
 import { openingOf } from '../src/openings.js';
 
 const lines = [
   ...SCENES.flatMap((s) => s.beats),
-  ...ROUTE.slice(1).flatMap((stage) => openingOf(stage).beats),
+  ...PLAYABLE.slice(1).flatMap((stage) => openingOf(stage).beats),
+  ...[1, 2, 3, 4, 5].flatMap(pastScenes).filter((s) => !PLAYABLE.some((p) => p.visit === s.visit)).flatMap((s) => openingOf(s).beats),
 ].filter((b) => b.speaker === 'owner');
 const closed = (mouth) => mouth === 'smile' || mouth === 'grin';
 
 test('広報ちゃんの小窓と 3D の口は、文字と音に合わせて動き、句読点・空白・行末で閉じる', () => {
-  assert.equal(lines.filter((b) => b.far).length, 59);
+  assert.equal(lines.filter((b) => b.far).length, 51); // おつかい 49 種と、選べるボーナス 2 面
   assert.equal(lines.filter((b) => !b.far).length, 3);
   for (const line of lines) {
     for (const fps of [20, 30, 60]) {

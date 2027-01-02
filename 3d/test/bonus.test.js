@@ -2,9 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { COLORS } from '../src/config.js';
 import { createRun } from '../src/sim.js';
-import { ROUTE, earned } from '../src/stages.js';
+import { PLAYABLE, earned } from '../src/stages.js';
 
-const bonuses = ROUTE.filter((s) => s.bonus);
+const bonuses = PLAYABLE.filter((s) => s.bonus);
 
 // lane がなければ手前の列を追い、浮かんだ貝にはジャンプ。横移動は 0.25 秒以上あける。
 function play(stage, color, lane) {
@@ -29,6 +29,7 @@ function play(stage, color, lane) {
 }
 
 test('ボーナス: どの色でも同じレーンにいるだけでは星 3 にならず、列を追えば星 3 を取れる', () => {
+  assert.deepEqual(bonuses.map((s) => s.bonus), ['shells', 'fever']);
   for (const stage of bonuses) {
     for (const { id } of COLORS) {
       for (const lane of [0, 1, 2]) assert.notEqual(play(stage, id, lane), 7, `${stage.id} ${id} レーン ${lane}`);

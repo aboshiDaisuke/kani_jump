@@ -84,3 +84,81 @@ test('初回登録のあと、別のタブで更新してもプレイ中は待�
   page.settle();
   assert.equal(page.reloads, 1);
 });
+
+test('タイトル復帰時に新しい版を探す。確認中や短時間の復帰では二重に通信しない', async (t) => {
+  let now = 0;
+  t.mock.method(Date, 'now', () => now);
+  const page = await open({ waiting: false });
+  let checks = 0;
+  let finish;
+  page.registration.update = () => {
+    checks++;
+    return new Promise((resolve) => { finish = resolve; });
+  };
+  const pending = page.settle();
+  assert.equal(checks, 1);
+  now += 60_000;
+  page.settle();
+  assert.equal(checks, 1);
+  finish();
+  await pending;
+  page.registration.update = async () => { checks++; };
+  await page.settle();
+  await page.settle();
+  assert.equal(checks, 2);
+  now += 60_000;
+  page.registration.installing = new EventTarget();
+  await page.settle();
+  assert.equal(checks, 2);
+});
+
+test('確認中にスタートしたら、取得した版への切り替えはタイトルに戻ってから', async () => {
+  const page = await open({ waiting: false });
+  let checks = 0;
+  page.registration.update = async () => {
+    checks++;
+    await Promise.resolve();
+    page.arrive();
+  };
+  const pending = page.settle();
+  page.idle = false;
+  await pending;
+  await page.settle();
+  assert.equal(page.reloads, 0);
+  assert.ok(page.registration.waiting);
+  page.idle = true;
+  await page.settle();
+  await page.settle();
+  assert.equal(checks, 1);
+  assert.equal(page.reloads, 1);
+});
+
+test('通信できないときは登録と更新の失敗を受け止め、次の復帰でやり直す', async (t) => {
+  let now = 0;
+  t.mock.method(Date, 'now', () => now);
+  const workers = new EventTarget();
+  const registration = new EventTarget();
+  let attempts = 0;
+  let updates = 0;
+  workers.controller = {};
+  workers.register = async () => {
+    if (++attempts === 1) throw new Error('登録失敗');
+    return registration;
+  };
+  registration.update = async () => {
+    if (++updates === 1) throw new Error('確認失敗');
+  };
+  const settle = keepFresh({ workers, isIdle: () => true, reload: assert.fail });
+  await new Promise((resolve) => setImmediate(resolve));
+  await settle();
+  assert.equal(attempts, 1);
+  now += 60_000;
+  await settle();
+  assert.equal(attempts, 2);
+  await settle();
+  await settle();
+  assert.equal(updates, 1);
+  now += 60_000;
+  await settle();
+  assert.equal(updates, 2);
+});

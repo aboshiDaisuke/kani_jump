@@ -9,7 +9,7 @@ const DT = 1 / 60;
 const stages = STAGES.filter((stage) => ['festival', 'newyork'].includes(stage.chapter));
 
 test('提灯と宝: どのレーンで待っても 1 個まで。取り逃し続けた後でも、移動を再開すれば勝てる', () => {
-  assert.equal(stages.length, 10);
+  assert.deepEqual(stages.map((s) => s.chapter), ['festival', 'newyork']);
   for (const stage of stages) {
     for (const lane of LANES.keys()) {
       const label = `${stage.label} レーン${lane}`;

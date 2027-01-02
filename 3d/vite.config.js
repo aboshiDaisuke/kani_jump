@@ -39,7 +39,7 @@ export default defineConfig({
       manifest: {
         name: 'カニジャンプ',
         short_name: 'カニジャンプ',
-        description: '毛糸のカニ「みくちゃん」と、五反田からゴールの海まで走る3Dランゲーム。全10章、50ステージ。',
+        description: '毛糸のカニ「みくちゃん」と、五反田からゴールの海まで走る3Dランゲーム。全2章、10ステージ。',
         lang: 'ja',
         start_url: './',
         scope: './',

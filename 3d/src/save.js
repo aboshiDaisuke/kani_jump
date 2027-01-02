@@ -3,8 +3,8 @@
 
 import { COLORS, DIFFICULTIES, HATS, ITEMS, OBSTACLES, UPGRADE_PRICES, STORAGE, WORLDS } from './config.js';
 import { refillMissions } from './missions.js';
-import { SCENES } from './story.js';
-import { ROUTE, STAR_REWARD, currentStage, nextStage, parseStages, stageById, starsOf } from './stages.js';
+import { SCENES, foundBy } from './story.js';
+import { ROUTE, STAR_REWARD, allCleared, currentStage, parseStages, reachedBoss, stageById, starsOf } from './stages.js';
 
 export const SAVE_VERSION = 3;
 export const TOP_SIZE = 10;
@@ -45,7 +45,10 @@ export function parseSave(raw, oldBest = 0) {
     .map((m) => ({ id: m.id, progress: whole(m.progress) }));
   const story = isObject(v.story) ? v.story : {};
   const stages = parseStages(v.stages);
-  const found = whole(story.found, SCENES.length - 1);
+  // 旧版の途中記録や、星を保存した直後に閉じた記録でも、次の面より前の文字を取り戻す。
+  const next = currentStage(stages);
+  const found = allCleared(stages) ? SCENES.length - 1
+    : foundBy(whole(story.found, SCENES.length - 1), (chapter) => reachedBoss(next, chapter, false));
   const runs = whole(v.runs);
   const tutorialDone = flag(v.tutorialDone, false);
   // まだ選んでいなければ null (はじめての スタート で 1 回だけ聞く)。前から遊んでいる人は ふつう
@@ -62,7 +65,7 @@ export function parseSave(raw, oldBest = 0) {
     records: parseRecords(v, oldBest),
     story: { found, seen: whole(story.seen, found + 1), at: whole(story.at, WORLDS.length - 1) }, // 見つけた文字の数、見終わった場面の数、着いたことのある世界 (WORLDS の何番目か)
     stages, // ステージで取った星
-    routeId: currentStage(stages, v.routeId).id, // 「つづきから」で遊ぶ面。前の版の星とは別に残す
+    routeId: next.id,
     bestJuggle: whole(v.bestJuggle),
     runs,
     tutorialDone,
@@ -95,16 +98,34 @@ export function openSave(storage) {
     }
   };
   let best = whole(Number(read(STORAGE.best)));
-  const load = () => {
+  let saved = read(STORAGE.save);
+  const decode = (text) => {
     try {
-      return parseSave(JSON.parse(read(STORAGE.save)), best);
+      const raw = JSON.parse(text);
+      return isObject(raw) ? raw : null;
     } catch {
-      return parseSave(null, best);
+      return null;
     }
   };
 
-  let data = load();
-  const store = () => write(STORAGE.save, JSON.stringify(data));
+  let data = parseSave(decode(saved), best);
+  // 別のタブが保存していたら、そちらに今回の変更だけを加える。
+  // 保存できなかったときも、端末の古い記録を読み直して今の進みを戻さない。
+  function sync() {
+    const text = read(STORAGE.save);
+    if (!text || text === saved) return false;
+    const raw = decode(text);
+    if (!raw) return false;
+    const score = read(STORAGE.best);
+    if (score !== null) best = whole(Number(score));
+    data = parseSave(raw, best);
+    saved = text;
+    return true;
+  }
+  function store() {
+    const text = JSON.stringify(data);
+    if (write(STORAGE.save, text)) saved = text;
+  }
   function updateBest(score) {
     const points = whole(score);
     if (points <= best) return;
@@ -118,6 +139,7 @@ export function openSave(storage) {
   );
 
   return {
+    sync,
     get data() { return data; },
     get currentStage() { return stageById(data.routeId); },
     /** ステージと以前の遊び方を通した最高点 (トップページと共通) */
@@ -128,12 +150,14 @@ export function openSave(storage) {
     get record() { return data.records[this.mode]; },
 
     update(change) {
+      sync();
       change(data);
       data = parseSave(data);
       store();
     },
 
     buyHat(id) {
+      sync();
       const hat = HATS.find((h) => h.id === id);
       if (!hat || data.hats.includes(id) || data.shells < hat.price) return false;
       data.shells -= hat.price;
@@ -144,6 +168,7 @@ export function openSave(storage) {
     },
 
     buyUpgrade(kind) {
+      sync();
       const price = UPGRADE_PRICES[data.upgrades[kind]];
       if (price === undefined || data.shells < price) return false;
       data.shells -= price;
@@ -153,6 +178,7 @@ export function openSave(storage) {
     },
 
     spend(price) {
+      sync();
       if (data.shells < price) return false;
       data.shells -= price;
       store();
@@ -161,6 +187,7 @@ export function openSave(storage) {
 
     /** 途中でやめるときも、ごほうびと達成の記録は一緒に残す */
     bankShells({ shells, missions, doneAtStart }) {
+      sync();
       data.shells += shells;
       if (missions.some((m) => m.done)) data.missions = afterRun(missions, doneAtStart);
       store();
@@ -171,6 +198,7 @@ export function openSave(storage) {
      * missions: [{ id, progress, done }]
      */
     recordRun({ score, dist, color, mode, missions, doneAtStart, at }) {
+      sync();
       const old = data.records[mode];
       const newBest = score > old.best;
       const newBestDist = dist > old.bestDist;
@@ -188,12 +216,12 @@ export function openSave(storage) {
 
     /** ステージの終わりに 1 回だけ呼ぶ。stars: この回で取った星。{ fresh: はじめて取った星の数, reward } を返す */
     recordStage({ id, stars, score, missions, doneAtStart }) {
+      sync();
       const stage = stageById(id);
       updateBest(score);
       const before = starsOf(data.stages, stage);
       if (stars) data.stages = { ...data.stages, [id]: (data.stages[id] ?? 0) | stars };
-      // 別の面を遊び直しても、一本道の続きは動かさない
-      if (id === data.routeId && (stars & 1)) data.routeId = (nextStage(stage) ?? ROUTE[0]).id;
+      if (stars & 1) data.routeId = currentStage(data.stages).id;
       const fresh = starsOf(data.stages, stage) - before;
       const reward = fresh * STAR_REWARD;
       Object.assign(data, { shells: data.shells + reward, runs: data.runs + 1, missions: afterRun(missions, doneAtStart) });
@@ -203,11 +231,13 @@ export function openSave(storage) {
 
     /** ステージと お話だけを、はじまりに もどす。貝がら・ぼうし・パワーアップは そのまま */
     restart() {
+      sync();
       Object.assign(data, { stages: {}, routeId: ROUTE[0].id, story: { found: 0, seen: 0, at: 0 } });
       store();
     },
 
     reset() {
+      sync();
       const { settings } = data;
       data = parseSave({ settings });
       best = 0;

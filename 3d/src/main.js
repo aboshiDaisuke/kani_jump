@@ -23,7 +23,7 @@ import { BEAT } from './movie.js';
 import { openingOf, thanksOf } from './openings.js';
 import { createCaption } from './caption.js';
 import { SCENES, foundBy, nextLetterOf, questOf, unseenScenes } from './story.js';
-import { HELP_AFTER, beatBossOf, earned, isOpen, nextStage, reachedBoss, stageById, stagesOf, ROUTE } from './stages.js';
+import { HELP_AFTER, allCleared, beatBossOf, earned, isCleared, isOpen, resultTarget, reachedBoss, stageById, stagesOf, ROUTE } from './stages.js';
 import { paintLogo } from './logo.js';
 import { prepareAudio, unlockAudio, isAudioRunning, setSfxOn, setBgmOn, hushBgm, sfx, bgm } from './audio.js';
 
@@ -94,7 +94,12 @@ const ui = createUi({
     sfx.uiTap();
     finishRun();
   },
-  clearMain: () => (afterClear ? startStage(afterClear) : openPanel('stages')),
+  clearMain: () => {
+    save.sync();
+    const target = resultTarget(picking, won, save.data.stages);
+    if (target) startStage(target);
+    else openPanel('stages');
+  },
   tutorial: () => pressStart({ tutorial: true }),
   mode: chooseMode,
   endRun: () => {
@@ -251,8 +256,9 @@ function openPanel(name) {
   backTo = screen === 'over' ? 'over' : 'title';
   if (name === 'stages') {
     bankShells();
+    save.sync();
     // クリア後に「ステージ」から始めるときも、大きなボタンと同じ次の面を選ぶ。
-    picking = screen === 'clear' && afterClear ? afterClear : save.currentStage;
+    picking = screen === 'clear' ? resultTarget(picking, won, save.data.stages) ?? save.currentStage : save.currentStage;
     showPicked();
   }
   if (backTo === 'title') {
@@ -296,23 +302,35 @@ function closePanel() {
 
 /** スタートのボタン。つぎの面から、一本道で進む */
 function pressStart(options) {
+  save.sync();
+  if (!options?.tutorial && allCleared(save.data.stages)) {
+    if (unseen().length) return tell({ result: goTitle });
+    return openPanel('stages');
+  }
   startStage(save.currentStage, options);
 }
 
 /** タイトル・ミッション・きろくの「スタート！」は、同じ続きから遊べるようにする */
 async function pressTitle() {
+  if (save.sync()) refresh();
   const { stages } = save.data;
-  if (screen === 'over' || !Object.keys(stages).length) return pressStart();
+  if (screen === 'over' || !ROUTE.some((s) => isCleared(stages, s))) return pressStart();
+  const complete = allCleared(stages);
+  // 最後のボスに勝ってから結末の途中で閉じた場合は、再戦させずに結末を流す。
+  if (complete && unseen().length) return pressStart();
   sfx.uiTap();
   const name = ({ label, name: text }) => `${label} ${text}`;
   const from = await ui.ask({
     title: 'どこから あそぶ？',
     buttons: [
-      { label: 'つづきから', text: name(save.currentStage), kind: 'choice primary', value: 'on' },
+      complete
+        ? { label: 'ステージを えらぶ', text: 'ぜんぶ クリアしたよ！', kind: 'choice primary', value: 'stages' }
+        : { label: 'つづきから', text: name(save.currentStage), kind: 'choice primary', value: 'on' },
       { label: 'さいしょから', text: name(ROUTE[0]), kind: 'choice', value: 'first' },
     ],
     focus: 0,
   });
+  if (from === 'stages') return openPanel('stages');
   if (from === 'on') return pressStart();
   if (from !== 'first') return undefined;
   const ok = await ui.ask({
@@ -460,16 +478,21 @@ function finishStage(cleared) {
   tell({ result: () => showClear({ stage, cleared, first, stats, dist, got, fresh, reward, told }) }, thanks, memories);
 }
 
+let won = false; // 結果画面の「つぎへ」と「もう一回」を区別する
+function resultLabel() {
+  const target = resultTarget(picking, won, save.data.stages);
+  return !target ? 'ステージを えらぶ' : won ? `つぎへ！ ${target.label}` : 'もう一回！';
+}
+
 function showClear({ stage, cleared, first, stats, dist, got, fresh, reward, told }) {
-  const next = nextStage(stage);
-  const onward = cleared && next && isOpen(save.data.stages, next); // ステージえらびで先の面だけ進めていると、つぎが まだ開いていない
-  ui.clear({ stage, records: save.data.stages, stats, got, left: run.state.boss?.hp ?? 0, meters: Math.ceil(stage.length - dist), shells: stats.shells + reward, main: onward ? (next.bonus ? 'ボーナスへ！' : `つぎへ！ ${next.label}`) : cleared ? 'ステージを えらぶ' : 'もう一回！' });
+  save.sync();
+  picking = stage;
+  won = cleared;
+  ui.clear({ stage, records: save.data.stages, stats, got, left: run.state.boss?.hp ?? 0, meters: Math.ceil(stage.length - dist), shells: stats.shells + reward, main: resultLabel() });
   view.resetThings();
   view.enter('result', { cut: told });
   view.miku.setMood(cleared ? 'happy' : 'normal');
   showScreen('clear', { focus: usingKeys ? 'btn-clear-main' : undefined });
-  picking = stage;
-  afterClear = onward ? next : cleared ? null : stage;
   refresh();
   bgm.muffle(false);
   clearTimeout(tuneLater);
@@ -486,7 +509,6 @@ function showClear({ stage, cleared, first, stats, dist, got, fresh, reward, tol
   view.fx.confetti(0, 2, 0.6, first && stage === ROUTE.at(-1) ? 200 : 90);
   if (first && stage === ROUTE.at(-1)) ui.toast('ぜんぶ クリアしたよ！');
 }
-let afterClear = null; // けっかの大きなボタンで走る面。null なら ステージえらびへ
 
 /** 世界を 1 つ走りきった。ひとやすみして、つづけるか、おしまいにするかを選ぶ */
 function restLeg() {
@@ -1567,6 +1589,12 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     pause();
     bankShells();
+  } else if (screen === 'title') {
+    if (save.sync()) refresh();
+    switchVersion();
+  } else if (screen === 'clear' && save.sync()) {
+    ui.resultLabel(resultLabel());
+    refresh();
   }
 });
 window.addEventListener('blur', pause);

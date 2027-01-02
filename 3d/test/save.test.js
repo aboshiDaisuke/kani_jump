@@ -63,6 +63,62 @@ test('保存して開きなおすと続きから', () => {
   assert.equal(again.data.upgrades.magnet, 1);
 });
 
+test('別のタブで進んだら、戻ったときと、古いタブから保存する直前に続きと星を引き継ぐ', () => {
+  const storage = memory();
+  const a = openSave(storage);
+  const b = openSave(storage);
+  const finish = (save, id, stars) => save.recordStage({ id, stars, score: 100, missions: [] });
+  finish(a, 'g1-1', 3);
+  assert.equal(a.sync(), false);
+  assert.equal(b.sync(), true);
+  assert.equal(b.sync(), false);
+  assert.equal(b.currentStage.label, '1-2');
+  assert.equal(b.best, 100);
+  finish(a, 'g1-2', 7);
+  b.update((d) => { d.color = 'yellow'; });
+  assert.equal(openSave(storage).currentStage.label, '1-3');
+  finish(a, 'g1-3', 1);
+  assert.equal(finish(b, 'g1-1', 5).fresh, 1);
+  const again = openSave(storage);
+  assert.equal(again.currentStage.label, '1-4');
+  assert.equal(again.data.color, 'yellow');
+  assert.deepEqual(again.data.stages, { 'g1-1': 7, 'g1-2': 7, 'g1-3': 1 });
+});
+
+test('さいしょから・データを消すのあと、別のタブの古い記録が復活しない', () => {
+  const storage = memory();
+  const a = openSave(storage);
+  const b = openSave(storage);
+  a.recordStage({ id: 'g1-1', stars: 7, score: 200, missions: [] });
+  b.restart();
+  assert.equal(b.data.shells, a.data.shells);
+  a.bankShells({ shells: 5, missions: [] });
+  assert.deepEqual(openSave(storage).data.stages, {});
+  assert.equal(a.currentStage, ROUTE[0]);
+  b.reset();
+  assert.equal(b.sync(), false);
+  assert.equal(a.sync(), true);
+  assert.equal(a.best, 0);
+  assert.equal(a.data.shells, 0);
+});
+
+test('容量不足で書けない間も、続きとやり直しを古い記録で巻き戻さない', () => {
+  const storage = memory();
+  const save = openSave(storage);
+  save.recordStage({ id: 'g1-1', stars: 1, missions: [] });
+  const write = storage.setItem;
+  storage.setItem = () => { throw new Error('full'); };
+  save.recordStage({ id: 'g1-2', stars: 7, missions: [] });
+  assert.equal(save.sync(), false);
+  save.update((d) => { d.color = 'red'; });
+  assert.equal(save.currentStage.label, '1-3');
+  save.restart();
+  assert.equal(save.sync(), false);
+  storage.setItem = write;
+  save.update((d) => { d.color = 'pink'; });
+  assert.deepEqual(openSave(storage).data.stages, {});
+});
+
 test('買いもの: たりないと買えず、2 回は買えず、最大まで上がると止まる', () => {
   const save = openSave(memory());
   assert.equal(save.buyHat('crown'), false);
@@ -90,35 +146,88 @@ test('難しさが分かれる前の記録は ふつう のものになり、難
   assert.equal(openSave(storage).mode, 'hard');
 });
 
-test('前の版で街を 1 面ずつ進んだ記録でも、再開時に次の街の 1 面目を飛ばさない', () => {
+test('前の版で街を 1 面ずつ進んでいたら、旧ステージとボスの星を残して番号順に進む', () => {
   const old = { version: 2, stages: { 'g1-1': 7, '1-1': 3, '2-1': 5, 'boss-town': 1 }, shells: 80 };
   const storage = memory({ [STORAGE.save]: JSON.stringify(old) });
-  for (const stage of ROUTE.slice(1, 7)) {
+  for (const stage of ROUTE.slice(1)) {
     const save = openSave(storage);
     assert.equal(save.currentStage, stage);
-    assert.ok(isOpen(save.data.stages, stageById('2-1')));
+    assert.ok(isOpen(save.data.stages, stage));
     const { fresh } = save.recordStage({ id: stage.id, stars: 1, missions: [] });
-    assert.equal(fresh, stage.id === '1-1' ? 0 : 1);
+    assert.equal(fresh, 1);
     save.update((d) => { d.color = 'red'; }); // 設定などの保存でも続きが変わらない
   }
   const again = openSave(storage);
-  assert.equal(again.currentStage.label, '2-2');
+  assert.equal(again.currentStage, ROUTE[0]);
   for (const [id, stars] of Object.entries(old.stages)) assert.equal(again.data.stages[id], stars);
 });
 
-test('失敗・前の面のやり直し・ステージえらびからの先回りで、再開位置は動かない', () => {
+test('旧 50 面とボーナスのどこから移っても、星を全部残して新しい 10 面の最初の未クリアから再開する', () => {
+  const old = [
+    ['g1', 'gotanda'], ['1', 'beach'], ['2', 'town'], ['k1', 'kyoto'], ['3', 'festival'],
+    ['4', 'snow'], ['p1', 'paris'], ['n1', 'newyork'], ['c1', 'cyber'], ['h1', 'home'],
+  ].flatMap(([prefix, town]) => [...[1, 2, 3, 4, 5].map((n) => `${prefix}-${n}`), `bonus-${town}`]);
+  const ids = ['g1-1', 'g1-2', 'g1-3', 'g1-4', 'g1-5', '3-5', '4-1', '4-2', '4-3', 'h1-5'];
+  assert.deepEqual(ROUTE.map((s) => s.id), ids);
+  const stages = {};
+  for (const [i, routeId] of [...old, old[0]].entries()) {
+    const expected = ids.find((id) => !stages[id]) ?? ids[0];
+    const storage = memory({ [STORAGE.save]: JSON.stringify({ version: 3, stages, routeId, shells: 120 }) });
+    const save = openSave(storage);
+    assert.equal(save.currentStage.id, expected, routeId);
+    assert.ok(isOpen(save.data.stages, save.currentStage), routeId);
+    save.update((d) => { d.settings.music = false; });
+    const again = openSave(storage);
+    assert.equal(again.currentStage.id, expected, routeId);
+    assert.deepEqual(again.data.stages, stages, routeId);
+    assert.equal(again.data.shells, 120);
+    if (i < old.length) stages[routeId] = [1, 3, 5, 7][i % 4];
+  }
+});
+
+test('旧版の進行や最後のボスを倒した直後の記録から、まだ見ていない結末を復元する', () => {
+  const stages = Object.fromEntries(ROUTE.slice(0, 5).map((s) => [s.id, 1]));
+  const old = parseSave({ stages, story: { found: 1, seen: 2 } });
+  assert.deepEqual(old.story, { found: 3, seen: 2, at: 0 });
+  for (const stage of ROUTE.slice(5)) stages[stage.id] = 1;
+  const closed = parseSave({ stages, story: { found: 4, seen: 5 } });
+  assert.deepEqual(closed.story, { found: 5, seen: 5, at: 0 });
+  closed.story.seen = 6;
+  assert.equal(parseSave(closed).story.seen, 6);
+});
+
+test('旧版ですでにクリアした通常面は再開時にも途中でも繰り返さない', () => {
+  const stages = { 'g1-1': 1, 'g1-2': 3, 'g1-4': 7, 'g1-5': 5, '3-5': 1 };
+  const storage = memory({ [STORAGE.save]: JSON.stringify({ version: 3, stages, routeId: 'g1-1' }) });
+  const save = openSave(storage);
+  assert.equal(save.currentStage.label, '1-3');
+  save.recordStage({ id: 'g1-3', stars: 1, missions: [] });
+  assert.equal(save.currentStage.label, '2-2');
+  assert.equal(openSave(storage).currentStage.label, '2-2');
+});
+
+test('失敗・前の面のやり直し・任意のボーナスで、通常面の再開位置は動かない', () => {
   const storage = memory();
   const finish = (id, stars) => openSave(storage).recordStage({ id, stars, missions: [] });
-  for (const stage of ROUTE.slice(0, 5)) finish(stage.id, 1);
-  finish('bonus-gotanda', 0);
-  finish('g1-3', 7);
-  finish('1-1', 7);
-  assert.equal(openSave(storage).currentStage.id, 'bonus-gotanda');
-  finish('bonus-gotanda', 1);
-  finish('1-1', 0);
-  assert.equal(openSave(storage).currentStage.label, '2-1');
-  finish('1-1', 1);
-  assert.equal(openSave(storage).currentStage.label, '2-2');
+  for (const [start, id, next] of [[0, 'bonus-gotanda', '2-1'], [5, 'bonus-home', '1-1']]) {
+    const bonus = stageById(id);
+    for (const stage of ROUTE.slice(start, start + 5)) {
+      const save = openSave(storage);
+      assert.equal(save.currentStage, stage);
+      assert.ok(!isOpen(save.data.stages, bonus));
+      finish(stage.id, 0);
+      assert.equal(openSave(storage).currentStage, stage);
+      finish(stage.id, 1);
+    }
+    assert.ok(isOpen(openSave(storage).data.stages, bonus));
+    assert.equal(openSave(storage).currentStage.label, next);
+    finish(id, 0);
+    finish('g1-3', 7);
+    assert.equal(openSave(storage).currentStage.label, next);
+    finish(id, 7);
+    assert.equal(openSave(storage).data.stages[id], 7);
+    assert.equal(openSave(storage).currentStage.label, next);
+  }
   openSave(storage).restart();
   assert.equal(openSave(storage).currentStage, ROUTE[0]);
   finish('g1-1', 1);
@@ -126,12 +235,12 @@ test('失敗・前の面のやり直し・ステージえらびからの先回�
   assert.equal(openSave(storage).currentStage, ROUTE[0]);
 });
 
-test('全クリア後は残りの星に関係なく 1-1 から順番に進み、毎回開き直しても星を失わない', () => {
-  const stages = Object.fromEntries(ROUTE.map((s) => [s.id, s.label === '9-3' ? 1 : 7]));
-  const storage = memory({ [STORAGE.save]: JSON.stringify({ version: 2, stages }) });
+test('全クリア後はボーナスや残りの星に関係なく先頭。好きな面を遊び直しても星を失わない', () => {
+  const stages = Object.fromEntries(ROUTE.map((s) => [s.id, s.label === '2-3' ? 1 : 7]));
+  const storage = memory({ [STORAGE.save]: JSON.stringify({ version: 3, stages, routeId: '4-1' }) });
   for (const stage of ROUTE) {
     const save = openSave(storage);
-    assert.equal(save.currentStage, stage);
+    assert.equal(save.currentStage, ROUTE[0]);
     const { reward } = save.recordStage({ id: stage.id, stars: 1, missions: [] });
     assert.equal(reward, 0);
   }

@@ -7,7 +7,7 @@ import { icon, fillIcons } from './icons.js';
 import { makePoms } from './pom.js';
 import { createRandom, seaLeft, trickOf } from './sim.js';
 import { PLACES, homeOf, isFinished } from './story.js';
-import { CHAPTERS, hasStar, isOpen, stageById, stagesOf, starsOf, totalStars, ROUTE } from './stages.js';
+import { GROUPS, hasStar, isOpen, stageById, stagesOf, starsOf, totalStars, PLAYABLE } from './stages.js';
 
 const $ = (id) => document.getElementById(id);
 const all = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -96,7 +96,7 @@ export function createUi(on) {
   click('btn-clear-title', on.quit);
   click('btn-rest', on.nextLeg);
   click('btn-rest-end', on.endLegs);
-  for (const [i, w] of CHAPTERS.entries()) {
+  for (const [i, w] of GROUPS.entries()) {
     const b = el('button', { type: 'button', className: 'tab', id: `tab-stage-${w}`, textContent: `だい${i + 1}しょう` });
     b.setAttribute('role', 'tab');
     b.addEventListener('click', () => on.stageChapter(w));
@@ -293,7 +293,7 @@ export function createUi(on) {
     },
     /** タイトルに出す、あつめた星 */
     stars(records) {
-      $('stars-title').textContent = `${totalStars(records)}/${ROUTE.length * 3}`;
+      $('stars-title').textContent = `${totalStars(records)}/${PLAYABLE.length * 3}`;
     },
     /** 新しく見てほしい物があるときだけ、小さな しるしをつける */
     news({ shop, missions }) {
@@ -390,11 +390,11 @@ export function createUi(on) {
     stages(records, id) {
       const stage = stageById(id);
       const open = isOpen(records, stage);
-      for (const w of CHAPTERS) $(`tab-stage-${w}`).setAttribute('aria-selected', String(w === stage.group));
+      for (const w of GROUPS) $(`tab-stage-${w}`).setAttribute('aria-selected', String(w === stage.group));
       const bar = $('stage-tabs');
       const tab = $(`tab-stage-${stage.group}`);
       bar.scrollLeft = tab.offsetLeft - bar.offsetLeft - (bar.clientWidth - tab.offsetWidth) / 2; // 選んだ場所を、見える所へ
-      $('star-total').textContent = `${totalStars(records)}/${ROUTE.length * 3}`;
+      $('star-total').textContent = `${totalStars(records)}/${PLAYABLE.length * 3}`;
       $('stage-row').replaceChildren(...stagesOf(stage.group).map((s) => {
         const can = isOpen(records, s);
         const b = el('button', { type: 'button', className: `stage${s.bonus ? ' bonus' : ''}` }, can ? el('b', { textContent: s.label }) : iconEl('lock'), el('span', { className: 'stars' }, ...stars((n) => hasStar(records, s, n))));
@@ -416,6 +416,7 @@ export function createUi(on) {
       for (const box of all('[data-missions]')) box.replaceChildren(...goalRows(stage, (n) => hasStar(records, stage, n) || (n > 0 && stats[stage.stars[n].stat] >= stage.stars[n].goal), (g) => stats[g.stat]));
     },
     /** 走りおわり。got: この回で取った星、left: ボスに あと何回 (まだ会っていなければ 0)、meters: 道の のこり何 m、main: 大きなボタンの文字 */
+    resultLabel(text) { $('btn-clear-main').textContent = text; },
     clear({ stage, records, stats, got, left, meters, shells, main }) {
       const ok = got > 0;
       $('clear-stage').textContent = `${stage.label} ${stage.name}`;
@@ -426,7 +427,7 @@ export function createUi(on) {
       $('clear-stars').replaceChildren(...stars((n) => hasStar(records, stage, n)));
       $('clear-goals').replaceChildren(...goalRows(stage, (n) => hasStar(records, stage, n), (g) => stats[g.stat]));
       $('clear-shells').textContent = number(shells);
-      $('btn-clear-main').textContent = main;
+      this.resultLabel(main);
       $('btn-clear-again').hidden = !ok; // しっぱいのときは、大きなボタンが もう一回
       screens.clear.querySelector('.scroll').scrollTop = 0;
     },
@@ -489,6 +490,7 @@ export function createUi(on) {
     /** stage: ステージのときだけ渡す。文字のかわりに、星の めあてを出す */
     startHud(buttons, stage = null, legs = false) {
       for (const k of Object.keys(shown)) delete shown[k];
+      $('score-label').textContent = stage ? `${stage.label} てんすう` : 'てんすう';
       $('letters').hidden = Boolean(stage);
       $('targets').hidden = !stage;
       $('meters-head').textContent = legs ? 'ゴールまで ' : '';

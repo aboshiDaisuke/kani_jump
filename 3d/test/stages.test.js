@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { beatBossOf, STAGES, ROUTE, CHAPTERS, STAGES_PER_WORLD, STAR_REWARD, stageById, currentStage, earned, isOpen, nextStage, parseStages, starsOf, totalStars } from '../src/stages.js';
+import { beatBossOf, STAGES, ROUTE, PLAYABLE, GROUPS, stagesOf, CHAPTERS, STAGES_PER_WORLD, STAR_REWARD, stageById, currentStage, earned, isOpen, nextStage, parseStages, resultTarget, starsOf, totalStars } from '../src/stages.js';
 import { WORLDS } from '../src/config.js';
 import { createRun, newStats } from '../src/sim.js';
 import { openSave } from '../src/save.js';
@@ -26,8 +26,8 @@ function play(stage, color, options = {}) {
   return { s, events, shells: shells.size, count: (kind) => [...kinds.values()].filter((k) => k === kind).length };
 }
 
-test('ステージ: 全部の世界に 5 面ずつ、だんだん長く速くなり、門は景色の区切りに立つ', () => {
-  assert.equal(STAGES.length, CHAPTERS.length * STAGES_PER_WORLD);
+test('ステージ: 各章に 5 面ずつ、だんだん長く速くなり、門は景色の区切りに立つ', () => {
+  assert.equal(STAGES.length, GROUPS.length * STAGES_PER_WORLD);
   assert.equal(new Set(STAGES.map((s) => s.id)).size, STAGES.length);
   assert.deepEqual(new Set(STAGES.map((s) => s.world)), new Set(WORLDS.map((w) => w.id)));
   assert.equal(STAGES.at(-1).world, 'beach', '旅の終わりは海');
@@ -99,24 +99,27 @@ test('ステージ: 前の面をクリアすると次が開き、星は別々の
   assert.equal(totalStars(save.data.stages), 3);
 });
 
-test('ステージ: あとから間に入った世界を まだ遊んでいなくても、前に開いていた面は開いたまま', () => {
-  const old = { '2-5': 1 };
-  assert.ok(isOpen(old, stageById('k1-1')) && isOpen(old, stageById('3-1')));
-  assert.ok(!isOpen(old, stageById('k1-2')) && !isOpen(old, stageById('3-2')));
+test('ステージ: 旧版の星を残し、通常面は未クリアの面から再開する', () => {
+  const old = { '2-5': 1, 'k1-1': 7, 'bonus-snow': 3, 'g1-1': 7, 'g1-3': 1 };
+  assert.deepEqual(parseStages(old), old);
+  assert.equal(totalStars(old), 4);
+  assert.equal(currentStage(old).label, '1-2');
+  assert.equal(nextStage(currentStage(old), old).label, '1-4');
+  assert.ok(isOpen(old, currentStage(old)));
 });
 
 test('ステージ: こわれた記録は捨て、エンドレスの記録には まざらない', () => {
   assert.deepEqual(parseStages({ '1-1': 7, '1-2': 6, '9-9': 7, '1-3': 'x', '1-4': 99 }), { '1-1': 7, '1-4': 3 });
   for (const v of [null, 3, 'a', []]) assert.deepEqual(parseStages(v), {});
   const save = openSave();
-  save.recordStage({ id: '1-1', stars: 7, missions: [] });
+  save.recordStage({ id: 'g1-1', stars: 7, missions: [] });
   assert.equal(save.best, 0);
   assert.equal(save.data.records.normal.top.length, 0);
 });
 
 for (const color of ['pink', 'yellow', 'red']) {
   test(`ボスとボーナス: おまもりなしでも、人の反応の速さで勝てる・ゴールできる (${color})`, () => {
-    for (const stage of [...DUELS, ...ROUTE.filter((s) => s.bonus)]) {
+    for (const stage of [...DUELS, ...PLAYABLE.filter((s) => s.bonus)]) {
       const { s, events } = play(stage, color);
       assert.equal(s.phase, 'cleared', `${stage.id} は ${Math.round(s.dist)}m で ${s.hitBy}`);
       assert.ok(s.time < 60, `${stage.id} ${s.time.toFixed(0)}秒`);
@@ -130,7 +133,7 @@ for (const color of ['pink', 'yellow', 'red']) {
 }
 
 test('貝がらの道: ボスの手前や技の切り替えで短くなった列も、出た分を取りきれば数える', () => {
-  for (const [id, lines] of [['4-2', 5], ['n1-1', 7]]) {
+  for (const [id, lines] of [['4-2', 5], ['3-5', 7]]) {
     const stage = stageById(id);
     const { s, events } = play(stage, 'pink', { charms: true });
     assert.equal(s.phase, 'cleared');
@@ -141,7 +144,7 @@ test('貝がらの道: ボスの手前や技の切り替えで短くなった列
 });
 
 test('さいごの踏みつけ: 頭に飛び乗る途中で横や下を押しても、中央で踏んではねる', () => {
-  for (const id of ['g1-1', 'n1-1', 'h1-1']) {
+  for (const id of ['g1-1', '3-5', 'h1-5']) {
     const stage = stageById(id);
     const run = createRun({ stage, seed: stage.seed, charms: true });
     const s = run.state;
@@ -285,7 +288,7 @@ test('パリ: 横に並んだパンは、どのレーンでぶつかっても回
     const { hits, phase } = meet('boss-paris', 'low', { pick: (o) => o.lane === lane });
     assert.deepEqual([hits, phase], [0, 'down'], String(lane));
   }
-  const stage = stageById('p1-1');
+  const stage = stageById('4-1');
   const run = createRun({ stage, seed: stage.seed, charms: true });
   const bot = createBot({ color: 'pink', greedy: true });
   const s = run.state;
@@ -325,28 +328,39 @@ test('ボス: 落としてくる物は、見えてから 1.4 秒より前に ぶ
   }
 });
 
-test('各章で違う街・違うボスを 5 回ずつ。章の境目も同じ景色やボスが続かない', () => {
-  assert.deepEqual(STAGES.map((s) => s.visit).sort(), STAGES.map((s) => s.id).sort());
-  for (const group of CHAPTERS) {
-    const stages = STAGES.filter((s) => s.group === group);
-    assert.equal(new Set(stages.map((s) => s.world)).size, STAGES_PER_WORLD, group);
-    assert.equal(new Set(stages.map((s) => s.boss.name)).size, STAGES_PER_WORLD, group);
+test('全 10 面で 10 体を一度ずつ倒し、最後の海で終了。ボーナスは任意', () => {
+  assert.deepEqual(ROUTE.map((s) => s.label), ['1-1', '1-2', '1-3', '1-4', '1-5', '2-1', '2-2', '2-3', '2-4', '2-5']);
+  assert.deepEqual(ROUTE.map((s) => s.chapter), ['gotanda', 'beach', 'town', 'festival', 'kyoto', 'newyork', 'paris', 'snow', 'cyber', 'home']);
+  assert.equal(new Set(ROUTE.map((s) => s.boss.name)).size, 10);
+  assert.equal(new Set(ROUTE.map((s) => s.visit)).size, 10);
+  assert.equal(PLAYABLE.length, 12);
+  for (const group of GROUPS) {
+    const list = stagesOf(group);
+    const bonus = list.at(-1);
+    assert.equal(list.length, 6);
+    assert.ok(bonus.bonus);
+    assert.equal(new Set(list.slice(0, 5).map((s) => s.world)).size, 5);
+    assert.equal(nextStage(bonus), null);
+    assert.ok(!isOpen({}, bonus) && isOpen({ [list[4].id]: 1 }, bonus));
   }
-  for (const [i, stage] of ROUTE.entries()) assert.notEqual(stage.world, ROUTE[i - 1]?.world, stage.id);
-  for (const [i, stage] of STAGES.entries()) assert.notEqual(stage.boss.name, STAGES[i - 1]?.boss.name, stage.id);
-});
-
-test('番号順に 5 面とボーナスを おわらせてから、つぎの章へ進む', () => {
-  assert.deepEqual(ROUTE.map((s) => s.group), CHAPTERS.flatMap((c) => Array(STAGES_PER_WORLD + 1).fill(c)));
-  assert.deepEqual(ROUTE.slice(0, 7).map((s) => s.label), ['1-1', '1-2', '1-3', '1-4', '1-5', 'ボーナス', '2-1']);
-  assert.equal(currentStage({ 'g1-1': 7, 'g1-2': 7, 'g1-3': 5 }).id, 'g1-4', '第 1 章の とちゅうなら、つづきから');
-  const [beach, bonus] = [stageById('1-1'), stageById('bonus-gotanda')];
-  assert.ok(!isOpen({ 'g1-1': 1 }, beach) && isOpen({ 'g1-5': 1 }, beach));
-  assert.ok(!isOpen({}, bonus) && isOpen({ 'g1-5': 1 }, bonus));
-  assert.ok(!beatBossOf({ 'h1-4': 1 }, 'home') && beatBossOf({ 'h1-5': 1 }, 'home'), 'お話が おわるのは、さいごの面');
-  // 前の版の、ボスだけの面で勝った記録も のこる
+  assert.equal(nextStage(ROUTE.at(-1)), null);
+  assert.equal(totalStars(Object.fromEntries(PLAYABLE.map((s) => [s.id, 7]))), 36);
+  assert.equal(currentStage({ 'g1-1': 7, 'g1-2': 7, 'g1-3': 5 }).id, 'g1-4');
+  assert.ok(!isOpen({ 'g1-1': 1 }, ROUTE[5]) && isOpen({ 'g1-5': 1 }, ROUTE[5]));
+  assert.ok(!beatBossOf({ 'h1-4': 1 }, 'home') && beatBossOf({ 'h1-5': 1 }, 'home'));
   assert.deepEqual(parseStages({ 'boss-gotanda': 3 }), { 'boss-gotanda': 3 });
   assert.ok(beatBossOf({ 'boss-gotanda': 1 }, 'gotanda') && beatBossOf({ 'g1-1': 1 }, 'gotanda') && !beatBossOf({ '1-1': 1 }, 'gotanda'));
+});
+
+test('結果画面のまま別タブで先へ進んだらクリア済みの面に戻さない。全クリアや初期化なら面選択', () => {
+  const [a, b, c] = ROUTE;
+  const stars = { [a.id]: 1 };
+  assert.equal(resultTarget(a, true, stars), b);
+  stars[b.id] = 1;
+  assert.equal(resultTarget(a, true, stars), c);
+  assert.equal(resultTarget(b, false, stars), b);
+  assert.equal(resultTarget(b, true, {}), null);
+  assert.equal(resultTarget(a, true, Object.fromEntries(ROUTE.map((s) => [s.id, 1]))), null);
 });
 
 test('通常面の道中は、速さと間隔を除いても最初の 8 列までに別の並びになる', () => {
