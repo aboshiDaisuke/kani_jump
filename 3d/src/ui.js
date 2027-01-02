@@ -473,7 +473,9 @@ export function createUi(on) {
       }
     },
     /** せりふを n 文字目まで出す */
-    typed(n) {
+    typed(n, mouth) {
+      const memory = $('memory');
+      if (!memory.hidden) memory.dataset.mouth = mouth;
       $('caption-text').childNodes.forEach((c, i) => c.classList?.toggle('on', i < n));
     },
     /** 走っている途中で、お話の文字を見つけた */

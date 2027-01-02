@@ -21,9 +21,9 @@ import { createLobby, createWipe } from './lobby.js';
 import { createTheater } from './theater.js';
 import { BEAT } from './movie.js';
 import { openingOf, thanksOf } from './openings.js';
-import { TYPE } from './scenes.js';
+import { createCaption } from './caption.js';
 import { SCENES, foundBy, nextLetterOf, questOf, unseenScenes } from './story.js';
-import { HELP_AFTER, beatBossOf, currentStage, earned, isOpen, nextStage, stageById, stagesOf, ROUTE } from './stages.js';
+import { HELP_AFTER, beatBossOf, earned, isOpen, nextStage, reachedBoss, stageById, stagesOf, ROUTE } from './stages.js';
 import { paintLogo } from './logo.js';
 import { prepareAudio, unlockAudio, isAudioRunning, setSfxOn, setBgmOn, hushBgm, sfx, bgm } from './audio.js';
 
@@ -88,7 +88,7 @@ const ui = createUi({
   },
   startStage: () => startStage(picking),
   stage: chooseStage,
-  stageChapter: (id) => chooseStage((stagesOf(id).find((s) => s === currentStage(save.data.stages)) ?? stagesOf(id)[0]).id),
+  stageChapter: (id) => chooseStage((save.currentStage.chapter === id ? save.currentStage : stagesOf(id)[0]).id),
   nextLeg,
   endLegs: () => {
     sfx.uiTap();
@@ -162,7 +162,10 @@ const input = createInput({
 
 /** options: { focus: 選んでおくボタン, slide: 前の画面の部品をすべらせて消す } */
 function showScreen(name, options) {
-  if (screen === 'story' && name !== 'story') sfx.storyLine();
+  if (screen === 'story' && name !== 'story') {
+    typing = null;
+    sfx.storyLine();
+  }
   if (screen === 'clear' && name !== 'clear') sfx.leaveClear();
   hushBgm(name === 'story');
   if (name !== 'run') sfx.air(null);
@@ -248,7 +251,7 @@ function openPanel(name) {
   backTo = screen === 'over' ? 'over' : 'title';
   if (name === 'stages') {
     bankShells();
-    picking = screen === 'clear' ? picking : currentStage(save.data.stages);
+    picking = screen === 'clear' ? picking : save.currentStage;
     showPicked();
   }
   if (backTo === 'title') {
@@ -292,19 +295,19 @@ function closePanel() {
 
 /** スタートのボタン。つぎの面から、一本道で進む */
 function pressStart(options) {
-  startStage(currentStage(save.data.stages), options);
+  startStage(save.currentStage, options);
 }
 
-/** タイトルの スタート。とちゅうまで遊んでいれば、つづきからか さいしょからかを選んでもらう */
+/** タイトル・ミッション・きろくの「スタート！」は、同じ続きから遊べるようにする */
 async function pressTitle() {
   const { stages } = save.data;
-  if (screen !== 'title' || !Object.keys(stages).length) return pressStart();
+  if (screen === 'over' || !Object.keys(stages).length) return pressStart();
   sfx.uiTap();
   const name = ({ label, name: text }) => `${label} ${text}`;
   const from = await ui.ask({
     title: 'どこから あそぶ？',
     buttons: [
-      { label: 'つづきから', text: name(currentStage(stages)), kind: 'choice primary', value: 'on' },
+      { label: 'つづきから', text: name(save.currentStage), kind: 'choice primary', value: 'on' },
       { label: 'さいしょから', text: name(ROUTE[0]), kind: 'choice', value: 'first' },
     ],
     focus: 0,
@@ -334,7 +337,11 @@ function chooseMode(id) {
 // ---- お話 ----
 
 /** まだ見ていない場面の番号 */
-const unseen = () => unseenScenes(save.data.story.found, save.data.story.seen).map((s) => SCENES.indexOf(s));
+function unseen(stage, cleared = false) {
+  const { found, seen } = save.data.story;
+  const through = stage ? foundBy(0, (chapter) => reachedBoss(stage, chapter, cleared)) : found;
+  return unseenScenes(Math.min(found, through), seen).map((s) => SCENES.indexOf(s));
+}
 
 /** 場面を流してから after を呼ぶ。流す物がなければ、すぐ呼ぶ */
 function playStory(list, after) {
@@ -361,8 +368,8 @@ function playStory(list, after) {
 let afterEnd = null; // おしまいの画面から行ける所 { run, result }
 
 /** まだ見ていない場面と、also (その面の前後の お話) を流してから、次へ進む。お話が終わったら、おしまいの画面を出す */
-function tell(next, also = null) {
-  const list = [...new Set([...unseen(), also])].filter((scene) => scene !== null);
+function tell(next, also = null, memories = unseen()) {
+  const list = [...new Set([...memories, also])].filter((scene) => scene !== null);
   const ended = list.includes(SCENES.length - 1);
   playStory(list, () => {
     if (ended) showEnd(next);
@@ -381,31 +388,18 @@ function showEnd(next) {
   view.fx.confetti(0, 2, 0.6, 200);
 }
 
-let typing = null; // 出ている途中の せりふ { chars, speaker, shown, heard, time }
-
-/** せりふを 1 文字ずつ出し、2 文字に 1 回、文字の音を鳴らす */
-function typeLine(dt) {
-  if (!typing) return;
-  typing.time += dt;
-  const n = Math.min(typing.chars.length, Math.max(0, Math.floor((typing.time - TYPE.from) / TYPE.step) + 1));
-  for (; typing.shown < n; typing.shown++) {
-    if (!/[\s、。！？…「」]/u.test(typing.chars[typing.shown]) && typing.heard++ % 2 === 0) sfx.type(typing.speaker);
-  }
-  ui.typed(n);
-  if (n === typing.chars.length) typing = null;
-}
+let typing = null;
 
 /** さわられた。文字が出ている途中なら ぜんぶ出し、出おわっていれば次の行へ */
 function nextLine() {
-  if (!typing) return theater.next();
-  ui.typed(Infinity);
-  typing = null;
+  if (!typing || typing.done) return theater.next();
+  typing.finish();
 }
 
 function onStoryLine(beat, { index, line, id }) {
   const fresh = index > 0 && line === 0 ? beat.tag - 1 : -1;
   ui.line({ ...beat, tag: beat.tag ?? save.data.story.found }, fresh); // ステージの前後の お話では、いま持っている文字を出す
-  typing = { chars: [...beat.text], speaker: beat.speaker, shown: 0, heard: 0, time: 0 };
+  typing = createCaption(beat, { show: ui.typed, sound: sfx.type, calm: calmQuery.matches });
   layout();
   sfx.glide(beat.act === 'scatter'); // 風の音
   if (fresh >= 0) sfx.letter(fresh);
@@ -445,7 +439,7 @@ function startStage(stage, options) {
   picking = stage;
   const again = run?.state.stage === stage; // やり直しでは、同じ お話を くり返さない
   prepare(stage.world, stage.boss?.tricks ? stage.chapter : null); // お話のあいだに、つぎの街とボスを読んでおく
-  tell({ run: () => startRun({ ...options, stage, seed: stage.seed }) }, again ? null : openingOf(stage));
+  tell({ run: () => startRun({ ...options, stage, seed: stage.seed }) }, again ? null : openingOf(stage), unseen(stage));
 }
 
 /** ゴールしたか、ぶつかって終わった */
@@ -456,10 +450,13 @@ function finishStage(cleared) {
   const got = earned(stage, stats, cleared);
   const { fresh, reward } = save.recordStage({ id: stage.id, stars: got, score: run.state.score, missions: missionList(), doneAtStart });
   misses[stage.id] = cleared ? 0 : (misses[stage.id] ?? 0) + 1;
-  if (cleared) save.update((d) => { d.story.found = foundBy(d.story.found, (chapter) => beatBossOf(d.stages, chapter)); }); // ボスが持っていた文字
+  if (cleared) save.update((d) => {
+    d.story.found = foundBy(d.story.found, (chapter) => reachedBoss(stage, chapter, true) && beatBossOf(d.stages, chapter));
+  });
   const thanks = first ? thanksOf(stage) : null;
-  const told = unseen().length > 0 || Boolean(thanks);
-  tell({ result: () => showClear({ stage, cleared, first, stats, dist, got, fresh, reward, told }) }, thanks);
+  const memories = unseen(stage, cleared);
+  const told = memories.length > 0 || Boolean(thanks);
+  tell({ result: () => showClear({ stage, cleared, first, stats, dist, got, fresh, reward, told }) }, thanks, memories);
 }
 
 function showClear({ stage, cleared, first, stats, dist, got, fresh, reward, told }) {
@@ -986,7 +983,7 @@ const hints = {
     const next = seen ? nextLetterOf(found) : null; // お話を聞く前は、まだ何のことか分からない
     const quest = questOf(found, seen);
     const goal = next ? [quest, `${found === LETTERS.length - 1 ? 'さいごの' : 'つぎの'} もじは ${next.place}の ボスが もってるよ`] : [quest];
-    const { boss } = currentStage(save.data.stages);
+    const { boss } = save.currentStage;
     if (boss) goal.push(`さいごに ${boss.name}が でるよ`);
     if (usingPad) return ['スティックで えらんで、ボタンで けってい', ...goal];
     if (lobby.mode === 'movie') return [...goal, usingKeys ? '← → ↑ ↓ で うごかして あそべるよ' : 'さわって あそべるよ'];
@@ -1426,14 +1423,14 @@ function advance(dt) {
   else if (screen === 'pause') moving = 0;
   else if (screen === 'title') stepToy(dt);
   else if (screen === 'story') {
-    typeLine(dt);
+    typing?.step(dt);
     theater.step(dt);
   }
   wipe.step(dt);
   const running = screen === 'run' && resumeLeft <= 0 && !wipe.waiting && run.state.phase === 'run' && !run.state.boss;
   const telling = screen === 'story' && !wipe.waiting && theater.take; // お話でも、その街の音がする
   sfx.air(running ? run.state.world : telling ? theater.take.shot.world : null, telling ? 'story' : 'run');
-  view.frame(dt, { run, playground: toy, take: theater.take ?? lobby.take, moving });
+  view.frame(dt, { run, playground: toy, take: theater.take ?? lobby.take, moving, mouth: typing?.mouth });
   showHint();
   const flying = screen === 'run' ? run.state.player.gliding : lobby.mode === 'play' && toy.state.player.gliding;
   if (flying !== gliding) {
@@ -1632,7 +1629,7 @@ async function boot() {
   theater = createTheater({
     view, react, wipe, onLine: onStoryLine, prepare, worldFor: (world) => (view.ready(world) ? world : WORLDS[0].id),
     onSeen: (index) => {
-      typing = null; // とばしたとき、文字の音を残さない
+      typing?.finish(); // とばしたときも、口と文字の音を一緒に止める
       sfx.storyLine();
       sfx.glide(false);
       if (index !== null) save.update((d) => { d.story.seen = Math.max(d.story.seen, index + 1); });

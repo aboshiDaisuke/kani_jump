@@ -4,6 +4,7 @@ import { openSave, parseSave, TOP_SIZE } from '../src/save.js';
 import { DIFFICULTIES, HATS, STORAGE, UPGRADE_PRICES, WORLDS } from '../src/config.js';
 import { MISSIONS, ACTIVE_MISSIONS, refillMissions } from '../src/missions.js';
 import { newStats } from '../src/sim.js';
+import { ROUTE, isOpen, stageById } from '../src/stages.js';
 
 function memory(initial = {}) {
   const map = new Map(Object.entries(initial));
@@ -87,6 +88,62 @@ test('難しさが分かれる前の記録は ふつう のものになり、難
   save.update((d) => { d.mode = 'hard'; });
   assert.equal(openSave(storage).data.records.normal.best, 1500);
   assert.equal(openSave(storage).mode, 'hard');
+});
+
+test('前の版で街を 1 面ずつ進んだ記録でも、再開時に次の街の 1 面目を飛ばさない', () => {
+  const old = { version: 2, stages: { 'g1-1': 7, '1-1': 3, '2-1': 5, 'boss-town': 1 }, shells: 80 };
+  const storage = memory({ [STORAGE.save]: JSON.stringify(old) });
+  for (const stage of ROUTE.slice(1, 7)) {
+    const save = openSave(storage);
+    assert.equal(save.currentStage, stage);
+    assert.ok(isOpen(save.data.stages, stageById('2-1')));
+    const { fresh } = save.recordStage({ id: stage.id, stars: 1, missions: [] });
+    assert.equal(fresh, stage.id === '1-1' ? 0 : 1);
+    save.update((d) => { d.color = 'red'; }); // 設定などの保存でも続きが変わらない
+  }
+  const again = openSave(storage);
+  assert.equal(again.currentStage.label, '2-2');
+  for (const [id, stars] of Object.entries(old.stages)) assert.equal(again.data.stages[id], stars);
+});
+
+test('失敗・前の面のやり直し・ステージえらびからの先回りで、再開位置は動かない', () => {
+  const storage = memory();
+  const finish = (id, stars) => openSave(storage).recordStage({ id, stars, missions: [] });
+  for (const stage of ROUTE.slice(0, 5)) finish(stage.id, 1);
+  finish('bonus-gotanda', 0);
+  finish('g1-3', 7);
+  finish('1-1', 7);
+  assert.equal(openSave(storage).currentStage.id, 'bonus-gotanda');
+  finish('bonus-gotanda', 1);
+  finish('1-1', 0);
+  assert.equal(openSave(storage).currentStage.label, '2-1');
+  finish('1-1', 1);
+  assert.equal(openSave(storage).currentStage.label, '2-2');
+  openSave(storage).restart();
+  assert.equal(openSave(storage).currentStage, ROUTE[0]);
+  finish('g1-1', 1);
+  openSave(storage).reset();
+  assert.equal(openSave(storage).currentStage, ROUTE[0]);
+});
+
+test('全クリア後は残りの星に関係なく 1-1 から順番に進み、毎回開き直しても星を失わない', () => {
+  const stages = Object.fromEntries(ROUTE.map((s) => [s.id, s.label === '9-3' ? 1 : 7]));
+  const storage = memory({ [STORAGE.save]: JSON.stringify({ version: 2, stages }) });
+  for (const stage of ROUTE) {
+    const save = openSave(storage);
+    assert.equal(save.currentStage, stage);
+    const { reward } = save.recordStage({ id: stage.id, stars: 1, missions: [] });
+    assert.equal(reward, 0);
+  }
+  const again = openSave(storage);
+  assert.equal(again.currentStage, ROUTE[0]);
+  assert.deepEqual(again.data.stages, stages);
+});
+
+test('こわれた再開位置や、まだ行けない面の番号は、最初の未クリアの面に戻す', () => {
+  for (const routeId of ['boss-town', 'missing', 'g1-4', 3, null, {}]) {
+    assert.equal(parseSave({ stages: { 'g1-1': 1 }, routeId }).routeId, 'g1-2');
+  }
 });
 
 test('ステージの得点は入口の最高点に反映し、前の記録と難しさ別の順位は守る', () => {

@@ -215,11 +215,17 @@ export const isCleared = (records, stage) => hasStar(records, stage, 0);
 const elder = (stage) => STAGES.slice(0, stage.index).findLast((s) => s.key === stage.key);
 /** 遊ぶ順で 1 つ前の面か、同じ街の 1 つ前の面を クリアすると開く */
 export const isOpen = (records, stage) => (stage.bonus ? isCleared(records, lastOf(stage.chapter)) : stage.index === 0 || [stage, ROUTE[ROUTE.indexOf(stage) - 1], STAGES[stage.index - 1], elder(stage)].some((s) => s && isCleared(records, s)));
-/** スタートで遊ぶ面。まだ クリアしていない、いちばん手前の面 (ボーナスも、とばさない)。全部クリアしていれば、星が のこっている面 */
-export const currentStage = (records) => ROUTE.find((s) => !isCleared(records, s)) ?? ROUTE.find((s) => starsOf(records, s) < 3) ?? STAGES[0];
+/** つづきの面は、前の版で星を取っていても飛ばさない。位置が古い・不明のときは最初の未クリア、全クリアなら 1-1 */
+export const currentStage = (records, routeId) => ROUTE.find((s) => s.id === routeId || !isCleared(records, s)) ?? ROUTE[0];
 
 /** その街のボスから文字を取りかえしたか。どの面で勝ってもよいが、さいごの海だけは 5 面目 (勝つと お話が おわるので)。前の版は、ボスだけの面だった */
 export const beatBossOf = (records, chapter) => STAGES.some((s) => s.chapter === chapter && (chapter !== CHAPTERS.at(-1) || s === lastOf(chapter)) && isCleared(records, s)) || Boolean(records[`boss-${chapter}`]);
+
+/** 前の版で先の街の星を持っていても、その街に着く前に思い出や結末を流さない。 */
+export function reachedBoss(stage, chapter, cleared) {
+  const first = chapter === CHAPTERS.at(-1) ? lastOf(chapter) : STAGES.find((s) => s.chapter === chapter);
+  return stage.index > first.index || (stage.index === first.index && (cleared || Boolean(stage.bonus)));
+}
 
 /** 走りの結果で取れた星。cleared: クリアしたか */
 export const earned = (stage, stats, cleared) => (cleared ? stage.stars.reduce((sum, { stat, goal }, n) => sum | (stat === null || stats[stat] >= goal ? 1 << n : 0), 0) : 0);

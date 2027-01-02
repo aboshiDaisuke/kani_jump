@@ -1274,7 +1274,7 @@ export async function createView({ canvas, look, mode = 'auto', onProgress, onBo
     },
 
     /** 毎フレーム。場面は enter() で決まる: 'movie' | 'title' | 'run' | 'result' | 'shop' */
-    frame(real, { run, playground, take, moving = 1 }) {
+    frame(real, { run, playground, take, moving = 1, mouth }) {
       resize();
       const dt = current === 'movie' ? real * take.rate : real; // ムービーの見せ場では、時間がゆっくりになる
       clock += dt;
@@ -1337,7 +1337,7 @@ export async function createView({ canvas, look, mode = 'auto', onProgress, onBo
         moveCamera(frameSubject({ w: 2.6, h: height > 600 && camera.aspect > 1 ? 3.3 : 2.5, y: -0.1, lift: 0.35, fov: 30 }), dt, 7);
       }
       const owner = current === 'movie' ? take.owner : null;
-      kouhou.update(dt, owner, !kouhouIn, miku.body);
+      kouhou.update(dt, owner, !kouhouIn, miku.body, mouth);
       kouhouIn = Boolean(owner);
       if (current !== 'run') bubble.visible = magnet.group.visible = false;
 

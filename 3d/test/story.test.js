@@ -2,6 +2,18 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SCENES, STORY_ACTS, nextLetterOf, startWorldOf, unseenScenes, isFinished, foundBy, questOf, homeOf } from '../src/story.js';
 import { LETTERS, WORLDS } from '../src/config.js';
+import { reachedBoss, ROUTE } from '../src/stages.js';
+
+test('旧記録で先の街の星があっても、思い出は各章のボスに勝ってから。結末は 10-5 のあと', () => {
+  const through = (stage, cleared) => foundBy(0, (chapter) => reachedBoss(stage, chapter, cleared));
+  let letters = 0;
+  for (const stage of ROUTE) {
+    assert.equal(through(stage, false), letters, stage.id);
+    if (['1-1', '3-1', '5-1', '6-1', '10-5'].includes(stage.label)) letters++;
+    assert.equal(through(stage, true), letters, stage.id);
+  }
+  assert.equal(letters, 5);
+});
 
 test('はじまりと、5 文字ぶんの場面がある', () => {
   assert.equal(SCENES.length, LETTERS.length + 1);

@@ -4,9 +4,9 @@
 import { COLORS, DIFFICULTIES, HATS, ITEMS, OBSTACLES, UPGRADE_PRICES, STORAGE, WORLDS } from './config.js';
 import { refillMissions } from './missions.js';
 import { SCENES } from './story.js';
-import { STAR_REWARD, parseStages, stageById, starsOf } from './stages.js';
+import { ROUTE, STAR_REWARD, currentStage, nextStage, parseStages, stageById, starsOf } from './stages.js';
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 export const TOP_SIZE = 10;
 const QUALITIES = ['auto', 'high', 'low'];
 export const POWERS = Object.keys(ITEMS).filter((k) => ITEMS[k].kind === 'power');
@@ -44,6 +44,7 @@ export function parseSave(raw, oldBest = 0) {
     .filter((m) => isObject(m) && typeof m.id === 'string')
     .map((m) => ({ id: m.id, progress: whole(m.progress) }));
   const story = isObject(v.story) ? v.story : {};
+  const stages = parseStages(v.stages);
   const found = whole(story.found, SCENES.length - 1);
   const runs = whole(v.runs);
   const tutorialDone = flag(v.tutorialDone, false);
@@ -60,7 +61,8 @@ export function parseSave(raw, oldBest = 0) {
     mode,
     records: parseRecords(v, oldBest),
     story: { found, seen: whole(story.seen, found + 1), at: whole(story.at, WORLDS.length - 1) }, // 見つけた文字の数、見終わった場面の数、着いたことのある世界 (WORLDS の何番目か)
-    stages: parseStages(v.stages), // ステージで取った星 (stages.js)
+    stages, // ステージで取った星
+    routeId: currentStage(stages, v.routeId).id, // 「つづきから」で遊ぶ面。前の版の星とは別に残す
     bestJuggle: whole(v.bestJuggle),
     runs,
     tutorialDone,
@@ -117,6 +119,7 @@ export function openSave(storage) {
 
   return {
     get data() { return data; },
+    get currentStage() { return stageById(data.routeId); },
     /** ステージと以前の遊び方を通した最高点 (トップページと共通) */
     get best() { return best; },
     /** いま選んでいる難しさ */
@@ -189,6 +192,8 @@ export function openSave(storage) {
       updateBest(score);
       const before = starsOf(data.stages, stage);
       if (stars) data.stages = { ...data.stages, [id]: (data.stages[id] ?? 0) | stars };
+      // 別の面を遊び直しても、一本道の続きは動かさない
+      if (id === data.routeId && (stars & 1)) data.routeId = (nextStage(stage) ?? ROUTE[0]).id;
       const fresh = starsOf(data.stages, stage) - before;
       const reward = fresh * STAR_REWARD;
       Object.assign(data, { shells: data.shells + reward, runs: data.runs + 1, missions: afterRun(missions, doneAtStart) });
@@ -198,7 +203,7 @@ export function openSave(storage) {
 
     /** ステージと お話だけを、はじまりに もどす。貝がら・ぼうし・パワーアップは そのまま */
     restart() {
-      Object.assign(data, { stages: {}, story: { found: 0, seen: 0, at: 0 } });
+      Object.assign(data, { stages: {}, routeId: ROUTE[0].id, story: { found: 0, seen: 0, at: 0 } });
       store();
     },
 

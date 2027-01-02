@@ -262,15 +262,15 @@ export function createKouhou({ quality = 'high' } = {}) {
   let steps = 0; // 歩いた歩数 (ラジアン)
   let face = null; // いまの表情
   let changed = -1; // 表情が替わった時刻
+  let nodWeight = 0;
 
-  function showFace(mood, talking) {
+  function showFace(mood, speechMouth) {
     if (mood !== face) { if (face) changed = time; face = mood; }
     const [eye, mouth] = MOODS[mood] ?? MOODS.normal;
     // 表情が替わるときは、まばたきをはさむ (目が急に入れ替わって見えないように)
     const shut = time - changed < 0.11 || (eye !== 'happy' && time % 3.4 > 3.28);
     const e = EYES.indexOf(shut ? 'blink' : eye);
-    const flap = ['talk', 'open', 'talk', 'smile', 'talk', 'smile', 'open', 'smile'][Math.floor(time * 7.5) % 8];
-    const m = MOUTHS.indexOf(talking ? flap : mouth);
+    const m = MOUTHS.indexOf(speechMouth ?? mouth);
     const [ew, eh] = FACE.eyeCell;
     const [mw, mh] = FACE.mouthCell;
     uniforms.uEyeAt.value.set((e % 2) * ew, Math.floor(e / 2) * eh);
@@ -285,16 +285,19 @@ export function createKouhou({ quality = 'high' } = {}) {
       if (was !== lite) material.needsUpdate = true;
     },
     /**
-     * to: { x, z, turn 体の向き (0 = カメラの方), pose, mood, talking, walk 0..1, look 顔だけ横へ向ける (ラジアン), nod 顔を下へ (度) }
+     * to: { x, z, turn 体の向き (0 = カメラの方), pose, mood, walk 0..1, look 顔だけ横へ向ける (ラジアン), nod 顔を下へ (度) }
+     * speechMouth: せりふと同じタイミングで切り替える口。話さない行は表情に合わせる
      * body: みくちゃんの体。手でさわるときに使う
      * snap: カットの頭。前のポーズからつなげず、すぐその形にする
      */
-    update(dt, to, snap = false, body = null) {
+    update(dt, to, snap = false, body = null, speechMouth = null) {
       root.visible = Boolean(to);
       if (!to) return;
       if (snap) { time = 0.4; face = null; changed = -1; }
       time += dt;
-      const { x, z, turn = 0, pose = 'stand', mood = 'normal', talking = false, walk = 0, look = 0, nod = 0 } = to;
+      const { x, z, turn = 0, pose = 'stand', mood = 'normal', walk = 0, look = 0, nod = 0 } = to;
+      const talking = speechMouth && speechMouth !== 'smile' && speechMouth !== 'grin';
+      nodWeight = snap ? 0 : approach(nodWeight, talking ? 1 : 0, 10, dt);
       root.position.set(x, 0, z);
       root.rotation.y = turn;
       steps += dt * 9.5 * walk;
@@ -314,12 +317,12 @@ export function createKouhou({ quality = 'high' } = {}) {
         euler.set(b.now.x, b.now.y, b.now.z);
         // 息・手ふり・髪のゆれは、なめらかにつなぐ値の上から足す
         if (name === 'chest') euler.x += breath * 0.8;
-        if (name === 'head') { euler.z += Math.sin(time * 1.3) * 1.2; if (talking) euler.x += Math.sin(time * 7) * 1.6; }
+        if (name === 'head') { euler.z += Math.sin(time * 1.3) * 1.2; euler.x += Math.sin(time * 7) * 1.6 * nodWeight; }
         if (name.startsWith('hair')) { euler.x += Math.sin(time * 2.6 + side) * 2 + walk * Math.sin(steps * 2) * 4; euler.z += Math.sin(time * 2.2) * 1.5; }
         euler.set(euler.x * RAD, euler.y * RAD, euler.z * RAD);
         b.o.quaternion.copy(b.rest).multiply(q.copy(b.back).multiply(new THREE.Quaternion().setFromEuler(euler)).multiply(b.world));
       }
-      showFace(mood, talking);
+      showFace(mood, speechMouth);
       model.position.y = 0; // 足が地面につく高さへ
       root.updateMatrixWorld(true);
       model.position.y = sole - footHeight();
