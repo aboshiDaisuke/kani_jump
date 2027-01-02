@@ -331,7 +331,7 @@ const FLAT = {
 const CLEAR = { 5: 18, 6: 19, 7: 19, 8: 24, 9: 21, 10: 20, 11: 38, 12: 18, 13: 18, 14: 22 };
 /** 島へ行くロープウェー。3 台が、行ったり来たりする */
 const RAILS = {
-  11: [{ train: 'b_gondola', p: 25.7, y: 12, dir: 1, speed: 7, every: 26, at: 0 }, { train: 'b_gondola', p: 22.3, y: 12, dir: -1, speed: 7, every: 26, at: 7 }, { train: 'b_gondola', p: 25.7, y: 12, dir: 1, speed: 7, every: 26, at: 14 }],
+  11: [{ train: 'b_gondola', p: 25.7, y: 12, dir: 1, speed: 7, every: 26.5, at: 0 }, { train: 'b_gondola', p: 22.3, y: 12, dir: -1, speed: 7, every: 26.5, at: 7 }, { train: 'b_gondola', p: 25.7, y: 12, dir: 1, speed: 7, every: 26.5, at: 14 }],
 };
 
 export const beach = {

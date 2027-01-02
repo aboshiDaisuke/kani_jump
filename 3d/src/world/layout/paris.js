@@ -375,7 +375,7 @@ const ORDER = [8, 0, 7, 1, 11, 12, 10, 9, 16, 13, 8, 2, 15, 0, 14, 3, 7, 12, 16,
 /** 横切る乗り物。橋の下の船と、広場の空の熱気球 */
 const RAILS = {
   2: [{ train: 'pa_bateau', p: 15.4, y: -2.75, dir: 1, speed: 4, every: 46, at: 16 }],
-  5: [{ train: 'pa_balloon', p: 24, y: 13, dir: 1, speed: 2.4, every: 70, at: 32 }],
+  5: [{ train: 'pa_balloon', p: 24, y: 13, dir: 1, speed: 2.4, every: 77, at: 32 }],
 };
 
 export const paris = {

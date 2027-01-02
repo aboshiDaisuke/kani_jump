@@ -130,7 +130,7 @@ for (const color of ['pink', 'yellow', 'red']) {
 }
 
 test('貝がらの道: ボスの手前や技の切り替えで短くなった列も、出た分を取りきれば数える', () => {
-  for (const [id, lines] of [['4-2', 5], ['n1-1', 6]]) {
+  for (const [id, lines] of [['4-2', 5], ['n1-1', 7]]) {
     const stage = stageById(id);
     const { s, events } = play(stage, 'pink', { charms: true });
     assert.equal(s.phase, 'cleared');
@@ -336,6 +336,41 @@ test('1 つの街の 5 面とボーナスを おわらせてから、つぎの�
   // 前の版の、ボスだけの面で勝った記録も のこる
   assert.deepEqual(parseStages({ 'boss-gotanda': 3 }), { 'boss-gotanda': 3 });
   assert.ok(beatBossOf({ 'boss-gotanda': 1 }, 'gotanda') && beatBossOf({ 'g1-1': 1 }, 'gotanda') && !beatBossOf({ '1-1': 1 }, 'gotanda'));
+});
+
+test('通常面の道中は、速さと間隔を除いても最初の 8 列までに別の並びになる', () => {
+  const roads = new Map();
+  for (const stage of STAGES) {
+    const run = createRun({ seed: stage.seed, stage, charms: true });
+    const rows = new Map();
+    while (rows.size < 8 && !run.state.boss && run.state.time < 100) {
+      run.state.safe = 1e9;
+      run.step(DT);
+      for (const o of run.state.obstacles) {
+        if (o.home >= stage.length) continue;
+        if (!rows.has(o.home)) rows.set(o.home, ['', '', '']);
+        rows.get(o.home)[o.lane] = o.kind;
+      }
+    }
+    const road = [...rows.values()].slice(0, 8).map((r) => r.join(','));
+    assert.ok(road.length, stage.label);
+    for (const [label, other] of roads) {
+      const n = Math.min(road.length, other.length);
+      assert.notDeepEqual(road.slice(0, n), other.slice(0, n), `${label} と ${stage.label}`);
+    }
+    roads.set(stage.label, road);
+  }
+});
+
+test('1-3 は最初に横へ動くだけでは、おまもりがあってもボスまで届かない', () => {
+  const stage = stageById('g1-3');
+  for (const actions of [['left'], [], ['right']]) {
+    const run = createRun({ seed: stage.seed, stage, charms: true });
+    while (run.state.phase === 'ready') run.step(DT);
+    run.step(DT, { actions });
+    while (run.state.phase === 'run' && !run.state.boss && run.state.time < 60) run.step(DT);
+    assert.equal(run.state.phase, 'down', actions[0] ?? '中央');
+  }
 });
 
 test('おまもりは貝がら 1 つと入れかわるだけで、面の並びを変えない', () => {

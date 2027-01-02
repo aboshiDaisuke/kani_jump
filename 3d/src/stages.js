@@ -30,7 +30,7 @@ const target = ([stat, goal]) => ({ stat, goal, icon: TARGETS[stat].icon, text: 
 const GOTANDA = [
   { name: 'とうきょうの あさ', length: 270, deck: 'easy', tier: 0, focus: '', seed: 2, targets: [['gathered', 20], ['lines', 1]] },
   { name: 'かいさつ ぴょん', length: 270, deck: 'easy', tier: 0, focus: 'Ll', seed: 4, targets: [['gathered', 20], ['nearMiss', 1]] },
-  { name: 'スーツねこと ごあいさつ', length: 300, deck: 'easy', tier: 1, focus: 'Cc', seed: 5, targets: [['stomps', 2], ['gathered', 25]] },
+  { name: 'スーツねこと ごあいさつ', length: 300, deck: 'easy', tier: 1, focus: 'Cc', seed: 127, targets: [['stomps', 2], ['gathered', 25]] },
   { name: 'タクシーが くるよ', length: 300, deck: 'tier', tier: 1, focus: 'Mm', seed: 6, targets: [['nearMiss', 1], ['gathered', 25]] },
   { name: 'ゆうやけ めぐろがわ', length: 300, deck: 'easy', tier: 1, focus: '', dusk: true, seed: 4, targets: [['gathered', 30], ['lines', 2]] },
 ];
@@ -48,7 +48,7 @@ const BEACH_TO_SNOW = [
   { name: 'ロボットの ぎょうれつ', length: 510, deck: 'tier', tier: 1, focus: 'Cc', seed: 63, targets: [['stomps', 5], ['bestChain', 2]] },
   { name: 'ゆうぐれの かえりみち', length: 540, deck: 'tier', tier: 2, focus: '', dusk: true, seed: 25, targets: [['gathered', 60], ['bestMultiplier', 2]] },
   // よるの おまつり
-  { name: 'ちょうちんの みち', length: 540, deck: 'tier', tier: 2, focus: 'Bb', seed: 48, targets: [['gathered', 60], ['lines', 4]] },
+  { name: 'ちょうちんの みち', length: 540, deck: 'tier', tier: 2, focus: 'Bb', seed: 72, targets: [['gathered', 60], ['lines', 4]] },
   { name: 'たいこを とびこえろ', length: 570, deck: 'tier', tier: 2, focus: 'Ll', seed: 28, targets: [['nearMiss', 3], ['bestMultiplier', 2]] },
   { name: 'おばけ ふみふみ', length: 600, deck: 'tier', tier: 2, focus: 'Cc', seed: 48, targets: [['stomps', 8], ['bestChain', 3]] },
   { name: 'コウモリの よる', length: 630, deck: 'tier', tier: 2, focus: 'Ff', seed: 36, targets: [['gathered', 70], ['nearMiss', 3]] },
@@ -58,7 +58,7 @@ const BEACH_TO_SNOW = [
   { name: 'ころがる ゆきだま', length: 690, deck: 'tier', tier: 3, focus: 'Mm', seed: 56, targets: [['nearMiss', 4], ['lines', 5]] },
   { name: 'つららの トンネル', length: 720, deck: 'tier', tier: 3, focus: 'BbW', seed: 55, targets: [['gathered', 85], ['bestMultiplier', 3]] },
   { name: 'シマエナガの むれ', length: 750, deck: 'tier', tier: 4, focus: 'Ff', seed: 17, targets: [['nearMiss', 5], ['gathered', 75]] },
-  { name: 'さいごの ぼうけん', length: 780, deck: 'tier', tier: 4, focus: '', dusk: true, seed: 2, targets: [['stomps', 7], ['bestMultiplier', 3]] },
+  { name: 'ゆうやけの ゆきみち', length: 780, deck: 'tier', tier: 4, focus: '', dusk: true, seed: 2, targets: [['stomps', 7], ['bestMultiplier', 3]] },
 ];
 
 const KYOTO = [
@@ -69,39 +69,39 @@ const KYOTO = [
   { name: 'ゆうやけ ごじゅうのとう', length: 540, deck: 'tier', tier: 2, focus: '', dusk: true, seed: 14, targets: [['gathered', 60], ['bestMultiplier', 2]] },
 ];
 const PARIS = [
-  { name: 'ボンジュール！ パリ', length: 780, deck: 'tier', tier: 3, focus: '', seed: 16, targets: [['gathered', 80], ['lines', 5]] },
+  { name: 'ボンジュール！ パリ', length: 780, deck: 'tier', tier: 3, focus: '', seed: 71, targets: [['gathered', 80], ['lines', 5]] },
   { name: 'パンやさんの かど', length: 780, deck: 'tier', tier: 3, focus: 'Ll', seed: 32, targets: [['nearMiss', 4], ['gathered', 75]] },
   { name: 'カフェの ひるさがり', length: 780, deck: 'tier', tier: 3, focus: 'W', seed: 16, targets: [['lines', 5], ['bestMultiplier', 3]] },
   { name: 'おしゃれな なかまたち', length: 780, deck: 'tier', tier: 4, focus: 'Cc', seed: 18, targets: [['stomps', 7], ['bestChain', 3]] },
-  { name: 'エッフェルとうの ゆうぐれ', length: 780, deck: 'tier', tier: 4, focus: '', dusk: true, seed: 2, targets: [['gathered', 85], ['nearMiss', 4]] },
+  { name: 'エッフェルとうの ゆうぐれ', length: 780, deck: 'tier', tier: 4, focus: '', dusk: true, seed: 113, targets: [['gathered', 85], ['nearMiss', 4]] },
 ];
 const NEWYORK = [
   { name: 'ネオンの おおどおり', length: 810, deck: 'tier', tier: 3, focus: '', seed: 16, targets: [['gathered', 85], ['lines', 5]] },
   { name: 'きいろい タクシー', length: 810, deck: 'tier', tier: 4, focus: 'Mm', seed: 18, targets: [['nearMiss', 5], ['gathered', 80]] },
-  { name: 'まてんろうの たにま', length: 810, deck: 'tier', tier: 4, focus: 'W', seed: 42, targets: [['lines', 5], ['bestMultiplier', 3]] },
+  { name: 'まてんろうの たにま', length: 810, deck: 'tier', tier: 4, focus: 'W', seed: 81, targets: [['lines', 5], ['bestMultiplier', 3]] },
   { name: 'おおきな はしを わたれ', length: 810, deck: 'tier', tier: 4, focus: 'Bb', seed: 15, targets: [['nearMiss', 5], ['gathered', 80]] },
   { name: 'ねむらない まち', length: 810, deck: 'tier', tier: 4, focus: 'Ff', dusk: true, seed: 33, targets: [['stomps', 6], ['gathered', 85]] },
 ];
 const CYBER = [
-  { name: 'でんのうせかいへ ようこそ', length: 840, deck: 'tier', tier: 4, focus: '', seed: 2, targets: [['gathered', 90], ['lines', 5]] },
-  { name: 'レーザーを くぐれ', length: 840, deck: 'tier', tier: 4, focus: 'Bb', seed: 15, targets: [['nearMiss', 5], ['gathered', 85]] },
+  { name: 'でんのうせかいへ ようこそ', length: 840, deck: 'tier', tier: 4, focus: '', seed: 74, targets: [['gathered', 90], ['lines', 5]] },
+  { name: 'レーザーを くぐれ', length: 840, deck: 'tier', tier: 4, focus: 'Bb', seed: 142, targets: [['nearMiss', 5], ['gathered', 85]] },
   { name: 'バグを ふみふみ', length: 840, deck: 'tier', tier: 4, focus: 'Cc', seed: 48, targets: [['stomps', 8], ['bestChain', 3]] },
   { name: 'データの はやせ', length: 840, deck: 'tier', tier: 4, focus: 'Mm', seed: 11, targets: [['lines', 6], ['bestMultiplier', 3]] },
   { name: 'ファイアウォール とっぱ', length: 840, deck: 'tier', tier: 4, focus: 'W', dusk: true, seed: 42, targets: [['nearMiss', 6], ['gathered', 90]] },
 ];
 /** 旅の終わりの海 */
 const HOME = [
-  { name: 'なつかしい なみの おと', length: 870, deck: 'tier', tier: 4, focus: '', seed: 2, targets: [['gathered', 90], ['lines', 6]] },
+  { name: 'なつかしい なみの おと', length: 870, deck: 'tier', tier: 4, focus: '', seed: 77, targets: [['gathered', 90], ['lines', 6]] },
   { name: 'かいがらの たからもの', length: 870, deck: 'tier', tier: 4, focus: 'Ll', seed: 34, targets: [['gathered', 100], ['lines', 6]] },
-  { name: 'なかまと かけっこ', length: 870, deck: 'tier', tier: 4, focus: 'Cc', seed: 48, targets: [['stomps', 8], ['bestChain', 3]] },
+  { name: 'なかまと かけっこ', length: 870, deck: 'tier', tier: 4, focus: 'Cc', seed: 110, targets: [['stomps', 8], ['bestChain', 3]] },
   { name: 'カモメと きょうそう', length: 900, deck: 'tier', tier: 4, focus: 'Ff', seed: 89, targets: [['nearMiss', 6], ['bestMultiplier', 3]] },
-  { name: 'おかえり、みくちゃん', length: 900, deck: 'tier', tier: 4, focus: '', dusk: true, seed: 2, targets: [['gathered', 100], ['bestMultiplier', 3]] },
+  { name: 'おかえり、みくちゃん', length: 900, deck: 'tier', tier: 4, focus: '', dusk: true, seed: 84, targets: [['gathered', 100], ['bestMultiplier', 3]] },
 ];
 
 /**
  * 遊ぶ順。from: その key の何面目から始まるか。key: 記録に使う面の名前の頭 (いちど決めたら変えない。並びが変わっても、取った星がなくならない)
  * chapters: ステージえらびの見出し。ふつうは世界と同じで、home だけは 海の 2 回目
- * t: 速さと すき間の決まる むずかしさ。0 = はじめの いっぽ、1 = さいごの ぼうけん
+ * t: 速さと すき間の決まる むずかしさ。0 = はじめの いっぽ、1 = ゆうやけの ゆきみち
  */
 const COURSES = [
   { key: 'g', chapters: ['gotanda'], rows: GOTANDA, t: (i) => -0.16 + 0.03 * i },
@@ -177,11 +177,17 @@ const baseOf = (chapter) => {
   const { index, key, world, seed, difficulty } = lastOf(chapter);
   return { index, key, chapter, world, seed, dusk: false, difficulty: { ...difficulty, focus: '' } };
 };
+// 5 面目の変更でボーナスの並びが変わらないよう、別に決める。
+// どの色でも 1 レーンだけでは星 3 にならず、貝や障害物を追えば届く並び。
+const BONUS_SEEDS = {
+  gotanda: 4, beach: 5, town: 20, kyoto: 140, festival: 76,
+  snow: 193, paris: 329, newyork: 144, cyber: 130, home: 301,
+};
 const bonusOf = (chapter) => {
   const { bonus, name } = EXTRAS[chapter];
   const base = baseOf(chapter);
   return {
-    ...base, id: `bonus-${chapter}`, label: 'ボーナス', name, bonus, length: 420,
+    ...base, id: `bonus-${chapter}`, label: 'ボーナス', name, bonus, seed: BONUS_SEEDS[chapter], length: 420,
     stars: starsFor('ゴールする', bonus === 'fever' ? [['smashes', 10], ['smashes', 16]] : [['gathered', 40], ['gathered', 70]]),
     difficulty: { ...base.difficulty, charms: 0, ...(bonus === 'fever' ? { gap: [0.25, 0.15], streak: 99 } : {}) },
   };

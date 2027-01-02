@@ -270,8 +270,8 @@ const VARIANTS = [
 const ORDER = [16, 0, 9, 8, 1, 7, 14, 11, 2, 15, 12, 13, 17, 16, 9, 5, 10, 8, 4, 14, 7, 12, 3, 17, 11, 6, 10, 15];
 /** 動く物。クジラは道の上で少し止まって、また泳いでいく */
 const RAILS = {
-  4: [{ train: 'cy_whale', p: 15, y: 15.2, dir: 1, speed: 13, every: 19, at: 5, wait: 5 }],
-  10: [{ train: 'cy_fly', p: 12.4, y: 10.6, dir: 1, speed: 12, every: 11, at: 0 }],
+  4: [{ train: 'cy_whale', p: 15, y: 15.2, dir: 1, speed: 13, every: 22.5, at: 5, wait: 5 }],
+  10: [{ train: 'cy_fly', p: 12.4, y: 10.6, dir: 1, speed: 12, every: 15.5, at: 0 }],
   13: [{ train: 'cy_train', p: 13, y: 7.4, dir: 1, speed: 15, every: 12.4, at: 0 }],
 };
 

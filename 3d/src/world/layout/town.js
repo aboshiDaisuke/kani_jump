@@ -70,8 +70,8 @@ function towers(b, list) {
   for (const [side, p, x, c, sy = 1] of list) b.put('t_tower', side * x, p, { rot: facing(side), y: 0, shadow: false, tint: PAINT[c], sy });
 }
 /** 道ぞいに 建物を置く。[名前, 側, 真ん中の道のり, 正面の x, 地面からの高さ, 色] */
-function row(b, list) {
-  for (const [n, side, p, x = FRONT, y = 0.13, c = null] of list) b.put(`t_${n}`, side * x, p, { rot: facing(side), y, shadow: false, tint: c });
+function row(b, list, scale = 1) {
+  for (const [n, side, p, x = FRONT, y = 0.13, c = null] of list) b.put(`t_${n}`, side * x, p, { rot: facing(side), y, scale, shadow: false, tint: c });
 }
 const EMPTY = [null, null, null, null, null];
 
@@ -143,15 +143,17 @@ const VARIANTS = [
   },
   // 4 ふみきりと、小さな駅。のりばの電車は、みくちゃんが近づくと出発して、まがって道を横切る (下の RAILS)
   (b) => {
-    street(b, { left: EMPTY, right: ['cafe', 'fish', null, null, 'dango'], pole: 't_pole2', leftLamp: 27.6 });
+    street(b, { left: EMPTY, right: ['cafe', 'fish', null, null, null], pole: 't_pole2', leftLamp: 27.6 });
     b.put('t_track', 0, 0, { y: 0.02, shadow: false });
     b.put('t_platform', -10.75, 6.5, { rot: -90, y: 0.1, scale: 0.8 });
     b.put('t_xgate', 0, 12.0, { y: 0.02, shadow: false });
     b.put('t_signal', 5.5, 12.6, { y: 0.13, scale: 1.35 });
     b.put('t_signal', -5.5, 20.2, { rot: 180, y: 0.13, scale: 1.35 });
-    row(b, [['eki', -1, 24.6, 7.8], ['bld1', 1, 22, 7.0]]);
+    row(b, [['eki', -1, 24.6, 7.8]]);
+    // 架線の柱 (18.4 m) から通りの端までに、ひさしもふくめて 2 軒を収める
+    row(b, [['bld1', 1, 21.3, 7.0], ['dango', 1, 27]], 0.86);
     behind(b, [[1, -1, 6, 21], [3, -1, 17, 20], [4, 1, 4], [2, 1, 9.5, 24], [2, 1, 27]]);
-    towers(b, [[-1, 25, 30, 3], [1, 14, 44, 0, 0.8]]);
+    towers(b, [[-1, 25, 30, 3], [1, 8, 44, 0, 0.8]]);
     b.put('t_tree', -13.6, 17.6, { scale: 1.3, shadow: false });
     b.put('t_mirror', 4.7, 19.2, { rot: -40 });
     b.put('t_post', -5.0, 22.2, { rot: 90 });
@@ -276,7 +278,7 @@ const VARIANTS = [
     b.put('t_arcname', 0, 3.9, { y: 0, shadow: false });
     for (const p of [4, 11]) b.put('t_arcade', 0, p, { y: 0.1, shadow: false });
     b.put('t_cinema', -7.3, 24, { rot: 90, y: 0.13 });
-    row(b, [['bld2', 1, 21.6, 7.0], ['ie2', 1, 28.2, 6.75, 0.13, [1, 0.9, 0.7]]]);
+    row(b, [['bld2', 1, 21.33, 7.0], ['ie2', 1, 27.29, 6.75, 0.13, [1, 0.9, 0.7]]], 0.89);
     behind(b, [[3, -1, 5], [2, 1, 6], [1, 1, 16], [3, -1, 14, 30]]);
     towers(b, [[1, 27, 30, 2], [-1, 27, 32, 5, 0.9]]);
     b.put('t_planter', 4.75, 9.4, { rot: 90 });
@@ -324,7 +326,7 @@ const VARIANTS = [
   // 14 駅前のビル街。デパートの アドバルーンと、つき出した看板
   (b) => {
     street(b, { left: EMPTY, right: EMPTY });
-    row(b, [['bld3', -1, 3.4, 7.0], ['bld4', -1, 12.4, 7.0], ['bld1', -1, 21.4, 7.0], ['bld2', -1, 27, 7.0, 0.13, [1, 0.92, 0.84]]]);
+    row(b, [['bld3', -1, 2.68, 7.0], ['bld4', -1, 10.89, 7.0], ['bld1', -1, 19.6, 7.0], ['bld2', -1, 26.34, 7.0, 0.13, [1, 0.92, 0.84]]], 0.98);
     row(b, [['bld2', 1, 4.0, 7.0], ['bld1', 1, 11.4, 7.0, 0.13, [1, 0.98, 0.7]], ['bld3', 1, 18.6, 7.0, 0.13, [0.96, 0.9, 1]]]);
     row(b, [['bread', 1, 25.4, 6.75]]);
     towers(b, [[-1, 5, 22, 1], [1, 9, 24, 0], [-1, 25, 26, 2, 0.8], [1, 27, 24, 3, 1.1]]);
@@ -363,8 +365,8 @@ const TRACK = [[-8, 0.4], [-8, 10], ...Array.from({ length: 12 }, (_, k) => { co
 const RAILS = {
   4: [{ train: 't_tram', path: TRACK, from: 5.8, gap: 71, pace: 0.75, scale: 0.9, y: 0.3, road: 0.05 }],
   8: [
-    { train: 't_boat', p: 18.2, y: -2.6, dir: 1, speed: 2.6, every: 14, at: 5 },
-    { train: 't_boat', p: 12.4, y: -2.6, dir: -1, speed: 2.2, every: 16, at: 9 },
+    { train: 't_boat', p: 18.2, y: -2.6, dir: 1, speed: 2.6, every: 71, at: 26 },
+    { train: 't_boat', p: 12.4, y: -2.6, dir: -1, speed: 2.2, every: 84, at: 16 },
   ],
 };
 

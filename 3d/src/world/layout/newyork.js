@@ -36,8 +36,8 @@ function base(b, { river = false, across = null, dig = null, green = null, xs = 
 }
 
 /** 建物を並べる。[名前, 側 (-1 左 / 1 右), 真ん中の道のり, 正面の x] */
-function row(b, list) {
-  for (const [n, side, p, x = FRONT] of list) b.put(`ny_${n}`, side * x, p, { rot: facing(side), y: 0.13, shadow: false });
+function row(b, list, scale = 1) {
+  for (const [n, side, p, x = FRONT] of list) b.put(`ny_${n}`, side * x, p, { rot: facing(side), y: 0.13, scale, shadow: false });
 }
 
 const ENDS = [2.4, 27.6]; // どのチャンクでも同じ所に立てる。継ぎ目で地面の明るさがそろう
@@ -122,10 +122,14 @@ const VARIANTS = [
   // 3 高架の駅。上を電車が走り、道のわきへ階段が下りる
   (b) => {
     base(b, { across: 26 });
-    row(b, [['deco1', -1, 5], ['hotel', -1, 25], ['deco2', 1, 5], ['florist', 1, 23.4], ['brick4', 1, 28], ['tall1', -1, 24, 24], ['tall2', 1, 3, 25], ['tall1', 1, 25, 24]]);
+    // ホームは左右とも手前側にある。階段と線路の幅を空ける。
+    row(b, [['deco1', -1, 4.7], ['deco2', 1, 4.7]], 0.88);
+    row(b, [['hotel', -1, 24.7]]);
+    row(b, [['florist', 1, 21.8], ['brick4', 1, 27.4]], 0.92);
+    row(b, [['tall1', -1, 26.5, 24], ['tall2', 1, 2, 25], ['tall1', 1, 26.5, 24]]);
     b.put('ny_el', 0, 15, { y: 0, shadow: false });
     b.put('ny_stairs', 7.0, 10.9, { y: 0.13, shadow: false });
-    b.put('ny_stairs', -7.0, 19.1, { rot: 180, y: 0.13, shadow: false });
+    b.put('ny_stairs', -7.0, 10.9, { rot: 180, y: 0.13, shadow: false });
     lamps(b, ENDS);
     b.put('ny_signal', 4.5, 28.4, { rot: -90, shadow: false });
     b.put('ny_planter', -4.8, 6.6, { rot: 90 });
@@ -203,7 +207,9 @@ const VARIANTS = [
   // 8 市場の通り。青果・花・魚と、屋上の広告塔
   (b) => {
     base(b, { across: 14.8 });
-    row(b, [['grocer', -1, 4.6], ['fish', -1, 12.1], ['brick4', -1, 20.4], ['deli', -1, 26.4, 7.6], ['florist', 1, 3.1], ['deli', 1, 10.6], ['grocer', 1, 21.2], ['fish', 1, 27.8], ['brick1', 1, 14, 17.6], ['tall1', -1, 8, 26], ['tall2', 1, 24, 27]]);
+    row(b, [['grocer', -1, 4.63], ['fish', -1, 12.36], ['brick4', -1, 18.16], ['deli', -1, 25.37, 7.6]], 0.94);
+    row(b, [['florist', 1, 3.11], ['deli', 1, 10.58], ['grocer', 1, 19.42], ['fish', 1, 26.89]], 0.91);
+    row(b, [['brick1', 1, 14, 17.6], ['tall1', -1, 8, 26], ['tall2', 1, 24, 27]]);
     lamps(b, ENDS);
     b.put('ny_crates', -6.2, 4.6, { rot: 90 });
     b.put('ny_crates', -6.2, 7.6, { rot: 90 });
@@ -302,7 +308,9 @@ const VARIANTS = [
   // 13 食べもの横丁。食堂が向かい合い、屋台がならぶ
   (b) => {
     base(b, { across: 16 });
-    row(b, [['deli', -1, 3.8], ['diner', -1, 12.6], ['fish', -1, 20.8], ['china4', -1, 26.9], ['diner', 1, 5], ['deli', 1, 13.8], ['china3', 1, 21.6], ['china2', 1, 28], ['brick1', -1, 12, 17.6], ['tall1', 1, 6, 26], ['tall2', -1, 24, 27]]);
+    row(b, [['deli', -1, 4.38], ['diner', -1, 13.22], ['fish', -1, 20.71], ['china4', -1, 26.84]], 0.9);
+    row(b, [['diner', 1, 4.38], ['deli', 1, 12.94], ['china3', 1, 21.05], ['china2', 1, 27.46]], 0.87);
+    row(b, [['brick1', -1, 12, 17.6], ['tall1', 1, 6, 26], ['tall2', -1, 24, 27]]);
     lamps(b, ENDS);
     b.put('ny_string', 0, 9, { y: 0.4, shadow: false });
     b.put('ny_string', 0, 21.4, { y: 0.4, shadow: false });
@@ -319,7 +327,9 @@ const VARIANTS = [
   // 14 花と本の並木道
   (b) => {
     base(b);
-    row(b, [['florist', -1, 3], ['brick2', -1, 11], ['florist', -1, 19], ['brick4', -1, 24.5], ['brick3', -1, 28.5, 7.6], ['brick4', 1, 2.5], ['florist', 1, 8], ['brick2', 1, 16], ['brick1', 1, 26], ['tall2', -1, 12, 25], ['tall1', 1, 24, 25]]);
+    row(b, [['florist', -1, 2.89], ['brick2', -1, 10.24], ['florist', -1, 17.59], ['brick4', -1, 22.82], ['brick3', -1, 27.58, 7.6]], 0.85);
+    row(b, [['brick4', 1, 2.56], ['florist', 1, 8.05], ['brick2', 1, 15.77], ['brick1', 1, 25.22]], 0.89);
+    row(b, [['tall2', -1, 12, 25], ['tall1', 1, 24, 25]]);
     lamps(b, ENDS);
     for (const [x, p] of [[-5.2, 7], [-5.2, 14.4], [-5.2, 22.6], [5.2, 5], [5.2, 12.4], [5.2, 20.4]]) b.put('ny_tree1', x, p, { rot: p * 47 });
     b.put('ny_buckets', -6.2, 3.6, { rot: 90 });
@@ -335,7 +345,9 @@ const VARIANTS = [
   // 15 工事中の通り。湯気の筒と、積んだ荷物
   (b) => {
     base(b);
-    row(b, [['ware2', -1, 5.6, 7.8], ['brick1', -1, 16.4], ['deco2', -1, 26.4, 8.6], ['deco1', 1, 5], ['ware3', 1, 14.6, 7.8], ['brick2', 1, 24.6], ['tall1', -1, 10, 26], ['tall2', 1, 14, 26]]);
+    row(b, [['ware2', -1, 5.3, 7.8], ['brick1', -1, 15.45], ['deco2', -1, 25.2, 8.6]], 0.91);
+    row(b, [['deco1', 1, 5.2], ['ware3', 1, 14.95, 7.8], ['brick2', 1, 24.7]], 0.97);
+    row(b, [['tall1', -1, 10, 26], ['tall2', 1, 14, 26]]);
     lamps(b, ENDS);
     for (const [s, p] of [[-1, 7], [1, 11.2], [-1, 14.2], [1, 20.6]]) b.put('ny_steam', s * 4.8, p);
     b.put('ny_van', 6.0, 6.8, { rot: 180, y: 0.13 });
@@ -369,7 +381,7 @@ const ORDER = [10, 0, 1, 4, 14, 13, 5, 15, 2, 8, 6, 12, 7, 1, 0, 10, 15, 3, 14, 
 /** 横切る乗り物。高架の電車・橋の下の船・港の空の飛行船 */
 const RAILS = {
   2: [{ train: 'ny_watertaxi', p: 13.2, y: -2.75, dir: 1, speed: 5, every: 38, at: 12 }],
-  3: [{ train: 'ny_train', p: 16.4, y: 7.12, dir: 1, speed: 13, every: 12, at: 1 }, { train: 'ny_train', p: 13.6, y: 7.12, dir: -1, speed: 9, every: 15, at: 4, wait: 1.6 }],
+  3: [{ train: 'ny_train', p: 16.4, y: 7.12, dir: 1, speed: 13, every: 14.5, at: 1 }, { train: 'ny_train', p: 13.6, y: 7.12, dir: -1, speed: 9, every: 25.5, at: 4, wait: 1.6 }],
   11: [{ train: 'ny_blimp', p: 24, y: 23, dir: 1, speed: 5, every: 40, at: 12 }],
 };
 

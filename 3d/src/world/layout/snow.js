@@ -419,7 +419,7 @@ const ORDER = [
 /** 動く物。ゴンドラは 20 m おきの列で、1 台ぶん (20 m) 進むと はじめに もどる */
 const RAILS = {
   4: [{ train: 's_gondola1', p: 17.6, y: 13.2, dir: 1, speed: 3.2, every: 6.25, at: 0 }, { train: 's_gondola2', p: 22.4, y: 13.2, dir: -1, speed: 3.2, every: 6.25, at: 2 }],
-  5: [{ train: 's_train', p: 19.5, y: 7.05, dir: 1, speed: 9, every: 21, at: 6, wait: 1.5 }],
+  5: [{ train: 's_train', p: 19.5, y: 7.05, dir: 1, speed: 9, every: 25.5, at: 6, wait: 1.5 }],
 };
 
 /** まわりを照らす光は 1 つの景色に 14 個まで。弱い物から へらす (光って見える玉は残る) */

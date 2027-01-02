@@ -177,8 +177,8 @@ const VARIANTS = [
 const ORDER = [0, 1, 3, 4, 5, 6, 2, 7, 8, 0, 9, 5, 6, 8, 7, 9];
 /** 線路。z = チャンクの中の道のり、dir = 走る向き (x)、wait = 駅で止まる秒数 */
 const RAILS = {
-  1: [{ train: 'go_train_loop', p: 16.55, y: 7.1, dir: 1, speed: 13, every: 9.5, at: 0 }, { train: 'go_train_loop', p: 13.45, y: 7.1, dir: -1, speed: 13, every: 9.5, at: 4.4 }],
-  3: [{ train: 'go_train_ikegami', p: 14.1, y: 12.7, dir: 1, speed: 9, every: 12, at: 2, wait: 1.6 }],
+  1: [{ train: 'go_train_loop', p: 16.55, y: 7.1, dir: 1, speed: 13, every: 14.5, at: 0 }, { train: 'go_train_loop', p: 13.45, y: 7.1, dir: -1, speed: 13, every: 14.5, at: 4.4 }],
+  3: [{ train: 'go_train_ikegami', p: 14.1, y: 12.7, dir: 1, speed: 9, every: 25.5, at: 2, wait: 1.6 }],
 };
 
 export const gotanda = {

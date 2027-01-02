@@ -539,6 +539,21 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
 
   // ---- 物を置く ----
 
+  /** 提灯と宝は、取り逃しても最後に拾ったレーンに戻さない。先に並べる分も続けて同じレーンには置かない。 */
+  function arrangeTokens(b) {
+    let previous = b.lastTokenLane;
+    const side = (b.hp + stage.seed) % 2 ? 0 : 2;
+    for (const item of s.items) {
+      if (item.kind !== 'yarn' || item.state !== 'on' || item.d <= s.travel) continue;
+      if (item.d - s.travel > b.gap) { // ボスがまだ落としていない分だけ、もとの貝がらの道を優先して並べる
+        item.slotLane ??= item.lane;
+        item.lane = [item.slotLane, 1, side, 2 - side].find((lane) => lane !== b.lastTokenLane && lane !== previous);
+        item.x = LANES[item.lane];
+      }
+      previous = item.lane;
+    }
+  }
+
   function place(t) {
     // れんしゅうは、道の長さに数えない
     if (s.phase !== 'tutorial' && (t.d > courseEnd() - (t.obstacle ? GOAL_CLEAR : 3) || (t.obstacle && t.d > s.treat))) return false;
@@ -549,6 +564,7 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
       });
     } else {
       s.items.push({ ...base, kind: t.item, letter: t.letter ?? null, y: (t.item === 'yarn' && BOSS_WAYS[s.boss?.by]?.y) || t.y, group: t.group ?? null, pulled: false });
+      if (t.item === 'yarn' && s.boss?.hp && !BOSS_WAYS[s.boss.by].throws) arrangeTokens(s.boss);
     }
     return true;
   }
@@ -899,7 +915,10 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
       const { throws, daze } = BOSS_WAYS[s.boss.by];
       if (!throws) {
         emit('bossToken', { x: item.x, y: item.y, d: item.d });
+        s.boss.lastTokenLane = item.lane;
         hurtBoss(s.boss, daze);
+        if (s.boss.hp) arrangeTokens(s.boss);
+        else if (s.boss.leaving) s.items = s.items.filter((i) => i.kind !== 'yarn');
         return;
       }
       s.boss.flying.push(BOSS.fly);
