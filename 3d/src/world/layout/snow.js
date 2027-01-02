@@ -272,11 +272,9 @@ const VARIANTS = [
     b.put('s_toro', -5.8, 24.8);
     candles(b, 1, [21.8, 27]);
   },
-  // 10 きつねの神社
+  // 10 きつねの神社。雪の街に鳥居は立てない
   (b) => {
     base(b, { clear: (x, p) => x < -6 && p > 8 && p < 24 });
-    b.put('s_bigtorii', 0, 4, { y: 0, shadow: false });
-    for (let i = 0; i < 5; i++) b.put('s_torii', -6.3 - i * 1.6, 16, { rot: 90, y: 0.3 + i * 0.02 });
     b.put('s_shrine', -15.4, 16, { rot: 90, y: 0.35 });
     b.put('s_fox', -5.9, 13.4, { rot: 74 });
     b.put('s_fox', -5.9, 18.6, { rot: 106 });
