@@ -1,9 +1,9 @@
-// ステージの前後の みじかい お話。どの面も、その街に立つと、こうほうちゃんの おつかいを思い出してから走り出す。ことばだけを置く (見せ方は scenes.js)。
+// ステージの前の みじかい お話。どの面も、その街に立つと、こうほうちゃんの おつかいを思い出してから走り出す。ことばだけを置く (見せ方は scenes.js)。
 // 五反田の 1 面だけは、お話の はじまり (story.js の SCENES の 0) がその役をする。
 
 /** おつかいの id (stage.visit) → [こうほうちゃんの おつかい, みくちゃんの へんじ] */
 const ERRANDS = {
-  // それぞれの街の 1 面目。すませると、なまえを すこし おもいだす
+  // それぞれの街の 1 面目。すませると、もじか おもいでが 1 つ もどる
   '1-1': ['うみで、きれいな かいがらを ひろってきてね。', 'ざぶーん！ まかせて！'],
   '2-1': ['まちで、あかい けいとを かってきてね。', 'けいと、けいと。わすれないぞ！'],
   'k1-1': ['きょうとで、まっかな もみじを ひろってきてね。', 'いちばん あかいのを さがすよ！'],
@@ -60,25 +60,12 @@ const ERRANDS = {
 };
 const BONUS = ['かいがらを、すきなだけ ひろってきてね。', 'やったー！ ぜんぶ ひろっちゃうぞ！'];
 
-/** はじめて勝ったあとの お話。文字が もどる街は story.js の場面があるので、ここには ない */
-const THANKS = {
-  '1-1': ['きれいな かいがらを、もらったよ。', 'なみの おと、だれかと きいた きがする。'],
-  'k1-1': ['まっかな もみじを、もらったよ。', 'だれかの てに、のせて もらったっけ。'],
-  'p1-1': ['やきたての パンを、もらったよ。', 'だれかと、はんぶんこ した きがする。'],
-  'n1-1': ['ぴかぴかの リンゴを、もらったよ。', 'だれかが、まどから ぼくを よんでたなあ。'],
-  'c1-1': ['ひかる ほしを、もらったよ。', 'きらきら。あと すこしで おもいだせるぞ！'],
-};
-
 /** story.js の SCENES と同じ形の 1 場面。tag はなし (いま持っている文字を出す)。far: 回想の小窓で話す */
 const sceneOf = (stage, name, lines, looks) => ({
   id: `${name}-${stage.id}`, world: stage.world, dusk: Boolean(stage.dusk),
   beats: lines.map((text, n) => ({ text, tag: null, ...looks[n] })),
 });
 const ASKED = [{ act: 'listen', mood: 'normal', speaker: 'owner', far: true }, { act: 'run', mood: 'happy', speaker: 'miku' }];
-const THANKED = [{ act: 'recall', mood: 'happy', speaker: null }, { act: 'jump', mood: 'happy', speaker: 'miku' }];
 
 /** その面の前に流す場面。五反田の 1 面は はじまりの番号 (SCENES の 0) */
 export const openingOf = (stage) => (stage.visit === 'g1-1' ? 0 : sceneOf(stage, 'open', stage.bonus ? BONUS : ERRANDS[stage.visit], ASKED));
-
-/** はじめて勝ったあとに流す場面。なければ null */
-export const thanksOf = (stage) => (THANKS[stage.visit] ? sceneOf(stage, 'thanks', THANKS[stage.visit], THANKED) : null);

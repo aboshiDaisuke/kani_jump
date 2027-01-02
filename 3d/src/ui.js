@@ -6,7 +6,7 @@ import { missionById } from './missions.js';
 import { icon, fillIcons } from './icons.js';
 import { makePoms } from './pom.js';
 import { createRandom, seaLeft, trickOf } from './sim.js';
-import { PLACES, homeOf, isFinished } from './story.js';
+import { PLACES, homeOf, isFinished, lettersOf } from './story.js';
 import { GROUPS, hasStar, isOpen, stageById, stagesOf, starsOf, totalStars, PLAYABLE } from './stages.js';
 
 const $ = (id) => document.getElementById(id);
@@ -455,9 +455,9 @@ export function createUi(on) {
     },
 
     // ---- お話 ----
-    /** 見つけた文字の数 */
+    /** とりもどした数 */
     found(count) {
-      for (const node of all('[data-nametag]')) fillNametag(node, count);
+      for (const node of all('[data-nametag]')) fillNametag(node, lettersOf(count));
       $('over-quest').hidden = isFinished(count);
       $('over-quest').querySelector('b').textContent = homeOf(count);
     },

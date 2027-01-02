@@ -6,15 +6,15 @@ import { createTheater } from '../src/theater.js';
 import { createWipe } from '../src/lobby.js';
 import { SCENES } from '../src/story.js';
 import { STAGES } from '../src/stages.js';
-import { COLORS, WORLDS } from '../src/config.js';
+import { COLORS, LETTERS, WORLDS } from '../src/config.js';
 
 const LAST = SCENES.length - 1;
 const shots = (index, look) => shotsOf(SCENES[index], index, LAST, look);
 const secondsOf = (index) => shots(index).reduce((sum, shot) => sum + createTake(shot, 'pink').seconds, 0);
 
-test('長さ: はじまり 約 24 秒、思い出 約 10 秒、おわり 約 38 秒。1 行は 3 秒から 5 秒', () => {
+test('長さ: はじまり 約 24 秒、思い出 約 10 秒、なまえが そろう場面 約 18 秒、おわり 約 38 秒。1 行は 3 秒から 5 秒', () => {
   assert.ok(Math.abs(secondsOf(0) - 23.5) < 1.5, `${secondsOf(0)}`);
-  for (let i = 1; i < LAST; i++) assert.ok(Math.abs(secondsOf(i) - 10.5) < 1, `${secondsOf(i)}`);
+  for (let i = 1; i < LAST; i++) assert.ok(Math.abs(secondsOf(i) - (i === LETTERS.length ? 17.5 : 10.5)) < 1, `${i} ${secondsOf(i)}`);
   assert.ok(Math.abs(secondsOf(LAST) - 37.6) < 2, `${secondsOf(LAST)}`);
   for (let i = 0; i <= LAST; i++) for (const shot of shots(i)) assert.ok(createTake(shot, 'pink').seconds >= 2.9 && createTake(shot, 'pink').seconds < 5);
 });

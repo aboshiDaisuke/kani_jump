@@ -188,10 +188,10 @@ test('旧 50 面とボーナスのどこから移っても、星を全部残し�
 test('旧版の進行や最後のボスを倒した直後の記録から、まだ見ていない結末を復元する', () => {
   const stages = Object.fromEntries(ROUTE.slice(0, 5).map((s) => [s.id, 1]));
   const old = parseSave({ stages, story: { found: 1, seen: 2 } });
-  assert.deepEqual(old.story, { found: 3, seen: 2, at: 0 });
+  assert.deepEqual(old.story, { found: 5, seen: 2, at: 0 });
   for (const stage of ROUTE.slice(5)) stages[stage.id] = 1;
   const closed = parseSave({ stages, story: { found: 4, seen: 5 } });
-  assert.deepEqual(closed.story, { found: 5, seen: 5, at: 0 });
+  assert.deepEqual(closed.story, { found: 10, seen: 5, at: 0 });
   closed.story.seen = 6;
   assert.equal(parseSave(closed).story.seen, 6);
 });
@@ -293,7 +293,7 @@ test('お話の進みは、数がおかしくても 0〜5 文字・見つけた�
   const read = (story) => parseSave({ story }).story;
   assert.deepEqual(read(undefined), { found: 0, seen: 0, at: 0 });
   assert.deepEqual(read({ found: 3, seen: 2, at: 6 }), { found: 3, seen: 2, at: 6 });
-  assert.deepEqual(read({ found: 99, seen: 99 }), { found: 5, seen: 6, at: 0 });
+  assert.deepEqual(read({ found: 99, seen: 99 }), { found: 10, seen: 11, at: 0 });
   assert.deepEqual(read({ found: 1, seen: 6 }), { found: 1, seen: 2, at: 0 });
   assert.deepEqual(read({ found: 'み', seen: -1, at: 99 }), { found: 0, seen: 0, at: WORLDS.length - 1 });
   const save = openSave(memory());

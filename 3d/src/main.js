@@ -20,9 +20,9 @@ import { createReactions, dustColor } from './reactions.js';
 import { createLobby, createWipe } from './lobby.js';
 import { createTheater } from './theater.js';
 import { BEAT } from './movie.js';
-import { openingOf, thanksOf } from './openings.js';
+import { openingOf } from './openings.js';
 import { createCaption } from './caption.js';
-import { SCENES, foundBy, nextLetterOf, questOf, unseenScenes } from './story.js';
+import { SCENES, foundBy, lettersOf, nextPieceOf, questOf, unseenScenes } from './story.js';
 import { HELP_AFTER, allCleared, beatBossOf, earned, isCleared, isOpen, resultTarget, reachedBoss, stageById, stagesOf, ROUTE } from './stages.js';
 import { paintLogo } from './logo.js';
 import { prepareAudio, unlockAudio, isAudioRunning, setSfxOn, setBgmOn, hushBgm, sfx, bgm } from './audio.js';
@@ -362,6 +362,9 @@ function unseen(stage, cleared = false) {
   return unseenScenes(Math.min(found, through), seen).map((s) => SCENES.indexOf(s));
 }
 
+/** その場面で ぬいつける文字の番号。第 1 章の場面だけで、ほかは -1 */
+const sewn = (index) => (index > 0 && index <= LETTERS.length ? index - 1 : -1);
+
 /** 場面を流してから after を呼ぶ。流す物がなければ、すぐ呼ぶ */
 function playStory(list, after) {
   if (!list.length) {
@@ -369,7 +372,7 @@ function playStory(list, after) {
     return;
   }
   const { tag, speaker } = (SCENES[list[0]] ?? list[0]).beats[0];
-  ui.line({ text: '', speaker, tag: list[0] > 0 ? tag - 1 : tag ?? save.data.story.found }); // 新しい文字は、このあと ぬいつける
+  ui.line({ text: '', speaker, tag: sewn(list[0]) >= 0 ? tag - 1 : tag ?? lettersOf(save.data.story.found) }); // 新しい文字は、このあと ぬいつける
   showScreen('story');
   bgm.play('title');
   bgm.muffle(false);
@@ -386,7 +389,7 @@ function playStory(list, after) {
 
 let afterEnd = null; // おしまいの画面から行ける所 { run, result }
 
-/** まだ見ていない場面と、also (その面の前後の お話) を流してから、次へ進む。お話が終わったら、おしまいの画面を出す */
+/** まだ見ていない場面と、also (その面の前の お話) を流してから、次へ進む。お話が終わったら、おしまいの画面を出す */
 function tell(next, also = null, memories = unseen()) {
   const list = [...new Set([...memories, also])].filter((scene) => scene !== null);
   const ended = list.includes(SCENES.length - 1);
@@ -415,16 +418,16 @@ function nextLine() {
   typing.finish();
 }
 
-function onStoryLine(beat, { index, line, id }) {
-  const fresh = index > 0 && line === 0 ? beat.tag - 1 : -1;
-  ui.line({ ...beat, tag: beat.tag ?? save.data.story.found }, fresh); // ステージの前後の お話では、いま持っている文字を出す
+function onStoryLine(beat, { index, line }) {
+  const fresh = line === 0 ? sewn(index) : -1;
+  ui.line({ ...beat, tag: beat.tag ?? lettersOf(save.data.story.found) }, fresh); // ステージの前の お話では、いま持っている文字を出す
   typing = createCaption(beat, { show: ui.typed, sound: sfx.type, calm: calmQuery.matches });
   layout();
   sfx.glide(beat.act === 'scatter'); // 風の音
   if (fresh >= 0) sfx.letter(fresh);
-  const gift = line === 0 && (id.startsWith('thanks-') || ['voices', 'fireworks', 'warmth'].includes(id));
+  const gift = line === 0 && index > 1 && index < SCENES.length - 1; // おみやげを もらう音
   sfx.storyLine(beat, gift, fresh >= 0);
-  if (index === SCENES.length - 1 && line === 0) sfx.lettersDone();
+  if (line === 0 && [LETTERS.length, SCENES.length - 1].includes(index)) sfx.lettersDone();
   if (beat.act === 'jump') view.fx.hearts(0, 1.5, 0.5, 4);
   if (beat.act === 'call') {
     sfx.good();
@@ -472,10 +475,9 @@ function finishStage(cleared) {
   if (cleared) save.update((d) => {
     d.story.found = foundBy(d.story.found, (chapter) => reachedBoss(stage, chapter, true) && beatBossOf(d.stages, chapter));
   });
-  const thanks = first ? thanksOf(stage) : null;
   const memories = unseen(stage, cleared);
-  const told = memories.length > 0 || Boolean(thanks);
-  tell({ result: () => showClear({ stage, cleared, first, stats, dist, got, fresh, reward, told }) }, thanks, memories);
+  const told = memories.length > 0;
+  tell({ result: () => showClear({ stage, cleared, first, stats, dist, got, fresh, reward, told }) }, null, memories);
 }
 
 let won = false; // 結果画面の「つぎへ」と「もう一回」を区別する
@@ -1003,9 +1005,9 @@ const hints = {
   },
   list() {
     const { found, seen } = save.data.story;
-    const next = seen ? nextLetterOf(found) : null; // お話を聞く前は、まだ何のことか分からない
+    const next = seen ? nextPieceOf(found) : null; // お話を聞く前は、まだ何のことか分からない
     const quest = questOf(found, seen);
-    const goal = next ? [quest, `${found === LETTERS.length - 1 ? 'さいごの' : 'つぎの'} もじは ${next.place}の ボスが もってるよ`] : [quest];
+    const goal = next ? [quest, `${next.last ? 'さいごの' : 'つぎの'} ${next.kind}は ${next.place}の ボスが もってるよ`] : [quest];
     const { boss } = save.currentStage;
     if (boss) goal.push(`さいごに ${boss.name}が でるよ`);
     if (usingPad) return ['スティックで えらんで、ボタンで けってい', ...goal];

@@ -45,7 +45,7 @@ export function parseSave(raw, oldBest = 0) {
     .map((m) => ({ id: m.id, progress: whole(m.progress) }));
   const story = isObject(v.story) ? v.story : {};
   const stages = parseStages(v.stages);
-  // 旧版の途中記録や、星を保存した直後に閉じた記録でも、次の面より前の文字を取り戻す。
+  // 旧版の途中記録や、星を保存した直後に閉じた記録でも、次の面より前の文字と思い出を取り戻す。
   const next = currentStage(stages);
   const found = allCleared(stages) ? SCENES.length - 1
     : foundBy(whole(story.found, SCENES.length - 1), (chapter) => reachedBoss(next, chapter, false));
@@ -63,7 +63,7 @@ export function parseSave(raw, oldBest = 0) {
     missions: refillMissions(slots, Array.isArray(missions.done) ? missions.done.filter((id) => typeof id === 'string') : []),
     mode,
     records: parseRecords(v, oldBest),
-    story: { found, seen: whole(story.seen, found + 1), at: whole(story.at, WORLDS.length - 1) }, // 見つけた文字の数、見終わった場面の数、着いたことのある世界 (WORLDS の何番目か)
+    story: { found, seen: whole(story.seen, found + 1), at: whole(story.at, WORLDS.length - 1) }, // とりもどした文字と思い出の数、見終わった場面の数、着いたことのある世界 (WORLDS の何番目か)
     stages, // ステージで取った星
     routeId: next.id,
     bestJuggle: whole(v.bestJuggle),

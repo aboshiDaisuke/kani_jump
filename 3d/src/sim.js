@@ -18,7 +18,7 @@ import {
 } from './config.js';
 import { PATTERNS, TREATS, BEAT, BOUNCE_BEAT } from './patterns.js';
 import { missionById } from './missions.js';
-import { nextLetterOf, startWorldOf, isFinished } from './story.js';
+import { nextLetterOf, startWorldOf } from './story.js';
 
 export const TICK = 1 / 120;
 const MAX_FRAME = 0.25; // これより長い空白は切りすてる
@@ -447,7 +447,7 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
   const ability = COLORS.find((c) => c.id === color).ability;
   const difficulty = stage?.difficulty ?? difficultyOf(mode);
   const player = createPlayer();
-  const telling = !stage && found !== null && !isFinished(found);
+  const telling = !stage && found !== null && nextLetterOf(found) !== null;
   let first = telling ? startWorldOf(found, at) : 0;
   const worldOf = (dist) => stage?.world ?? world ?? worldAt(dist, first);
   /** gap: 何 m 先に立つか。wait: 戦い方の ひとことまでの秒数 */

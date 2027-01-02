@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createRun, difficultyOf, layoutPattern, patternsFor, distAfter, speedAt, worldAt, TUTORIAL, TICK, isDusk, seaLeft } from '../src/sim.js';
 import { PATTERNS } from '../src/patterns.js';
 import { COLORS, DIFFICULTIES, LANES, LETTERS, OBSTACLES, PHYSICS, SCORE, WORLDS, WORLD_LENGTH, ITEMS } from '../src/config.js';
-import { nextLetterOf, startWorldOf, SCENES } from '../src/story.js';
+import { nextLetterOf, startWorldOf } from '../src/story.js';
 import { stageById } from '../src/stages.js';
 import { playRun } from './bot.js';
 
@@ -732,7 +732,7 @@ test('お話: 1 回のプレイで、いくつでも見つけられる。5 つ�
       if (e.type === 'word') words.push(got.length);
     }
   }
-  assert.deepEqual(got.slice(0, 5), LETTERS.map((letter, i) => [i, letter, true, SCENES[i + 1].world]));
+  assert.deepEqual(got.slice(0, 5), LETTERS.map((letter, i) => [i, letter, true, nextLetterOf(i).world]));
   assert.equal(words[0], 5);
   assert.ok(got.length > 6 && got.slice(5).every(([, , story]) => !story));
   assert.equal(got[5][0], 0);

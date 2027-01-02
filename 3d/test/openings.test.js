@@ -1,13 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { openingOf, thanksOf } from '../src/openings.js';
+import { openingOf } from '../src/openings.js';
 import { shotsOf } from '../src/scenes.js';
 import { createTake } from '../src/movie.js';
 import { CHAPTERS, PLAYABLE } from '../src/stages.js';
-import { SCENES, STORY_ACTS } from '../src/story.js';
+import { SCENES, STORY_ACTS, nextPieceOf } from '../src/story.js';
 
 const openings = PLAYABLE.filter((s) => s.id !== 'g1-1').map((stage) => [stage, openingOf(stage)]);
-const all = [...openings, ...PLAYABLE.map((stage) => [stage, thanksOf(stage)]).filter(([, scene]) => scene)];
 
 test('どの面も お話から始まる。五反田の 1 面は はじまり、ほかは こうほうちゃんが小窓で おつかいを たのみ、みくちゃんが こたえる', () => {
   assert.equal(openingOf(PLAYABLE[0]), 0);
@@ -23,12 +22,12 @@ test('それぞれの街の 1 面目に勝つと、思い出す お話がある'
   for (const chapter of CHAPTERS) {
     const stage = PLAYABLE.find((s) => !s.bonus && s.chapter === chapter);
     assert.ok(stage.visit.endsWith(chapter === 'home' ? '-5' : '-1'), stage.id);
-    assert.ok(thanksOf(stage) || SCENES.some((s, i) => i && (s.chapter ?? s.world) === chapter), stage.id);
+    assert.ok(SCENES.some((s, i) => i && nextPieceOf(i - 1).chapter === chapter), stage.id);
   }
 });
 
 test('ことばは短く、漢字がなく、ぶつからずに その世界のまま流れる', () => {
-  for (const [stage, scene] of all) {
+  for (const [stage, scene] of openings) {
     for (const { text, act } of scene.beats) {
       assert.ok([...text].length <= 24, text);
       assert.doesNotMatch(text, /\p{Script=Han}/u, text);

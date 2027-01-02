@@ -1,13 +1,13 @@
 // お話「みくちゃんの なふだ」。ことばと、進み方の決まりだけを置く (画面や three.js にはさわらない)。
 //
-// 風に飛ばされた 5 つの文字を、世界を順にめぐって見つける。found = 見つけた数 (0〜5)。
-// 文字は、その世界のボスが持っている。勝つと 1 つ もどり、思い出の場面が 1 つ開く。見つけた文字は なくならない。
+// 1 面に 1 つずつ、ボスから とりもどす。第 1 章は、風に飛ばされた なまえの 5 文字。第 2 章は、なまえを よんでくれた人の思い出。
+// found = とりもどした数 (0〜10)。勝つと場面が 1 つ開く。とりもどした物は なくならない。
 
 import { LETTERS, WORLDS } from './config.js';
 
 /**
- * scenes[0] は はじまり。scenes[n] は n 文字目を見つけたあとの場面で、最後の 5 が おわり。
- * line: 走っている途中、文字を取った瞬間に出す ひとこと
+ * scenes[0] は はじまり。scenes[n] は n 面目のボスに勝ったあとの場面で、5 で なまえが そろい、最後の 10 が おわり。
+ * line: 面のない走りで、文字を取った瞬間に出す ひとこと (第 1 章だけ)
  * beats: { text, act, mood, tag }
  *   text … 画面に出す 1 行。speaker が 'miku' なら みくちゃん、'owner' なら 飼い主の 広報ちゃんの せりふ
  *   act  … その行のあいだに見せること (STORY_ACTS のどれか)
@@ -54,36 +54,79 @@ export const SCENES = [
     ],
   },
   {
-    id: 'voices', world: 'town', title: 'よんでくれた こえ', line: '『く』を おもいだした！',
+    id: 'waves', world: 'beach', title: 'なみの おと', line: '『く』を おもいだした！',
     beats: [
-      say('けいとを もらった！ みんなが てを ふってる。', 'recall', 'happy', 2),
-      say('だれかが、ぼくを よんでくれたんだ。', 'look', 'normal', 2, 'miku'),
+      say('きれいな かいがらを、もらったよ。', 'recall', 'happy', 2),
+      say('なみの おと、だれかと きいた きがする。', 'look', 'normal', 2, 'miku'),
       say('みく…。その つづきは？', 'run', 'surprised', 2, 'miku'),
     ],
   },
   {
-    id: 'fireworks', world: 'festival', title: 'みんなの はなび', line: '『ち』を おもいだした！',
+    id: 'voices', world: 'town', title: 'よんでくれた こえ', line: '『ち』を おもいだした！',
     beats: [
-      say('わたあめを もらったら、どーんと はなび！', 'recall', 'surprised', 3),
-      say('みんなで みあげて、みんなで わらったね。', 'jump', 'happy', 3, 'miku'),
+      say('けいとを もらった！ みんなが てを ふってる。', 'recall', 'happy', 3),
+      say('だれかが、ぼくを よんでくれたんだ。', 'look', 'normal', 3, 'miku'),
       say('みくち…。あと すこしで おもいだせそう！', 'run', 'happy', 3, 'miku'),
     ],
   },
   {
-    id: 'warmth', world: 'snow', title: 'あたたかい て', line: '『ゃ』を おもいだした！',
+    id: 'maple', world: 'kyoto', title: 'まっかな もみじ', line: '『ゃ』を おもいだした！',
     beats: [
-      say('ゆきの かけらを もらった、さむい よる。', 'recall', 'normal', 4),
-      say('だれかの てが、ぎゅっと してくれた。', 'stand', 'happy', 4, 'miku'),
-      say('あと 1もじ。おつかいも、もうすこし！', 'run', 'happy', 4, 'miku'),
+      say('まっかな もみじを、もらったよ。', 'recall', 'normal', 4),
+      say('だれかの てに、のせて もらったっけ。', 'stand', 'happy', 4, 'miku'),
+      say('みくちゃ…。あと 1もじだ！', 'run', 'happy', 4, 'miku'),
     ],
   },
   {
-    id: 'name', world: 'beach', dusk: true, chapter: 'home', place: 'さいごの うみ', title: 'ぼくの なまえ', line: '『ん』を おもいだした！',
+    id: 'fireworks', world: 'festival', title: 'ぼくの なまえ', line: '『ん』を おもいだした！',
     beats: [
+      say('わたあめを もらったら、どーんと はなび！', 'recall', 'surprised', 5),
       say('なふだに、もじが ぜんぶ そろった！', 'stand', 'surprised', 5),
+      say('そう！ ぼくは、みくちゃん！', 'jump', 'happy', 5, 'miku'),
+      say('でも、いつも よんでくれたのは だれ？', 'look', 'surprised', 5, 'miku'),
+      say('おつかいを つづけて、おもいだそう！', 'run', 'happy', 5, 'miku'),
+    ],
+  },
+  // ここから 第 2 章。なふだは そろったまま、よんでくれた人の思い出を 1 つずつ
+  {
+    id: 'warmth', world: 'snow', title: 'あたたかい て',
+    beats: [
+      say('ゆきの かけらを もらった、さむい よる。', 'recall', 'normal', 5),
+      say('だれかの てが、ぎゅっと してくれた。', 'stand', 'happy', 5, 'miku'),
+      say('あの あたたかい て、だれの てだろう？', 'run', 'happy', 5, 'miku'),
+    ],
+  },
+  {
+    id: 'bread', world: 'paris', title: 'はんぶんこの におい',
+    beats: [
+      say('やきたての パンを、もらったよ。', 'recall', 'happy', 5),
+      say('この におい！ いつも はんぶんこ したね。', 'jump', 'happy', 5, 'miku'),
+      say('おおきいほうを、ぼくに くれたんだ。', 'run', 'happy', 5, 'miku'),
+    ],
+  },
+  {
+    id: 'window', world: 'newyork', title: 'まどからの こえ',
+    beats: [
+      say('ぴかぴかの リンゴを、もらったよ。', 'recall', 'happy', 5),
+      say('だれかが、まどから ぼくを よんでたなあ。', 'look', 'normal', 5, 'miku'),
+      say('みくちゃーんって、やさしい こえ！', 'run', 'happy', 5, 'miku'),
+    ],
+  },
+  {
+    id: 'smile', world: 'cyber', title: 'わらった かお',
+    beats: [
+      say('ひかる ほしを、もらったよ。', 'recall', 'happy', 5),
+      say('ひかりの なかに、わらった かおが みえる！', 'jump', 'surprised', 5, 'miku'),
+      say('もうすぐ あえる。うみへ いそごう！', 'run', 'happy', 5, 'miku'),
+    ],
+  },
+  {
+    id: 'home', world: 'beach', dusk: true, chapter: 'home', place: 'ゴールの うみ', title: 'おかえり',
+    beats: [
+      say('て、におい、こえ、えがお。ぜんぶ つながった！', 'stand', 'surprised', 5),
       say('たびで あった みんなが、きてくれた。', 'gather', 'happy', 5),
       say('せーの！ みくちゃーん！', 'call', 'happy', 5),
-      say('そう！ ぼくは、みくちゃん！', 'jump', 'happy', 5, 'miku'),
+      say('おもいだした！ こうほうちゃんだ！', 'jump', 'happy', 5, 'miku'),
       say('おかえり、みくちゃん！', 'welcome', 'surprised', 5, 'owner'),
       say('ただいま！ おつかい、ぜんぶ できたよ。', 'hug', 'happy', 5, 'miku'),
       say('あのひの ては、この てだったんだ。', 'hug', 'happy', 5, 'miku'),
@@ -101,29 +144,40 @@ export const placeOf = (scene) => scene.place ?? PLACES[scene.world];
 /** おわりに集まる仲間 (それぞれの世界の critter) */
 export const FRIENDS = WORLDS.map((w) => w.id);
 
-export const isFinished = (found) => found >= LETTERS.length;
+const LAST = SCENES.length - 1;
+export const isFinished = (found) => found >= LAST;
+/** なふだに ぬいつけてある文字の数。名前がそろったあとは、ふえない */
+export const lettersOf = (found) => Math.min(found, LETTERS.length);
 
 /** おつかいが どこまで進んだか。タイトルに出す。seen: 見た場面の数 */
 export function questOf(found, seen) {
   if (!seen) return 'こうほうちゃんが よんでるよ';
-  return isFinished(found) ? 'おつかい かんりょう！' : `おつかいの とちゅう・もじ ${found}/${LETTERS.length}`;
+  if (isFinished(found)) return 'おつかい かんりょう！';
+  const more = found - LETTERS.length;
+  return `おつかいの とちゅう・${more < 0 ? `もじ ${found}/${LETTERS.length}` : `おもいで ${more}/${LAST - LETTERS.length}`}`;
 }
 /** 走り終わったときに出す、のこり。もう終わっていれば空 */
-export const homeOf = (found) => (isFinished(found) ? '' : `あと ${LETTERS.length - found}つで おうちに かえれるよ`);
+export const homeOf = (found) => (isFinished(found) ? '' : `あと ${LAST - found}つで おうちに かえれるよ`);
 
-/** 次に見つける文字と、それがある世界。chapter: その文字を持っているボスの章 (stages.js)。全部そろっていれば null */
-export function nextLetterOf(found) {
+/** 次に とりもどす物と、それを持っているボスの章 (stages.js)。kind: もじ (第 1 章) か おもいで (第 2 章)。last: その章の最後か。全部そろっていれば null */
+export function nextPieceOf(found) {
   if (isFinished(found)) return null;
   const scene = SCENES[found + 1];
-  return { index: found, letter: LETTERS[found], world: scene.world, chapter: scene.chapter ?? scene.world, place: placeOf(scene) };
+  return { kind: found < LETTERS.length ? 'もじ' : 'おもいで', last: [LETTERS.length, LAST].includes(found + 1), chapter: scene.chapter ?? scene.world, place: placeOf(scene) };
 }
 
-/** ボスに勝った章から、見つけた文字の数を出す。順番にそろうので、とばしたボスの文字より先へは進まない。前に見つけた分は へらない */
+/** ボスに勝った章から、とりもどした数を出す。順番にそろうので、とばしたボスの分より先へは進まない。前に見つけた分は へらない */
 export function foundBy(found, beaten) {
   let n = found;
-  while (!isFinished(n) && beaten(nextLetterOf(n).chapter)) n += 1;
+  while (!isFinished(n) && beaten(nextPieceOf(n).chapter)) n += 1;
   return n;
 }
+
+// ---- 面のない走り (開発用)。文字は道に落ちていて、世界の順 (WORLDS) に見つける ----
+
+const LETTER_WORLDS = ['gotanda', 'town', 'festival', 'snow', 'beach'];
+/** 次の文字と、それが落ちている世界。全部そろっていれば null */
+export const nextLetterOf = (found) => (found < LETTERS.length ? { index: found, letter: LETTERS[found], world: LETTER_WORLDS[found] } : null);
 
 const indexOf = (world) => WORLDS.findIndex((w) => w.id === world);
 /**
@@ -133,7 +187,7 @@ const indexOf = (world) => WORLDS.findIndex((w) => w.id === world);
 export function startWorldOf(found, at = 0) {
   const next = nextLetterOf(found);
   if (!next) return 0;
-  const first = found ? indexOf(SCENES[found].world) + 1 : 0;
+  const first = found ? indexOf(LETTER_WORLDS[found - 1]) + 1 : 0;
   return Math.min(Math.max(at, first), indexOf(next.world));
 }
 
