@@ -1686,7 +1686,21 @@ boot().then(() => {
   if (import.meta.env.DEV && seen !== null) import('../dev/watch.js').then((m) => m.watch(window.__kani, seen));
   // ?boss=gotanda で、画面をさわったら そのボスと戦う
   const boss = import.meta.env.DEV && stageById(`boss-${new URLSearchParams(location.search).get('boss')}`);
-  if (boss) addEventListener('pointerup', () => setTimeout(() => window.__kani.start({ stage: boss, seed: boss.seed })), { once: true, capture: true });
+  if (boss) {
+    // 「スタート！」を押しても、お話は始めない (ボスと同時に始まると、カメラが お話のほうで止まる)
+    let at = null;
+    const go = (e) => {
+      if (at === null) {
+        at = e.timeStamp;
+        setTimeout(() => window.__kani.start({ stage: boss, seed: boss.seed }));
+      }
+      if (e.type !== 'click') return;
+      if (e.timeStamp - at < 400) e.stopImmediatePropagation();
+      removeEventListener('click', go, true);
+    };
+    addEventListener('pointerup', go, { once: true, capture: true });
+    addEventListener('click', go, true);
+  }
 });
 
 if (import.meta.env.DEV) {
