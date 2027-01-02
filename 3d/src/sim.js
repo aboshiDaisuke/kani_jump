@@ -94,7 +94,7 @@ export function distAfter(dist, t, difficulty) {
 export function createPlayer() {
   return {
     mode: 'run', lane: 1, fromLane: 1, x: LANES[1], y: 0, vy: 0,
-    slideLeft: 0, buffer: 0, rollOnLand: false, doubled: 0, gliding: false, airTime: 0, sinceLand: 9, scale: 1,
+    slideLeft: 0, buffer: 0, rollOnLand: false, doubled: 0, gliding: false, airTime: 0, sinceLand: 9, scale: 1, aimed: false,
   };
 }
 
@@ -108,6 +108,7 @@ function leaveGround(p, velocity) {
   p.rollOnLand = false;
   p.doubled = 0;
   p.airTime = 0;
+  p.aimed = false;
 }
 
 /**
@@ -660,12 +661,19 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
     emit('stomped', { id: o.id, x: o.x, d: o.d, chain: 1, gained });
   }
 
-  /** ふんで勝つボスや、ゴミぶくろのとき。少し早く・おそく とんでも、すぐ先の物の ちょうど上に落ちる高さで とぶ */
-  function aimAtFoot() {
+  /**
+   * ふんで勝つボスや、ゴミぶくろのとき。少し早く・おそく とんでも、すぐ先の物の ちょうど上に落ちる高さで とぶ。
+   * ふんで勝つボスでは、2 段目や 空中で となりへ移ったときも、飛びこえずに上へ落ちる
+   */
+  function aimAtFoot(again = false) {
     if (!s.boss?.hp) return;
-    const foot = s.obstacles.find((o) => (o.soft || (s.boss.by === 'stomp' && o.kind === 'critter')) && o.state === 'on' && o.lane === player.lane && o.home > s.travel);
+    const stomping = s.boss.by === 'stomp';
+    if (again && (!stomping || player.rollOnLand)) return;
+    const foot = s.obstacles.find((o) => (o.soft || (stomping && o.kind === 'critter' && !(again && o.decoy))) && o.state === 'on' && o.lane === player.lane && o.home > s.travel);
     const t = foot ? (foot.home - s.travel) / s.speed : 0;
-    if (t > BOSS.aim[0] && t < BOSS.aim[1]) player.vy = (PHYSICS.gravity * t) / 2 + (OBSTACLES.critter.top * 0.6) / t;
+    if (t <= (again ? 0 : stomping ? BOSS.aimLate : BOSS.aim[0]) || t >= BOSS.aim[1]) return;
+    player.vy = Math.max((PHYSICS.gravity * t) / 2 + (OBSTACLES.critter.top * 0.6 - player.y) / t, PHYSICS.fastFallVelocity);
+    player.aimed = stomping; // 長押しの ふわふわで、上を通りすぎないように
   }
 
   /** 高い けいとだまが前にあれば、2 段目は ちょうど とどく強さで とぶ */
@@ -1115,12 +1123,17 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
       player.lane = next;
       s.stats.moves += 1;
       emit('moved', { dir: action === 'left' ? -1 : 1 });
+      player.aimed = false;
+      if (player.mode === 'air') aimAtFoot(true);
       return;
     }
     rescue(action);
     pressVertical(player, action, ability, ev);
     if (ev.at(-1)?.type === 'jumped') aimAtFoot();
-    if (ev.at(-1)?.type === 'doubleJumped') aimAtYarn();
+    if (ev.at(-1)?.type === 'doubleJumped') {
+      aimAtYarn();
+      aimAtFoot(true);
+    }
   }
 
   // ---- れんしゅう ----
@@ -1241,7 +1254,7 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
     s.speed += (target - s.speed) * (1 - Math.exp(-ease * dt));
     s.travel += s.speed * dt;
     movePlayerLane(player, dt);
-    movePlayerVertical(player, dt, ability, hold && !s.boss?.leap, ev);
+    movePlayerVertical(player, dt, ability, hold && !s.boss?.leap && !player.aimed, ev);
     if (player.mode !== 'air' && player.sinceLand > PHYSICS.coyote) s.chain = 0;
 
     if (s.phase === 'down') {
