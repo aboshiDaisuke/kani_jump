@@ -96,8 +96,8 @@ export function createUi(on) {
   click('btn-clear-title', on.quit);
   click('btn-rest', on.nextLeg);
   click('btn-rest-end', on.endLegs);
-  for (const w of CHAPTERS) {
-    const b = el('button', { type: 'button', className: 'tab', id: `tab-stage-${w}`, textContent: w === 'home' ? 'ゴールの うみ' : PLACES[w].split('の ')[0] });
+  for (const [i, w] of CHAPTERS.entries()) {
+    const b = el('button', { type: 'button', className: 'tab', id: `tab-stage-${w}`, textContent: `だい${i + 1}しょう` });
     b.setAttribute('role', 'tab');
     b.addEventListener('click', () => on.stageChapter(w));
     $('stage-tabs').append(b);
@@ -390,12 +390,12 @@ export function createUi(on) {
     stages(records, id) {
       const stage = stageById(id);
       const open = isOpen(records, stage);
-      for (const w of CHAPTERS) $(`tab-stage-${w}`).setAttribute('aria-selected', String(w === stage.chapter));
+      for (const w of CHAPTERS) $(`tab-stage-${w}`).setAttribute('aria-selected', String(w === stage.group));
       const bar = $('stage-tabs');
-      const tab = $(`tab-stage-${stage.chapter}`);
+      const tab = $(`tab-stage-${stage.group}`);
       bar.scrollLeft = tab.offsetLeft - bar.offsetLeft - (bar.clientWidth - tab.offsetWidth) / 2; // 選んだ場所を、見える所へ
       $('star-total').textContent = `${totalStars(records)}/${ROUTE.length * 3}`;
-      $('stage-row').replaceChildren(...stagesOf(stage.chapter).map((s) => {
+      $('stage-row').replaceChildren(...stagesOf(stage.group).map((s) => {
         const can = isOpen(records, s);
         const b = el('button', { type: 'button', className: `stage${s.bonus ? ' bonus' : ''}` }, can ? el('b', { textContent: s.label }) : iconEl('lock'), el('span', { className: 'stars' }, ...stars((n) => hasStar(records, s, n))));
         b.setAttribute('role', 'radio');

@@ -1,7 +1,7 @@
 // ステージの前後の みじかい お話。どの面も、その街に立つと、こうほうちゃんの おつかいを思い出してから走り出す。ことばだけを置く (見せ方は scenes.js)。
 // 五反田の 1 面だけは、お話の はじまり (story.js の SCENES の 0) がその役をする。
 
-/** 面の id → [こうほうちゃんの おつかい, みくちゃんの へんじ] */
+/** おつかいの id (stage.visit) → [こうほうちゃんの おつかい, みくちゃんの へんじ] */
 const ERRANDS = {
   // それぞれの街の 1 面目。すませると、なまえを すこし おもいだす
   '1-1': ['うみで、きれいな かいがらを ひろってきてね。', 'ざぶーん！ まかせて！'],
@@ -78,7 +78,7 @@ const ASKED = [{ act: 'listen', mood: 'normal', speaker: 'owner', far: true }, {
 const THANKED = [{ act: 'recall', mood: 'happy', speaker: null }, { act: 'jump', mood: 'happy', speaker: 'miku' }];
 
 /** その面の前に流す場面。五反田の 1 面は はじまりの番号 (SCENES の 0) */
-export const openingOf = (stage) => (stage.id === 'g1-1' ? 0 : sceneOf(stage, 'open', ERRANDS[stage.id] ?? BONUS, ASKED));
+export const openingOf = (stage) => (stage.visit === 'g1-1' ? 0 : sceneOf(stage, 'open', stage.bonus ? BONUS : ERRANDS[stage.visit], ASKED));
 
 /** はじめて勝ったあとに流す場面。なければ null */
-export const thanksOf = (stage) => (THANKS[stage.id] ? sceneOf(stage, 'thanks', THANKS[stage.id], THANKED) : null);
+export const thanksOf = (stage) => (THANKS[stage.visit] ? sceneOf(stage, 'thanks', THANKS[stage.visit], THANKED) : null);

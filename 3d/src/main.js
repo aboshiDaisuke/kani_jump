@@ -88,7 +88,7 @@ const ui = createUi({
   },
   startStage: () => startStage(picking),
   stage: chooseStage,
-  stageChapter: (id) => chooseStage((save.currentStage.chapter === id ? save.currentStage : stagesOf(id)[0]).id),
+  stageChapter: (id) => chooseStage((save.currentStage.group === id ? save.currentStage : stagesOf(id)[0]).id),
   nextLeg,
   endLegs: () => {
     sfx.uiTap();
@@ -251,7 +251,8 @@ function openPanel(name) {
   backTo = screen === 'over' ? 'over' : 'title';
   if (name === 'stages') {
     bankShells();
-    picking = screen === 'clear' ? picking : save.currentStage;
+    // クリア後に「ステージ」から始めるときも、大きなボタンと同じ次の面を選ぶ。
+    picking = screen === 'clear' && afterClear ? afterClear : save.currentStage;
     showPicked();
   }
   if (backTo === 'title') {
@@ -462,7 +463,7 @@ function finishStage(cleared) {
 function showClear({ stage, cleared, first, stats, dist, got, fresh, reward, told }) {
   const next = nextStage(stage);
   const onward = cleared && next && isOpen(save.data.stages, next); // ステージえらびで先の面だけ進めていると、つぎが まだ開いていない
-  ui.clear({ stage, records: save.data.stages, stats, got, left: run.state.boss?.hp ?? 0, meters: Math.ceil(stage.length - dist), shells: stats.shells + reward, main: onward ? (next.bonus ? 'ボーナスへ！' : next.chapter === stage.chapter ? 'つぎの ステージ' : 'つぎの せかいへ！') : cleared ? 'ステージを えらぶ' : 'もう一回！' });
+  ui.clear({ stage, records: save.data.stages, stats, got, left: run.state.boss?.hp ?? 0, meters: Math.ceil(stage.length - dist), shells: stats.shells + reward, main: onward ? (next.bonus ? 'ボーナスへ！' : `つぎへ！ ${next.label}`) : cleared ? 'ステージを えらぶ' : 'もう一回！' });
   view.resetThings();
   view.enter('result', { cut: told });
   view.miku.setMood(cleared ? 'happy' : 'normal');

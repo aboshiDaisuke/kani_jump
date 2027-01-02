@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { openingOf, thanksOf } from '../src/openings.js';
 import { shotsOf } from '../src/scenes.js';
 import { createTake } from '../src/movie.js';
-import { ROUTE } from '../src/stages.js';
+import { CHAPTERS, ROUTE } from '../src/stages.js';
 import { SCENES, STORY_ACTS } from '../src/story.js';
 
 const openings = ROUTE.filter((s) => s.id !== 'g1-1').map((stage) => [stage, openingOf(stage)]);
@@ -20,7 +20,11 @@ test('どの面も お話から始まる。五反田の 1 面は はじまり、
 });
 
 test('それぞれの街の 1 面目に勝つと、思い出す お話がある', () => {
-  for (const stage of ROUTE.filter((s) => s.label.endsWith('-1'))) assert.ok(thanksOf(stage) || SCENES.some((s, i) => i && (s.chapter ?? s.world) === stage.chapter), stage.id);
+  for (const chapter of CHAPTERS) {
+    const stage = ROUTE.find((s) => !s.bonus && s.chapter === chapter);
+    assert.ok(stage.visit.endsWith('-1'), stage.id);
+    assert.ok(thanksOf(stage) || SCENES.some((s, i) => i && (s.chapter ?? s.world) === chapter), stage.id);
+  }
 });
 
 test('ことばは短く、漢字がなく、ぶつからずに その世界のまま流れる', () => {

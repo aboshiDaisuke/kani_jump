@@ -1,4 +1,4 @@
-// ステージ。1 つの章 (だいたい 1 つの世界) に 5 面ずつ。海だけは、はじめのほうと、旅の終わりの 2 回来る。ことばと数字の表だけを置く (画面や three.js にはさわらない)。
+// ステージ。1 つの章に違う街が 5 面。ことばと数字の表だけを置く (画面や three.js にはさわらない)。
 //
 // どの面も種が決まっていて、コースはいつも同じ。難しさの 3 つ (かんたん〜むずかしい) とは別で、面が進むほど むずかしくなる。
 // 星は 3 つ。1 つ目は ボスに勝つこと、のこりの 2 つは targets。どれも 1 回取れば なくならず、別々の回で取ってもよい。
@@ -100,7 +100,7 @@ const HOME = [
 
 /**
  * 遊ぶ順。from: その key の何面目から始まるか。key: 記録に使う面の名前の頭 (いちど決めたら変えない。並びが変わっても、取った星がなくならない)
- * chapters: ステージえらびの見出し。ふつうは世界と同じで、home だけは 海の 2 回目
+ * chapters: もとの街の順。記録とステージえらびの章 (group) はこの順で固定する
  * t: 速さと すき間の決まる むずかしさ。0 = はじめの いっぽ、1 = ゆうやけの ゆきみち
  */
 const COURSES = [
@@ -122,7 +122,7 @@ const ALL = COURSES.flatMap(({ key, from = 0, chapters, rows, t }) => rows.map((
 export const CHAPTERS = COURSES.flatMap((c) => c.chapters);
 
 /**
- * 章ごとのボスとボーナス。どの面も、走りきると その章のボスが出て、勝つとクリア。章の最後の面だけ、ボスが強い。
+ * 街ごとのボスとボーナス。どの面も、走りきると その街のボスが出て、勝つとクリア。章の最後の面だけ、ボスが強い。
  * ボスは、当て方 (by) で hp 回 当てると勝ち (hp は、章の最後の面の数。ほかの面は半分)
  * tricks: 得意技の名前 (patterns.js の部品の段の名前)。勝つまでに技が 2 つ増える
  * by: 当て方 (config.js の BOSS_WAYS)。3 つ並べると、技が増えるたびに当て方も変わる
@@ -151,10 +151,27 @@ function bossOf(chapter, full) {
   return { name, hp, tricks, ways, finish, chase, soft, every, icon: icon ?? BOSS_WAYS[ways[0]].icon, tip: tip.replace('#', hp), calls: [call].flat() };
 }
 
-export const STAGES = ALL.map(({ id, key, chapter, world, t, name, length, deck, tier, focus, dusk = false, seed, targets }, index) => {
+// 街・ボス・おつかいは一緒に移す。面番号・記録の id・道の難しさ・星の条件は元の位置に残す。
+// 1 行が 1 章。章末のボーナスをはさんでも、続けて同じ景色にならないようにする。
+const VISITS = [
+  ['g1-1', '1-1', '2-1', '3-1', 'k1-1'],
+  ['3-2', 'g1-2', 'k1-4', '1-4', '2-5'],
+  ['k1-5', '2-2', 'g1-4', '3-3', '1-5'],
+  ['g1-3', 'k1-2', '2-3', '1-3', '3-5'],
+  ['g1-5', '1-2', '2-4', '3-4', 'n1-1'],
+  ['p1-1', '4-1', 'c1-1', 'h1-1', 'k1-3'],
+  ['p1-3', 'h1-2', 'n1-3', '4-3', 'c1-5'],
+  ['n1-4', '4-2', 'h1-3', 'c1-2', 'p1-5'],
+  ['h1-4', 'n1-2', 'p1-4', 'c1-4', '4-5'],
+  ['n1-5', 'p1-2', 'c1-3', '4-4', 'h1-5'],
+].flat();
+
+export const STAGES = ALL.map(({ id, key, chapter: group, t, length, deck, tier, focus, seed, targets }, index) => {
+  const visit = VISITS[index];
+  const { chapter, world, name, dusk = false } = ALL.find((s) => s.id === visit);
   const startSpeed = mix(9.5, 17, t);
   return {
-    index, id, key, chapter, world,
+    index, id, key, group, visit, chapter, world,
     label: `${Math.floor(index / STAGES_PER_WORLD) + 1}-${(index % STAGES_PER_WORLD) + 1}`, // 画面に出す番号
     name, length, dusk, seed,
     boss: bossOf(chapter, index % STAGES_PER_WORLD === STAGES_PER_WORLD - 1), // length m 走ると出てくる
@@ -171,11 +188,12 @@ export const STAGES = ALL.map(({ id, key, chapter, world, t, name, length, deck,
   };
 });
 
-const lastOf = (chapter) => STAGES.findLast((s) => s.chapter === chapter);
+const lastOf = (group) => STAGES.findLast((s) => s.group === group);
 const starsFor = (first, rows) => [{ text: first, stat: null, goal: 1, icon: 'home' }, ...rows.map(target)];
 const baseOf = (chapter) => {
-  const { index, key, world, seed, difficulty } = lastOf(chapter);
-  return { index, key, chapter, world, seed, dusk: false, difficulty: { ...difficulty, focus: '' } };
+  const { index, key, seed, difficulty } = lastOf(chapter);
+  const world = chapter === 'home' ? 'beach' : chapter;
+  return { index, key, group: chapter, chapter, world, seed, dusk: false, difficulty: { ...difficulty, focus: '' } };
 };
 // 5 面目の変更でボーナスの並びが変わらないよう、別に決める。
 // どの色でも 1 レーンだけでは星 3 にならず、貝や障害物を追えば届く並び。
@@ -186,6 +204,7 @@ const BONUS_SEEDS = {
 const bonusOf = (chapter) => {
   const { bonus, name } = EXTRAS[chapter];
   const base = baseOf(chapter);
+  if (chapter === 'home') base.world = 'festival'; // 海での再会のあとは、みんなでおまつりへ
   return {
     ...base, id: `bonus-${chapter}`, label: 'ボーナス', name, bonus, seed: BONUS_SEEDS[chapter], length: 420,
     stars: starsFor('ゴールする', bonus === 'fever' ? [['smashes', 10], ['smashes', 16]] : [['gathered', 40], ['gathered', 70]]),
@@ -198,12 +217,12 @@ const DUELS = CHAPTERS.map((chapter) => {
   const boss = bossOf(chapter, true);
   return { ...base, id: `boss-${chapter}`, label: 'ボス', name: boss.name, boss, length: 0, stars: starsFor('ボスに かつ', [['gathered', 10], ['nearMiss', 1]]), difficulty: { ...base.difficulty, charms: 2 } };
 });
-/** 遊ぶ順。1 つの街の 5 面とボーナスを おわらせてから、つぎの街へ進む */
-export const ROUTE = CHAPTERS.flatMap((chapter) => [...STAGES.filter((s) => s.chapter === chapter), bonusOf(chapter)]);
+/** 5 面とボーナスを番号順に進む。 */
+export const ROUTE = CHAPTERS.flatMap((group) => [...STAGES.filter((s) => s.group === group), bonusOf(group)]);
 
 export const stageById = (id) => [...ROUTE, ...DUELS].find((s) => s.id === id);
 export const nextStage = (stage) => ROUTE[ROUTE.indexOf(stage) + 1] ?? null;
-export const stagesOf = (chapter) => ROUTE.filter((s) => s.chapter === chapter);
+export const stagesOf = (group) => ROUTE.filter((s) => s.group === group);
 
 // ---- 記録。{ 面の id: 取った星 (1 つ目 = 1、2 つ目 = 2、3 つ目 = 4 の足し算) } ----
 
@@ -213,7 +232,7 @@ export const totalStars = (records) => ROUTE.reduce((sum, s) => sum + starsOf(re
 export const isCleared = (records, stage) => hasStar(records, stage, 0);
 /** 同じ key の、1 つ前の面。あとから間に入った世界を まだ遊んでいなくても、前に開いていた面は開いたまま */
 const elder = (stage) => STAGES.slice(0, stage.index).findLast((s) => s.key === stage.key);
-/** 遊ぶ順で 1 つ前の面か、同じ街の 1 つ前の面を クリアすると開く */
+/** 遊ぶ順で 1 つ前の面か、旧版で 1 つ前の面を クリアすると開く */
 export const isOpen = (records, stage) => (stage.bonus ? isCleared(records, lastOf(stage.chapter)) : stage.index === 0 || [stage, ROUTE[ROUTE.indexOf(stage) - 1], STAGES[stage.index - 1], elder(stage)].some((s) => s && isCleared(records, s)));
 /** つづきの面は、前の版で星を取っていても飛ばさない。位置が古い・不明のときは最初の未クリア、全クリアなら 1-1 */
 export const currentStage = (records, routeId) => ROUTE.find((s) => s.id === routeId || !isCleared(records, s)) ?? ROUTE[0];
