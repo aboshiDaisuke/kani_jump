@@ -36,7 +36,7 @@ const GOTANDA = [
 ];
 const BEACH_TO_SNOW = [
   // なみうちビーチ
-  { name: 'はじめの いっぽ', length: 300, deck: 'easy', tier: 0, focus: '', seed: 3, targets: [['gathered', 25], ['lines', 1]] },
+  { name: 'なみうちぎわを はしろう', length: 300, deck: 'easy', tier: 0, focus: '', seed: 3, targets: [['gathered', 25], ['lines', 1]] },
   { name: 'ぴょんぴょん なみうちぎわ', length: 330, deck: 'easy', tier: 1, focus: 'Ll', seed: 65, targets: [['gathered', 30], ['nearMiss', 1]] },
   { name: 'ヤドカリと あそぼう', length: 360, deck: 'easy', tier: 1, focus: 'Cc', seed: 1, targets: [['stomps', 3], ['gathered', 30]] },
   { name: 'ボートの あいだを ぬけて', length: 390, deck: 'easy', tier: 1, focus: 'W', seed: 53, targets: [['lines', 3], ['gathered', 45]] },
@@ -101,7 +101,7 @@ const HOME = [
 /**
  * 旧版のコース表。from: その key の何面目から始まるか。key: 記録に使う面の名前の頭 (いちど決めたら変えない。並びが変わっても、取った星がなくならない)
  * chapters: もとの街の順。以前の星とコースの id を読み出すために残す
- * t: 速さと すき間の決まる むずかしさ。0 = はじめの いっぽ、1 = ゆうやけの ゆきみち
+ * t: 速さと すき間の決まる むずかしさ。0 = なみうちぎわを はしろう、1 = ゆうやけの ゆきみち
  */
 const COURSES = [
   { key: 'g', chapters: ['gotanda'], rows: GOTANDA, t: (i) => -0.16 + 0.03 * i },

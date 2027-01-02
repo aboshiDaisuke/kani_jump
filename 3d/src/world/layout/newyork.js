@@ -1,6 +1,6 @@
 // 青い夜のニューヨーク: 劇場街、赤れんがの町、大きな塔と地下鉄の入口、中華街、倉庫街、つり橋、消防署、図書館、高架の駅、公園、港の遊園地。
 // 27 チャンク (810 m) で 1 周する (ORDER)。橋・塔・図書館・高架・公園・港は、1 周に 1 回だけ。
-import { facing, smooth } from './common.js';
+import { facing, offZebra, smooth } from './common.js';
 
 const FRONT = 7.4; // 建物の正面の x
 const KERB = 4.0;
@@ -30,7 +30,7 @@ function base(b, { river = false, across = null, dig = null, green = null, xs = 
   if (across !== null) for (let k = 0; k < 8; k++) b.decal('zebra', (k - 3.5) * 0.9, across, 0.45, 3.2);
   if (!river) {
     b.decal('manhole', rng.pick([-2.4, 2.4]), rng.range(4, 26), 0.8, 0.8);
-    b.decal('patch', rng.range(-2.4, 2.4), rng.range(3, 27), 1.8, 2.6, { alpha: 0.45 });
+    b.decal('patch', rng.range(-2.4, 2.4), offZebra(rng.range(3, 27), across), 1.8, 2.6, { alpha: 0.45 });
   }
   b.decal('skid', rng.range(-2, 2), rng.range(6, 24), 1.3, 6, { alpha: 0.3 });
 }

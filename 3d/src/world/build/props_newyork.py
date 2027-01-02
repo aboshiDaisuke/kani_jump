@@ -5,6 +5,7 @@
 from mathutils.bvhtree import BVHTree
 
 from shapes import *
+from shops import fish_room
 
 IRON, GOLD, CREAM = "#40586a", "#ffc65a", "#fff0cf"
 PINK, BLUE, YELLOW, AQUA = "#ff3f92", "#2f8dff", "#ffc21f", "#28dcd2"
@@ -204,7 +205,10 @@ def shopfront(p, w, inside, frame, word=None, color=PINK, board="#1d1c48", glow=
     n = max(1, round(w / 5.0))
     for k in range(n):
         x = (k + 0.5) * w / n - w / 2
-        p.add(quad(inside, w / n - 0.6, 2.4, 0.62, rough=0.8).at(x, 0.98, 0.5))
+        if callable(inside):  # shops.py の部屋
+            inside(p, x, 0.98, 0.5, w / n - 0.6, 2.4, 0.84)
+        else:
+            p.add(quad(inside, w / n - 0.6, 2.4, 0.62, rough=0.8).at(x, 0.98, 0.5))
         p.light((x, -1.1, 2.0), glow, 3.0)
     for s in (-1, 1):  # 店の中の横の壁
         p.add(rect(1.05, 3.1, "#f6dfb4", 0.3).rz(-90 * s).at(s * (w / 2 - 0.36), 0.55, 0))
@@ -1739,7 +1743,7 @@ p.light((-2.4, -0.4, h + 2.6), "#ffc860", 5.0).light((2.4, -0.4, h + 2.6), "#ffc
 for s in (-1, 1):  # 角の丸い ネオン
     p.add(cyl(0.72, 0.16, 20).ry(90).at(4.3 - 0.08, -0.95, 5.6).mat("plain", "#7a1638", 0.4, 0, 0.2), disc(0.58, 0.58, "#ffe9b8", 0.7, n=20).rz(90 * s).at(4.3 + s * 0.09, -0.95, 5.6), disc(0.36, 0.26, "#d2703a", 0.6).rz(90 * s).at(4.3 + s * 0.11, -0.95, 5.55), rect(0.7, 0.10, "#58c45a", 0.7).rz(90 * s).at(4.3 + s * 0.12, -0.95, 5.55))
 p.add(box(0.1, 0.5, 0.1).at(4.3, -0.15, 5.6).mat("plain", IRON, 0.5, 0.4))
-p = painted("ny_fish", 6, 3, (0.70, 0.84, 1.18), "#f0f6ff", 94, dict(inside="g_sundries", frame="#1d4f8a", word="FISH", color="#bff4ff", board="#123a72"), False, (0.7, 0.85, 1.0))
+p = painted("ny_fish", 6, 3, (0.70, 0.84, 1.18), "#f0f6ff", 94, dict(inside=fish_room, frame="#1d4f8a", word="FISH", color="#bff4ff", board="#123a72"), False, (0.7, 0.85, 1.0))
 awning(p, 5.6, 3.1, 1.3, "#2f7ad8", "#f4faff", 8)
 for s in (-1, 1):  # つき出した、魚の形の看板
     fish = [(-1.2, 0.0), (-0.7, 0.42), (0.0, 0.55), (0.6, 0.32), (0.95, 0.05), (1.45, 0.5), (1.38, 0.0), (1.45, -0.5), (0.95, -0.05), (0.6, -0.32), (0.0, -0.5), (-0.7, -0.36)]

@@ -16,6 +16,7 @@ blender -b --factory-startup -P blender/build_assets.py -- src/models town      
 - `props_pals_<世界>.py` … 追加の世界 (kyoto・paris・newyork・cyber) の、踏める仲間と鳥のむれ。どの場面にも出るので、世界とは別の glb にして、はじめに読む。道具は `pals.py`
 - `sky_<世界>.py` … 追加の世界の空の絵 (Python 3 と numpy・Pillow だけで描ける。道具は `skykit.py`)
 - `props_items.py` … 拾える物
+- `shops.py` … 店の中身（そば・理容・毛糸・魚）と、季節のポスター。棚の絵 `g_*`・`poster1`・`poster2`（夏）が合わない所に使う
 - `shapes.py` … 箱・筒・布などの部品 ／ `kit.py` … 陰を頂点に焼いて glb に書き出す
 
 部品は 1.3m 以上・0.62m 以上・それ未満の 3 段に自動で分かれ、遠くのチャンクと影の絵では小さい部品を省く。

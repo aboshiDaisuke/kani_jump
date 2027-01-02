@@ -1,5 +1,6 @@
 """にぎやか商店街の小物と障害物。店の正面は -Y、間口は 6 m。"""
 from shapes import *
+from shops import barber_room, poster, soba_room, yarn_room
 
 W = 6.0
 rng = random.Random(21)
@@ -80,6 +81,12 @@ def base(name, wall, tint, h=6.6, depth=5.5, corner=None, fine=2.2):
 
 def inside(p, name, y=1.9, w=5.44, z=0.12, h=2.62, emit=0.62):
     p.add(quad(name, w, h, emit, (1, 1, 1), 0.8).at(0, y, z))
+    p.light((0, -0.7, 2.2), (1.0, 0.72, 0.42), 2.6)
+
+
+def room(p, fill):
+    """棚の絵のかわりに、shops.py の中身を入れる"""
+    fill(p, 0, 1.9, 0.12, 5.44, 2.6, 1.7)
     p.light((0, -0.7, 2.2), (1.0, 0.72, 0.42), 2.6)
 
 
@@ -198,8 +205,9 @@ inside(p, "g_sundries", emit=0.8)
 glass_front(p, "#dfe3e5", 1)
 board(p, "drug", edge="#d93a35", lit=0.45)
 side_sign(p, "v_drug", 2.75, 3.6, 2.4)
-for k, n in enumerate(("poster1", "poster3", "poster2")):
-    p.add(quad(n, 0.5, 0.7, 0.1).at((-2.05, 0.68, 2.05)[k], 0.07, 1.4))
+p.add(quad("poster3", 0.5, 0.7, 0.1).at(0.68, 0.07, 1.4))
+for x, n in ((-2.05, "aki_ito"), (2.05, "icho")):
+    poster(p, x, 0.07, 1.4, 0.5, 0.7, n)
 for k in range(5):
     p.add(box(0.4, 0.34, 0.26 + 0.05 * (k % 2), 0.01).at(1.05 + (k % 3) * 0.44, -0.3 - 0.0 * k, (k // 3) * 0.3).mat("plain", ["#58a9dc", "#f2efe6", "#f08ba8", "#f6c945", "#7cc48a"][k], 0.6))
 for x in (-1.75, 0, 1.75):
@@ -207,7 +215,7 @@ for x in (-1.75, 0, 1.75):
 p.add(box(W, 0.35, 0.35).at(0, 0.12, 6.7).mat("tiles", (0.75, 0.84, 0.80), 0.6))
 
 p = base("t_soba", "stucco", (0.93, 0.89, 0.80), 5.4)
-inside(p, "g_bakery", emit=0.42)
+room(p, soba_room)
 for k in range(24):
     x = -2.72 + (k + 0.5) * 5.44 / 24
     if not -0.5 < x < 0.9:
@@ -227,7 +235,7 @@ p.glow((-0.95, -0.6, 2.3), "#ff8a4a", 0.5)
 pot(p, 2.4, -0.4, 0.2, "tuft", 0.9, 0.9, "#37414a", (0.7, 1.0, 0.7), seed=4)
 
 p = base("t_yarn", "stucco", (1.0, 0.86, 0.88), 6.6)
-inside(p, "g_sundries", emit=0.45)
+room(p, yarn_room)
 glass_front(p, "#f6f2ea", 3, low=0.62, low_mat=("hinoki", (1.0, 0.94, 0.86)))
 board(p, "yarn", edge="#f7f1e8", lit=0.3)
 awning(p, -0.16, 2.84, 5.6, 1.15, "#c0518f", "#fdf3ee", 14)
@@ -259,7 +267,7 @@ for s in (-1, 1):
 kawara_roof(p, W, -0.6, 2.4, 6.25, 7.3)
 
 p = base("t_barber", "tiles", (0.96, 0.97, 1.0), 6.5)
-inside(p, "g_sundries", emit=0.35)
+room(p, barber_room)
 glass_front(p, "#f2f4f6", 2, low=0.85, low_mat=("tiles", (0.62, 0.78, 0.92)))
 board(p, "barber", edge="#dfe5ea", lit=0.4)
 side_sign(p, "v_barber", -2.75, 3.6, 2.1)
@@ -289,7 +297,8 @@ p.add(box(W + 0.05, 0.4, 0.28, 0.03).at(0, 0.1, 6.7).mat("stucco", (0.93, 0.48, 
 p = base("t_closed", "concrete", (0.86, 0.84, 0.80), 7.2)
 p.add(box(5.44, 0.08, 2.65).at(0, 0.18, 0.1).mat("shutter", (0.80, 0.86, 0.86), 0.5, 0.15))
 board(p, "laundry", edge="#cfd8dc", lit=0.12)
-p.add(quad("poster2", 0.5, 0.7).at(-1.7, 0.12, 1.2), quad("poster1", 0.5, 0.7).at(-1.15, 0.12, 1.15))
+poster(p, -1.7, 0.12, 1.2, 0.5, 0.7, "icho", 0)
+poster(p, -1.15, 0.12, 1.15, 0.5, 0.7, "aki_ito", 0)
 window(p, -1.4, 0, 4.7, 1.7, 1.2, False, "#9a9d9c", True, "#7f8486")
 window(p, 1.4, 0, 4.7, 1.7, 1.2, True, "#9a9d9c", True, "#7f8486")
 aircon(p, 0, 0, 4.7)
@@ -964,17 +973,15 @@ pane(p, -1.4, -0.12, 2.9, 1.5, 1.0, False)
 pane(p, 1.6, 1.08, 2.7, 1.7, 1.2, True)
 p.add(box(1.1, 0.1, 2.1).at(1.2, 1.06, 0).mat("plain", "#3f8f6a", 0.5), box(2.6, 1.1, 0.14).at(1.5, 0.5, 2.3).mat("plain", "#ffffff", 0.6))
 for k in range(4):
-    p.cross("sakura", -2.4 + k * 1.55, -0.6, 0.0, 1.1, 0.9, 2, k, ((1.1, 0.35, 0.5), (1.1, 0.8, 0.25), (1.1, 0.5, 0.75), (1.1, 0.95, 0.95))[k], 0.3)
+    p.cross("sakura", -2.4 + k * 1.55, -0.6, 0.0, 1.1, 0.9, 2, k, ((1.15, 0.5, 0.2), (1.15, 0.95, 0.25), (1.1, 0.75, 0.3), (1.1, 0.95, 0.8))[k], 0.3)
 p.light((1.4, 0.4, 2.0), WARM, 2.0)
 
-p = Prop("t_wall", ao=1.0)  # 石がきと つつじ。長さ 6 m、高さ 1.5 m
+p = Prop("t_wall", ao=1.0)  # 石がきと 植えこみ。いちょうの秋なので、花はない。長さ 6 m、高さ 1.5 m
 p.add(box(6.0, 5.6, 1.5).at(0, 2.8, 0).mat("stonewall", (0.95, 0.88, 0.80), 0.9), box(6.0, 0.5, 0.14).at(0, 0.25, 1.5).mat(*CONC))
 r = random.Random(12)
 for k in range(9):
     x = -2.7 + k * 0.675
     p.cross("broadleaf", x, 0.7, 1.45, 1.1, 0.95, 2, k, (0.8, 1.0, 0.6), 0.3)
-    c = ((1.15, 0.36, 0.55), (1.15, 0.62, 0.80), (1.15, 1.05, 1.08))[k % 3]
-    p.card("sakura", [(x - 0.5, 0.36, 1.55), (x + 0.5, 0.36, 1.55), (x + 0.5, 0.6, 2.35), (x - 0.5, 0.6, 2.35)], (0, -0.7, 0.7), c, (0.1, 0.1, 0.4, 0.4))
 
 G_ = ("granite", (0.86, 0.85, 0.82), 0.85)
 p = Prop("t_steps", ao=1.0)  # 石がきの間の 石だん
@@ -1550,7 +1557,9 @@ for k, c in enumerate(("#c8281e", "#1f4f8c", "#2f7a4a")):  # とびらと、ま�
 p.add(box(2.0, 0.1, 2.5).at(-1.4, -0.16, 0).mat("plain", "#7a2a22", 0.5), box(0.8, 0.06, 1.6).at(-1.85, -0.22, 0.6).mat("plain", "#ffe6b0", 0.2, 0, 0.5), box(0.8, 0.06, 1.6).at(-0.95, -0.22, 0.6).mat("plain", "#ffe6b0", 0.2, 0, 0.5), box(2.0, 0.5, 1.05).at(1.4, -0.3, 0).mat("plain", "#a8382e", 0.5), box(1.6, 0.06, 0.9).at(1.4, -0.16, 1.3).mat("plain", "#ffe6b0", 0.2, 0, 0.6))
 word(p, "きっぷ", 0.3, (1.4, -0.57, 0.5), "#ffe9b8", 0.3)
 for s in (-1, 1):
-    p.add(box(1.7, 0.08, 2.2).at(s * 4.0, -0.18, 0.5).mat("plain", "#d8a83a", 0.4, 0.4), quad(("poster1", "poster3")[s > 0], 1.5, 2.0, 0.3).at(s * 4.0, -0.24, 0.6))
+    p.add(box(1.7, 0.08, 2.2).at(s * 4.0, -0.18, 0.5).mat("plain", "#d8a83a", 0.4, 0.4))
+p.add(quad("poster3", 1.5, 2.0, 0.3).at(4.0, -0.24, 0.6))
+poster(p, -4.0, -0.24, 0.6, 1.5, 2.0, "aki_ito", 0.3)
 p.add(box(w + 0.2, 1.9, 0.5, 0.05).at(0, -0.9, 3.1).mat("plain", "#a8382e", 0.45))
 for k in range(16):
     p.add(shed(ball(0.09, 5, 4), lambda n: n.z > 0.6).at(-w / 2 + 0.4 + k * (w - 0.8) / 15, -1.87, 3.35).mat("plain", "#fff1cc", 0.3, 0, 1.0))

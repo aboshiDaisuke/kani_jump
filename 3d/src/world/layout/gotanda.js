@@ -1,6 +1,6 @@
 // 東京・五反田: ビル街、山手線のガードと、その上をこえる池上線の駅、駅前広場、東口の飲食ビル、西口のオフィス、桜の目黒川、坂の上の住宅。
 // 本物と同じように、線路は駅の 1 か所だけ。16 チャンク (480 m) で 1 周する (ORDER)。
-import { facing, smooth } from './common.js';
+import { facing, offZebra, smooth } from './common.js';
 
 const FRONT = 7.4; // ビルの正面の x
 const KERB = 4.0;
@@ -23,7 +23,7 @@ function base(b, { river = false, across = null } = {}) {
   for (let p = 2.5; p < 30; p += 5) if (across === null || Math.abs(p - across) > 3.4) for (const s of [-1, 1]) b.decal('dash', s * 1.2, p, 0.14, 2.6, { alpha: 0.85 });
   if (across !== null) for (let k = 0; k < 8; k++) b.decal('zebra', (k - 3.5) * 0.9, across, 0.45, 3.2);
   b.decal('manhole', rng.pick([-2.4, 2.4]), rng.range(4, 26), 0.8, 0.8);
-  b.decal('patch', rng.range(-2.4, 2.4), rng.range(3, 27), 1.8, 2.6, { alpha: 0.6 });
+  b.decal('patch', rng.range(-2.4, 2.4), offZebra(rng.range(3, 27), across), 1.8, 2.6, { alpha: 0.6 });
   b.decal('skid', rng.range(-2, 2), rng.range(6, 24), 1.3, 6, { alpha: 0.35 });
   for (let i = 0; i < 9; i++) b.put('go_petals', rng.pick([-1, 1]) * rng.range(2.6, 5.6), rng.range(3, 27), { rot: rng.range(-20, 20), detail: true, shadow: false });
 }

@@ -3,6 +3,7 @@
 ビルは間口 10 m。駅や川の名前は、文字の形を立体にして付ける (看板の絵は使わない)。
 """
 from shapes import *
+from shops import barber_room, poster, soba_room, yarn_room
 
 rng = random.Random(53)
 STEEL, GREEN = "#7f9a94", "#7cc242"
@@ -16,8 +17,11 @@ def shopfront(p, w, sign, inside, frame="#2c3238", lit=0.7):
     n = max(1, round(w / 5.5))
     for k in range(n):
         x = (k + 0.5) * w / n - w / 2
-        # inside が None なら、店ではなく ビルの玄関。明るい かべだけが見える
-        p.add(quad(inside, w / n - 0.7, 2.6, lit, rough=0.8).at(x, 0.98, 0.12) if inside else box(w / n - 0.7, 0.06, 2.6).at(x, 0.98, 0.12).mat("plain", "#f4dcb0", 0.7, 0, 0.35))
+        # inside が None なら、店ではなく ビルの玄関。明るい かべだけが見える。shops.py の部屋なら、中身を形で作る
+        if callable(inside):
+            inside(p, x, 0.98, 0.12, w / n - 0.7, 2.6, 0.84)
+        else:
+            p.add(quad(inside, w / n - 0.7, 2.6, lit, rough=0.8).at(x, 0.98, 0.12) if inside else box(w / n - 0.7, 0.06, 2.6).at(x, 0.98, 0.12).mat("plain", "#f4dcb0", 0.7, 0, 0.35))
         p.light((x, -0.8, 2.2), (1.0, 0.8, 0.55), 2.6)
     for k in range(n * 3 + 1):
         p.add(box(0.09, 0.12, 2.9).at(-w / 2 + 0.3 + k * (w - 0.6) / (n * 3), 0.1, 0).mat("plain", frame, 0.35, 0.5))
@@ -91,7 +95,7 @@ bldg("go_bldg1", 10, 11, 6, "glass", "granite", "#c4d2da", "#5795be", "cafe", "g
 bldg("go_bldg2", 10, 11, 5, "band", "tiles", (0.93, 0.92, 0.88), "#5f8ba3", "book", "g_books", 2, "board")
 bldg("go_bldg3", 10, 11, 7, "tile", "brick", (0.95, 0.80, 0.70), "#5b8399", "bread", "g_bakery", 3, "pent")
 bldg("go_bldg4", 10, 11, 8, "glass", "granite", "#e8eef0", "#66aeb9", "drug", "g_sundries", 4, "mast")
-bldg("go_bldg5", 10, 11, 4, "tile", "stucco", (0.96, 0.95, 0.92), "#5d8296", "soba", "g_sundries", 5, "board")
+bldg("go_bldg5", 10, 11, 4, "tile", "stucco", (0.96, 0.95, 0.92), "#5d8296", "soba", soba_room, 5, "board")
 # 後ろに見える高いビル
 bldg("go_tall1", 15, 14, 13, "glass", "granite", "#d5dee4", "#5b9fd0", None, "g_books", 6, "mast")
 bldg("go_tall2", 14, 13, 11, "band", "concrete", (0.94, 0.94, 0.96), "#6592b0", None, "g_books", 7, "units")
@@ -99,7 +103,7 @@ bldg("go_tall2", 14, 13, 11, "band", "concrete", (0.94, 0.94, 0.96), "#6592b0", 
 # 細い雑居ビル。縦の看板が何段もつき出す
 for i, (tone, signs, floors) in enumerate((((0.90, 0.86, 0.80), ("v_karaoke", "v_cafe", "v_barber"), 6), ((0.74, 0.80, 0.86), ("v_inn", "v_soba", "v_book"), 5))):
     w = 5
-    p = bldg(f"go_slim{i + 1}", w, 9, floors, "tile", "mosaic" if i else "tiles", tone, "#5b7f92", ("yarn", "barber")[i], "g_sundries", 11 + i, "units", 3.1)
+    p = bldg(f"go_slim{i + 1}", w, 9, floors, "tile", "mosaic" if i else "tiles", tone, "#5b7f92", ("yarn", "barber")[i], (yarn_room, barber_room)[i], 11 + i, "units", 3.1)
     for k, n in enumerate(signs):
         z = 5.1 + k * 4.3
         p.add(box(0.2, 1.06, 4.0, 0.03).at(w / 2 - 0.4, -0.75, z).mat("plain", "#e9e7e2", 0.45))
@@ -150,7 +154,7 @@ for s in (-1, 1):
     for x in (6.1, 17, 29, 41, 53):
         p.add(box(1.3, 5.6, 5.9, 0.08).at(s * x, 0, 0).mat("concrete", (0.86, 0.85, 0.82)))
     p.add(box(1.36, 5.66, 0.5).at(s * 6.1, 0, 0.1).mat("plain", "#f2b90f", 0.5))
-    p.add(quad("poster2" if s > 0 else "poster1", 1.0, 1.5, 0.2).at(s * 6.1, -2.83, 1.5))
+    poster(p, s * 6.1, -2.83, 1.5, 1.0, 1.5, ("haru_ito", "sakura")[s > 0])
     p.add(box(0.5, 0.3, 0.1).at(s * 2.4, 0, 5.8).mat("plain", "#fff3d8", 0.4, 0, 0.9)).light((s * 2.4, 0, 5.4), "#ffe2b0", 2.6)
 p.add(box(5.6, 0.1, 1.24, 0.02).at(0, -3.36, 6.08).mat("plain", "#ffffff", 0.45, 0, 0.12), box(5.6, 0.02, 0.2).at(0, -3.42, 6.12).mat("plain", GREEN, 0.4, 0, 0.3))
 p.add(text("五反田駅", 0.86, 0.05, "#1d2a22").at(0, -3.44, 6.38))

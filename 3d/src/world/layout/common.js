@@ -20,3 +20,10 @@ export function spread(left, right, near = 5, fine = 0.62) {
 
 /** 道の右側なら -90 度、左側なら 90 度回すと、正面が道を向く */
 export const facing = (side) => side * -90;
+
+/** 道の補修あとの真ん中 p。横断歩道 (真ん中 across) の白線に重なるなら、すぐ手前か先へ よける */
+export function offZebra(p, across, gap = 3.1) {
+  if (across === null || Math.abs(p - across) >= gap) return p;
+  const near = across - gap, far = across + gap;
+  return near < 3 || (p > across && far <= 27) ? far : near;
+}
