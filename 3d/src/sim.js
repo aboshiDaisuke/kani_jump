@@ -331,10 +331,13 @@ function createTrack(random, startDist, difficulty, letters, ends, extra) {
     const { goal, boss } = ends();
     const tier = boss?.tricks ? trickOf(boss) : tierAt(dist, difficulty);
     const fits = (p) => (boss?.ways > 1 ? p.tier === tier : p.tier <= tier); // 段ごとに勝ち方の変わるボスは、いまの段の技だけ
-    const boundary = goal < Infinity ? goal : (worldIndexAt(dist) + 1) * WORLD_LENGTH;
+    // ボスの登場直後は案内の時間を確保済み。世界の境目の休みを重ねない。
+    const boundary = goal < Infinity || (boss && !s.recent.length) ? goal : (worldIndexAt(dist) + 1) * WORLD_LENGTH;
     const starving = letter || dist > s.nextPowerAt + 90;
+    // ヤドカリの最初の段は、けいとだまの列から始めてトゲと交互に出す。
+    const highThrow = boss?.ways > 1 && boss.by === 'high' && (!s.recent.length || s.sinceRest > 0);
     // 世界の変わり目と、障害物が続いたあとは、ひとやすみ
-    if (s.sinceRest >= s.untilRest || starving || distAfter(dist, 3.6, difficulty) > boundary) {
+    if (highThrow || s.sinceRest >= s.untilRest || starving || distAfter(dist, 3.6, difficulty) > boundary) {
       s.sinceRest = 0;
       s.untilRest = streak + Math.floor(random() * 2) + (tier >= 3 ? 1 : 0);
       return pick(resting.filter((p) => p.tier <= tier && !s.recent.slice(-2).includes(p.pattern.id) && (!low || p.pattern.rows.some((r) => r.includes('P')))), () => 1).pattern;
@@ -518,10 +521,11 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
   const courseEnd = () => Math.min(s.goal, s.arrive);
   /** ボスが落とす物の並べ方 */
   const bossRules = stage?.boss && { ...difficulty, tiers: [stage.boss.tricks], focus: '', tempo: difficulty.tempo.map(() => (difficulty.tempo[0] + difficulty.tempo[1]) / 2), gap: difficulty.gap.map(() => (difficulty.gap[0] + difficulty.gap[1]) / 2) };
-  /** ボスの技を並べはじめる。踏み台のあるボスは、大きな案内を読み終わってから 1 つ目が来る */
+  /** ボスの技を並べはじめる。終盤は速度が上がるので、案内を読む時間を秒数で確保する */
   const layTricks = (from) => {
     const t = layTrack(from, bossRules);
     if (stage.boss.soft) t.skipTo(from + FIRST_GAP + speedAt(from, difficulty) * BOSS.read);
+    if (['paris', 'snow', 'cyber', 'home'].includes(stage.chapter)) t.skipTo(distAfter(from, s.boss.wait + BOSS.read, difficulty));
     return t;
   };
   let track = s.boss ? layTricks(startDist) : layTrack(startDist, difficulty);

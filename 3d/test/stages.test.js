@@ -133,13 +133,68 @@ for (const color of ['pink', 'yellow', 'red']) {
 }
 
 test('貝がらの道: ボスの手前や技の切り替えで短くなった列も、出た分を取りきれば数える', () => {
-  for (const [id, lines] of [['4-2', 5], ['3-5', 7]]) {
+  for (const [id, lines] of [['4-2', 6], ['3-5', 7]]) {
     const stage = stageById(id);
     const { s, events } = play(stage, 'pink', { charms: true });
     assert.equal(s.phase, 'cleared');
     assert.equal(s.stats.lines, lines, stage.label);
     assert.equal(events.filter((e) => e.type === 'line').length, s.stats.lines);
     if (id === '4-2') assert.ok(earned(stage, s.stats, true) & 4);
+  }
+});
+
+test('京都とパリの道中には違う動きが必要。全レーンを跳び続ける区間を作らない', () => {
+  for (const stage of STAGES.filter((s) => ['kyoto', 'paris'].includes(s.chapter))) {
+    const run = createRun({ stage, seed: stage.seed });
+    const bot = createBot({ color: 'pink', greedy: true });
+    const rows = new Map();
+    while (!run.state.boss && run.state.time < 60 && run.state.phase !== 'offer') {
+      run.step(DT, { actions: bot.actions(run.state) });
+      for (const o of run.state.obstacles) {
+        if (o.home >= stage.length) continue;
+        if (!rows.has(o.home)) rows.set(o.home, [null, null, null]);
+        rows.get(o.home)[o.lane] = o.kind;
+      }
+    }
+    assert.ok(run.state.boss, stage.label);
+    const kinds = new Set([...rows.values()].flat().filter(Boolean));
+    assert.ok(kinds.size >= 5, stage.label);
+    let streak = 0;
+    for (const row of rows.values()) {
+      streak = row.every((kind) => kind === 'low' || kind === 'mover') ? streak + 1 : 0;
+      assert.ok(streak <= 2, stage.label);
+    }
+  }
+});
+
+test('終盤のボスは案内を読んでから動ける。雪は途中でつらら、最後の海は最初からけいとだま', () => {
+  for (const stage of STAGES.slice(-4)) {
+    const run = createRun({ stage, seed: stage.seed, charms: true });
+    const bot = createBot({ color: 'pink', greedy: true });
+    const s = run.state;
+    const times = new Map();
+    const rows = new Map();
+    while (s.phase !== 'cleared' && s.phase !== 'offer' && s.time < 100) {
+      for (const e of run.step(DT, { actions: bot.actions(s) })) {
+        if (!times.has(e.type)) times.set(e.type, s.time);
+      }
+      for (const o of s.obstacles) {
+        if (o.home >= stage.length && o.enterAt >= 0) rows.set(o.home, { kind: o.kind, at: o.enterAt });
+      }
+    }
+    assert.equal(s.phase, 'cleared', stage.label);
+    const attacks = [...rows.values()];
+    const first = Math.min(attacks[0].at, times.get('yarnThrown') ?? Infinity);
+    const lead = first - times.get('bossCall');
+    assert.ok(lead >= 2 && lead <= 4, `${stage.label} 案内のあと ${lead} 秒`);
+    if (stage.chapter === 'snow') {
+      const kinds = attacks.map((o) => o.kind);
+      assert.ok(kinds.indexOf('bar') > kinds.indexOf('mover') && kinds.indexOf('bar') < kinds.lastIndexOf('mover'));
+    }
+    if (stage.chapter === 'home') {
+      assert.ok(times.get('yarnThrown') < attacks[0].at);
+      assert.ok(times.get('bossHit') - times.get('bossCame') < 6);
+    }
   }
 });
 
@@ -294,7 +349,8 @@ test('パリ: 横に並んだパンは、どのレーンでぶつかっても回
   const s = run.state;
   while (!s.boss && s.time < 60 && s.phase !== 'offer') run.step(DT, { actions: bot.actions(s) });
   const before = s.charms;
-  for (let i = 0; i < 180 && s.charms === before; i++) run.step(DT);
+  const deadline = s.time + 6; // 案内を読み終え、最初のパンが届くまで待つ
+  while (s.time < deadline && s.charms === before) run.step(DT);
   assert.equal(s.charms, before - 1);
   assert.equal(s.boss.hp, s.boss.max);
 });

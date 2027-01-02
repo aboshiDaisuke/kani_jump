@@ -160,7 +160,7 @@ export const PATTERNS = [
 
   // ---- ゆきだるま だいおう だけ (M = ころがる雪玉、L = 雪のかべ、B = つらら) ----
   { id: 'snowRoll', yuki: 0, rows: ['...', '...', 'MmM', '...', '...', '...'] },
-  { id: 'snowRollShells', yuki: 0, rows: ['.o.', '.o.', '...', 'MmM', '...', '...', '...'] },
+  { id: 'snowRollShells', yuki: 0, rows: ['.o.', '.o.', '...', 'MmM', '...', '...', '...', '...', 'BbB', '...', '...'] },
   { id: 'snowThenLow', yuki: 1, rows: ['...', '...', 'MmM', '...', '...', '...', '...', 'LlL', '...', '...'] },
   { id: 'snowTwice', yuki: 1, rows: ['...', '...', 'MmM', '...', '...', '...', '...', '...', 'MmM', '...', '...', '...'] },
   { id: 'snowIcicle', yuki: 2, rows: ['...', '...', 'MmM', '...', '...', '...', '...', 'BbB', '...', '...'] },
@@ -192,7 +192,7 @@ export const PATTERNS = [
 
   // ---- バグの おうさま だけ (B = コンセントのささったケーブル、L = 床のレーザー、W = エラーの窓) ----
   { id: 'plugRow', bagu: 0, rows: ['.o.', '...', 'BbB', '...', '...', '...'] },
-  { id: 'plugRowShells', bagu: 0, rows: ['.o.', '.o.', '...', 'BbB', '...', '...', '...'] },
+  { id: 'plugRowShells', bagu: 0, rows: ['.o.', '.o.', '...', 'BbB', '...', '...', '...', '...', 'LlL', '...', '...'] },
   { id: 'plugLaser', bagu: 1, rows: ['LlL', '...', '...', '...', '...', 'BbB', '...', '...'] },
   { id: 'plugTwice', bagu: 1, rows: ['BbB', '...', '...', '...', 'BbB', '...', '...'] },
   { id: 'plugDoor', bagu: 2, rows: ['.o.', '...', 'WbW', '...', '...', '...'] },

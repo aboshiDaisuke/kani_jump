@@ -78,7 +78,7 @@ export const SCENES = [
     ],
   },
   {
-    id: 'name', world: 'beach', chapter: 'home', place: 'さいごの うみ', title: 'ぼくの なまえ', line: '『ん』を おもいだした！',
+    id: 'name', world: 'beach', dusk: true, chapter: 'home', place: 'さいごの うみ', title: 'ぼくの なまえ', line: '『ん』を おもいだした！',
     beats: [
       say('なふだに、もじが ぜんぶ そろった！', 'stand', 'surprised', 5),
       say('たびで あった みんなが、きてくれた。', 'gather', 'happy', 5),

@@ -5,6 +5,7 @@ import { shotsOf } from '../src/scenes.js';
 import { createTheater } from '../src/theater.js';
 import { createWipe } from '../src/lobby.js';
 import { SCENES } from '../src/story.js';
+import { STAGES } from '../src/stages.js';
 import { COLORS, WORLDS } from '../src/config.js';
 
 const LAST = SCENES.length - 1;
@@ -38,6 +39,14 @@ test('どの色でも、ぶつからず、物を取らず、場面の世界の�
         }
       }
     });
+  }
+});
+
+test('最後の面を走り終えたあとの再会は、どのカットも夕暮れの海のまま', () => {
+  const home = STAGES.at(-1);
+  assert.deepEqual([home.world, home.dusk], ['beach', true]);
+  for (const calm of [false, true]) {
+    for (const shot of shots(LAST, { calm })) assert.deepEqual([shot.world, shot.dusk], [home.world, home.dusk], shot.id);
   }
 });
 
