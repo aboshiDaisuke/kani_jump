@@ -10,8 +10,8 @@ import { MISSIONS } from '../src/missions.js';
 const DT = 1 / 60;
 /** ボスとだけ戦う面 (いちばん強いボス) */
 const DUELS = CHAPTERS.map((c) => stageById(`boss-${c}`));
-/** 人なみの自動プレイヤーで、1 面を走る */
-function play(stage, color, options = {}) {
+/** 人なみの自動プレイヤーで、1 面を走る。center: にじスターで大きい間は まん中を走る (横並びの 3 つを全部はじける) */
+function play(stage, color, { center = false, ...options } = {}) {
   const run = createRun({ seed: stage.seed, color, stage, ...options });
   const bot = createBot({ color, greedy: true });
   const s = run.state;
@@ -19,7 +19,9 @@ function play(stage, color, options = {}) {
   const events = [];
   const shells = new Set();
   while (!['cleared', 'offer'].includes(s.phase) && s.time < 150) {
-    events.push(...run.step(DT, { actions: bot.actions(s) }));
+    const actions = bot.actions(s);
+    const toCenter = s.player.lane === 1 ? [] : [s.player.lane < 1 ? 'right' : 'left'];
+    events.push(...run.step(DT, { actions: center && s.powers.fever && !s.boss ? toCenter : actions }));
     for (const o of s.obstacles) kinds.set(o.id, o.kind);
     for (const i of s.items) if (i.kind === 'shell') shells.add(i.id);
   }
@@ -136,7 +138,7 @@ test('貝がらの道: ボスの手前や技の切り替えで短くなった列
   // 3 つ目は、雪のボスを 2-3 の長さで。とちゅうで切れた列を取りきる場面が、かならず出る
   const { chapter, world, boss } = stageById('4-2');
   const cut = { ...stageById('3-5'), id: 'cut', chapter, world, boss };
-  for (const [stage, lines] of [[stageById('4-2'), 6], [stageById('3-5'), 6], [cut, 6]]) {
+  for (const [stage, lines] of [[stageById('4-2'), 7], [stageById('3-5'), 5], [cut, 6]]) {
     const { s, events } = play(stage, 'pink', { charms: true });
     assert.equal(s.phase, 'cleared');
     assert.equal(s.stats.lines, lines, stage.label);
@@ -518,7 +520,7 @@ test('ミッションは どれも、一本道の どこかの面で できる',
   const best = {};
   const total = {};
   for (const stage of ROUTE) {
-    const { s } = play(stage, 'yellow', { charms: !stage.bonus });
+    const { s } = play(stage, 'yellow', { charms: !stage.bonus, center: true });
     assert.equal(s.stats.score, Math.floor(s.score), stage.id);
     for (const [k, v] of Object.entries(s.stats)) {
       best[k] = Math.max(best[k] ?? 0, v);

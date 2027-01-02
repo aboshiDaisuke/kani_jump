@@ -17,6 +17,7 @@ import {
   LANES, PHYSICS, PLAYER, OBSTACLES, ITEMS, ITEM_RADIUS, LETTERS, SCORE, COMBO, CHARM, BOSS, BOSS_WAYS, TREAT, WORLDS, WORLD_LENGTH, COLORS, DIFFICULTIES,
 } from './config.js';
 import { PATTERNS, TREATS, BEAT, BOUNCE_BEAT } from './patterns.js';
+import { spreadRows } from './spread.js';
 import { missionById } from './missions.js';
 import { nextLetterOf, startWorldOf } from './story.js';
 
@@ -305,11 +306,12 @@ const NO_LETTERS = { late: () => false, at: () => null };
  * コースの続きを少しずつ並べていく係。letters(): 文字の出し方 (bonusLetters か storyLetters)
  * ends(): { goal: 門のある距離, treat: ここから先は貝がらだけ }
  * extra(d): いつものアイテムより先に置く物 (おまもり・けいとだま)。なければ null
+ * tally: これまでに左・中・右へ置いた貝がらの数。渡すと、列をかたよらないように散らす (ステージだけ)
  */
 /** ボスの技の段 (0〜2)。勝つまでを 3 つに分けて、1 つずつ増える */
 export const trickOf = (b) => Math.floor(((b.max - Math.max(1, b.hp)) * 3) / b.max);
 
-function createTrack(random, startDist, difficulty, letters, ends, extra) {
+function createTrack(random, startDist, difficulty, letters, ends, extra, tally = null) {
   const { tempo, gap, ramp, streak, tierWeight, focus = '' } = difficulty;
   const loved = (p) => (focus && p.pattern.rows.some((r) => [...r].some((c) => focus.includes(c))) ? 6 : 1); // その面の主役の障害物
   const deck = patternsFor(difficulty);
@@ -372,7 +374,10 @@ function createTrack(random, startDist, difficulty, letters, ends, extra) {
       const used = clamp(s.cursor / ramp, 0, 1);
       const pattern = s.cursor >= ends().treat ? pick(TREATS.filter((p) => !s.recent.slice(-3).includes(p.id)), () => 1) : choose(s.cursor);
       s.recent = [...s.recent, pattern.id].slice(-4);
-      const layout = layoutPattern(pattern, { mirror: random() < 0.5, tempo: lerp(...tempo, used) });
+      const mirror = random() < 0.5;
+      const pace = lerp(...tempo, used);
+      const rows = mirror ? pattern.rows.map(mirrorRow) : pattern.rows;
+      const layout = layoutPattern({ ...pattern, rows: tally && !TREATS.includes(pattern) ? spreadRows(rows, pattern.rigid ? BOUNCE_BEAT : BEAT * pace, tally, !ends().boss) : rows }, { tempo: pace });
       // 前の部品の「迫ってくる物」の通り道に、障害物を重ねない
       let start = s.cursor;
       for (const th of layout.things) {
@@ -517,7 +522,7 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
     charmAt = d + (stage ? Infinity : CHARM.every);
     return 'charm';
   }
-  const layTrack = (from, rules) => createTrack(random, from, rules, () => (stage ? NO_LETTERS : s.telling ? storied : bonus), () => ({ goal: courseEnd(), treat: s.treat, boss: s.boss }), extra);
+  const layTrack = (from, rules) => createTrack(random, from, rules, () => (stage ? NO_LETTERS : s.telling ? storied : bonus), () => ({ goal: courseEnd(), treat: s.treat, boss: s.boss }), extra, stage && [0, 0, 0]);
   /** いま並べている道の終わり。ボスか、門のある所 */
   const courseEnd = () => Math.min(s.goal, s.arrive);
   /** ボスが落とす物の並べ方 */
