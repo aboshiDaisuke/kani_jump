@@ -127,7 +127,7 @@ export function createFx(scene) {
     paris: { colors: ['#ffffff', '#ffd9a0', '#ffc0cf'], sprite: 'petal', size: [0.08, 0.2], glow: 0, rise: [-0.6, 0.8], top: 3, rate: 60 },
     newyork: { colors: ['#ffd84a', '#ff6fb0', '#5ad8ff'], sprite: 'square', size: [0.07, 0.18], glow: 0.4, rise: [-0.6, 0.8], top: 3, rate: 70 },
     cyber: { colors: ['#4ce8ff', '#ff4fc8', '#a48bff'], sprite: 'square', size: [0.07, 0.18], glow: 0.8, rise: [0.3, 1.4], top: 3.2, rate: 90 },
-    town: { colors: ['#ffffff', '#ffe9a8', '#ffd0dc'], sprite: 'petal', size: [0.08, 0.2], glow: 0, rise: [-0.6, 0.8], top: 3, rate: 60 },
+    town: { colors: ['#ffffff', '#ffe9a8', '#ffc46a'], sprite: 'petal', size: [0.08, 0.2], glow: 0, rise: [-0.6, 0.8], top: 3, rate: 60 },
     festival: { colors: ['#ffb347', '#ffd27a', '#ff8a3d'], sprite: 'dot', size: [0.07, 0.2], glow: 0.8, rise: [0.3, 1.2], top: 3, rate: 75 },
     snow: { colors: ['#ffffff', '#eaf4ff'], sprite: 'dot', size: [0.08, 0.22], glow: 0, rise: [-1.6, -0.4], top: 3.6, rate: 130 },
   };

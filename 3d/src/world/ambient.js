@@ -200,7 +200,7 @@ export class Ambient {
   }
 
   build(low) {
-    this.sets = { kyoto: [petals(low, { count: [30, 76], color: '#e8482c', gold: 0.62 })], paris: [petals(low, { count: [14, 36], color: '#ffe2b0', gold: 0.5 })], newyork: [petals(low, { count: [14, 34], color: '#ffd76a', gold: 0.7 })], cyber: [fireflies(low, '#58e8ff')], gotanda: [petals(low, { count: [34, 90], color: '#ffc3d6', gold: 1.01 })], beach: [gulls()], town: [petals(low)], festival: [fireworks(low), fireflies(low)], snow: [snowfall(low)] };
+    this.sets = { kyoto: [petals(low, { count: [30, 76], color: '#e8482c', gold: 0.62 })], paris: [petals(low, { count: [14, 36], color: '#ffe2b0', gold: 0.5 })], newyork: [petals(low, { count: [14, 34], color: '#ffd76a', gold: 0.7 })], cyber: [fireflies(low, '#58e8ff')], gotanda: [petals(low, { count: [34, 90], color: '#ffc3d6', gold: 1.01 })], beach: [gulls()], town: [petals(low, { color: '#f0a92e', gold: 0.5 })], festival: [fireworks(low), fireflies(low)], snow: [snowfall(low)] };
     for (const o of Object.values(this.sets).flat()) {
       o.renderOrder = 5;
       o.visible = false;
