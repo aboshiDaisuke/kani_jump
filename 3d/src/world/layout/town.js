@@ -176,10 +176,9 @@ const VARIANTS = [
     b.put('t_tree', 4.75, 12.2);
     b.put('t_planter', 4.7, 24, { rot: 90 });
   },
-  // 6 神社。道をまたぐ 大鳥居と、大きなくすのき
+  // 6 通りの横の小さな神社と、大きなくすのき。商店街の道に鳥居は立てない
   (b) => {
     street(b, { left: ['ie1', null, 'dango', null, 'cafe'], right: EMPTY });
-    b.put('t_ootorii', 0, 4.4, { y: 0, shadow: false });
     b.put('t_sando', 6.6, 13.4, { rot: -90, y: 0.13, shadow: false });
     b.put('t_jinja', 11.6, 13.4, { rot: -90, y: 0.13 });
     b.put('t_koma', 7.9, 10.2, { rot: -50, y: 0.13 });
