@@ -525,7 +525,7 @@ export function createRun({ seed = 1, color = 'pink', mode = 'normal', upgrades 
   const layTricks = (from) => {
     const t = layTrack(from, bossRules);
     if (stage.boss.soft) t.skipTo(from + FIRST_GAP + speedAt(from, difficulty) * BOSS.read);
-    if (['paris', 'snow', 'cyber', 'home'].includes(stage.chapter)) t.skipTo(distAfter(from, s.boss.wait + BOSS.read, difficulty));
+    if (['snow', 'paris', 'newyork', 'cyber', 'home'].includes(stage.chapter)) t.skipTo(distAfter(from, s.boss.wait + BOSS.read, difficulty));
     return t;
   };
   let track = s.boss ? layTricks(startDist) : layTrack(startDist, difficulty);

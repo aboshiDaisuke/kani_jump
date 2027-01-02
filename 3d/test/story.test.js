@@ -9,7 +9,7 @@ test('旧記録で先の街の星があっても、思い出は各章のボス�
   let letters = 0;
   for (const stage of ROUTE) {
     assert.equal(through(stage, false), letters, stage.id);
-    if (['1-1', '1-3', '1-4', '2-3', '2-5'].includes(stage.label)) letters++;
+    if (['1-1', '1-3', '1-5', '2-1', '2-5'].includes(stage.label)) letters++;
     assert.equal(through(stage, true), letters, stage.id);
   }
   assert.equal(letters, 5);

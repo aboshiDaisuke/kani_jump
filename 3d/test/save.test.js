@@ -167,7 +167,7 @@ test('旧 50 面とボーナスのどこから移っても、星を全部残し�
     ['g1', 'gotanda'], ['1', 'beach'], ['2', 'town'], ['k1', 'kyoto'], ['3', 'festival'],
     ['4', 'snow'], ['p1', 'paris'], ['n1', 'newyork'], ['c1', 'cyber'], ['h1', 'home'],
   ].flatMap(([prefix, town]) => [...[1, 2, 3, 4, 5].map((n) => `${prefix}-${n}`), `bonus-${town}`]);
-  const ids = ['g1-1', 'g1-2', 'g1-3', 'g1-4', 'g1-5', '3-5', '4-1', '4-2', '4-3', 'h1-5'];
+  const ids = ['g1-1', 'g1-2', 'g1-3', 'g1-5', 'g1-4', '4-2', '4-1', '3-5', '4-3', 'h1-5'];
   assert.deepEqual(ROUTE.map((s) => s.id), ids);
   const stages = {};
   for (const [i, routeId] of [...old, old[0]].entries()) {
@@ -202,8 +202,10 @@ test('旧版ですでにクリアした通常面は再開時にも途中でも�
   const save = openSave(storage);
   assert.equal(save.currentStage.label, '1-3');
   save.recordStage({ id: 'g1-3', stars: 1, missions: [] });
-  assert.equal(save.currentStage.label, '2-2');
-  assert.equal(openSave(storage).currentStage.label, '2-2');
+  assert.equal(save.currentStage.label, '2-1');
+  for (const id of ['4-2', '4-1']) save.recordStage({ id, stars: 1, missions: [] });
+  assert.equal(save.currentStage.label, '2-4', '前に勝った 2-3 の かいとうには戻らない');
+  assert.equal(openSave(storage).currentStage.label, '2-4');
 });
 
 test('失敗・前の面のやり直し・任意のボーナスで、通常面の再開位置は動かない', () => {

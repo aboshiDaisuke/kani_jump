@@ -151,19 +151,20 @@ function bossOf(chapter, full) {
   return { name, hp, tricks, ways, finish, chase, soft, every, icon: icon ?? BOSS_WAYS[ways[0]].icon, tip: tip.replace('#', hp), calls: [call].flat() };
 }
 
-// 1 章 5 面、ボスは 1 体につき 1 回。左は公開版での記録の id、右は街とおつかいの id。
-// 途中からでも前に倒したボスに戻らないよう、最初に登場した面と、物語が終わる最後の面を使う。
+// 1 章 5 面、ボスは 1 体につき 1 回。街の順は CHAPTERS と同じ。
+// 左から、記録の id、街とおつかいの id、コースの id と変える所。
+// 記録は街に付ける。途中の記録からでも、前に倒したボスに戻らない。コースは面の番号に付け、先の面ほど長く速くする。
 export const GROUPS = ['gotanda', 'home'];
 const JOURNEY = [
-  ['g1-1', 'g1-1'], ['g1-2', '1-1'], ['g1-3', '2-1'], ['g1-4', '3-1'],
+  ['g1-1', 'g1-1', 'g1-1'], ['g1-2', '1-1', 'g1-2'], ['g1-3', '2-1', 'g1-3'], ['g1-5', 'k1-1', 'g1-4'],
   // 50 面から短くしても、1-5 から 2-1 でいきなり速くならないようにする。
   // 10 面でも全ミッションの目標に届く並びにする。
-  ['g1-5', 'k1-1', { t: 0.12, length: 360, deck: 'tier', seed: 367 }],
-  ['3-5', 'n1-1', { t: 0.30, length: 450, tier: 2, seed: 7 }],
-  ['4-1', 'p1-1', { t: 0.48, length: 540, tier: 2, focus: '', seed: 2844 }],
-  ['4-2', '4-1', { t: 0.68, length: 660, seed: 151 }],
-  ['4-3', 'c1-1', { t: 0.88, length: 780, seed: 268 }],
-  ['h1-5', 'h1-5', { seed: 37 }],
+  ['g1-4', '3-1', 'g1-5', { t: 0.12, length: 360, deck: 'tier', seed: 367 }],
+  ['4-2', '4-1', '3-5', { t: 0.30, length: 450, tier: 2, seed: 7 }],
+  ['4-1', 'p1-1', '4-1', { t: 0.48, length: 540, tier: 2, focus: '', seed: 2844 }],
+  ['3-5', 'n1-1', '4-2', { t: 0.68, length: 660, seed: 151 }],
+  ['4-3', 'c1-1', '4-3', { t: 0.88, length: 780, seed: 268 }],
+  ['h1-5', 'h1-5', 'h1-5', { seed: 37 }],
 ];
 
 function makeStage({ id, t, length, deck, tier, focus, seed, targets }, visit, index) {
@@ -187,7 +188,7 @@ function makeStage({ id, t, length, deck, tier, focus, seed, targets }, visit, i
     },
   };
 }
-export const STAGES = JOURNEY.map(([id, visit, changes], index) => makeStage({ ...ALL.find((s) => s.id === id), ...changes }, visit, index));
+export const STAGES = JOURNEY.map(([id, visit, course, changes], index) => makeStage({ ...ALL.find((s) => s.id === course), ...changes, id }, visit, index));
 
 /** 開発用のお話の確認だけに使う旧版の場面。ステージえらびには並べない。 */
 export const pastScenes = (lap) => ALL.filter((s) => s.id.endsWith(`-${lap}`)).map((s) => ({ ...s, visit: s.id }));

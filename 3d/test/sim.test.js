@@ -117,9 +117,9 @@ test('横並びの案内板: ふさがったレーンへ移ってもすり抜け
   };
   // 1-4 の最初の案内板は 3 レーン全部。接触の直前・直後とも、しゃがめば通れる
   for (const tick of [480, 500]) {
-    check('g1-4', tick, 'right', false);
-    check('g1-4', tick, 'left', false);
-    check('g1-4', tick, 'down', true);
+    check('g1-5', tick, 'right', false);
+    check('g1-5', tick, 'left', false);
+    check('g1-5', tick, 'down', true);
   }
   // 1-1 は左だけ空いている。触れかけた瞬間でも、左ならよけられる
   for (const tick of [630, 637]) {
@@ -130,7 +130,7 @@ test('横並びの案内板: ふさがったレーンへ移ってもすり抜け
 
 test('横移動: 障害物の前で切り返し、元のレーンに戻ったら当たる', () => {
   // 1-4 は接触の途中でレーンをまたぐ。1-1 と 1-2 は空いている左へよけ始めてすぐ戻る
-  for (const [id, start, back] of [['g1-4', 487, 496], ['g1-4', 488, 497], ['g1-1', 637, 638], ['g1-2', 620, 622]]) {
+  for (const [id, start, back] of [['g1-5', 487, 496], ['g1-5', 488, 497], ['g1-1', 637, 638], ['g1-2', 620, 622]]) {
     const stage = stageById(id);
     const run = createRun({ stage, seed: stage.seed, charms: true });
     const events = [];

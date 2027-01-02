@@ -133,13 +133,15 @@ for (const color of ['pink', 'yellow', 'red']) {
 }
 
 test('貝がらの道: ボスの手前や技の切り替えで短くなった列も、出た分を取りきれば数える', () => {
-  for (const [id, lines] of [['4-2', 6], ['3-5', 7]]) {
-    const stage = stageById(id);
+  // 3 つ目は、雪のボスを 2-3 の長さで。とちゅうで切れた列を取りきる場面が、かならず出る
+  const { chapter, world, boss } = stageById('4-2');
+  const cut = { ...stageById('3-5'), id: 'cut', chapter, world, boss };
+  for (const [stage, lines] of [[stageById('4-2'), 6], [stageById('3-5'), 6], [cut, 6]]) {
     const { s, events } = play(stage, 'pink', { charms: true });
     assert.equal(s.phase, 'cleared');
     assert.equal(s.stats.lines, lines, stage.label);
     assert.equal(events.filter((e) => e.type === 'line').length, s.stats.lines);
-    if (id === '4-2') assert.ok(earned(stage, s.stats, true) & 4);
+    if (stage.id === '4-2') assert.ok(earned(stage, s.stats, true) & 4);
   }
 });
 
@@ -168,7 +170,7 @@ test('京都とパリの道中には違う動きが必要。全レーンを跳�
 });
 
 test('終盤のボスは案内を読んでから動ける。雪は途中でつらら、最後の海は最初からけいとだま', () => {
-  for (const stage of STAGES.slice(-4)) {
+  for (const stage of STAGES.slice(-5)) {
     const run = createRun({ stage, seed: stage.seed, charms: true });
     const bot = createBot({ color: 'pink', greedy: true });
     const s = run.state;
@@ -386,7 +388,8 @@ test('ボス: 落としてくる物は、見えてから 1.4 秒より前に ぶ
 
 test('全 10 面で 10 体を一度ずつ倒し、最後の海で終了。ボーナスは任意', () => {
   assert.deepEqual(ROUTE.map((s) => s.label), ['1-1', '1-2', '1-3', '1-4', '1-5', '2-1', '2-2', '2-3', '2-4', '2-5']);
-  assert.deepEqual(ROUTE.map((s) => s.chapter), ['gotanda', 'beach', 'town', 'festival', 'kyoto', 'newyork', 'paris', 'snow', 'cyber', 'home']);
+  assert.deepEqual(ROUTE.map((s) => s.chapter), ['gotanda', 'beach', 'town', 'kyoto', 'festival', 'snow', 'paris', 'newyork', 'cyber', 'home']);
+  assert.deepEqual(ROUTE.map((s) => s.chapter), CHAPTERS, '面の順は、街の順と同じ');
   assert.equal(new Set(ROUTE.map((s) => s.boss.name)).size, 10);
   assert.equal(new Set(ROUTE.map((s) => s.visit)).size, 10);
   assert.equal(PLAYABLE.length, 12);
@@ -401,8 +404,8 @@ test('全 10 面で 10 体を一度ずつ倒し、最後の海で終了。ボー
   }
   assert.equal(nextStage(ROUTE.at(-1)), null);
   assert.equal(totalStars(Object.fromEntries(PLAYABLE.map((s) => [s.id, 7]))), 36);
-  assert.equal(currentStage({ 'g1-1': 7, 'g1-2': 7, 'g1-3': 5 }).id, 'g1-4');
-  assert.ok(!isOpen({ 'g1-1': 1 }, ROUTE[5]) && isOpen({ 'g1-5': 1 }, ROUTE[5]));
+  assert.equal(currentStage({ 'g1-1': 7, 'g1-2': 7, 'g1-3': 5 }).label, '1-4');
+  assert.ok(!isOpen({ 'g1-1': 1 }, ROUTE[5]) && isOpen({ [ROUTE[4].id]: 1 }, ROUTE[5]));
   assert.ok(!beatBossOf({ 'h1-4': 1 }, 'home') && beatBossOf({ 'h1-5': 1 }, 'home'));
   assert.deepEqual(parseStages({ 'boss-gotanda': 3 }), { 'boss-gotanda': 3 });
   assert.ok(beatBossOf({ 'boss-gotanda': 1 }, 'gotanda') && beatBossOf({ 'g1-1': 1 }, 'gotanda') && !beatBossOf({ '1-1': 1 }, 'gotanda'));
