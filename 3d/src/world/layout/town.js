@@ -4,6 +4,7 @@ import { facing, smooth } from './common.js';
 
 const FRONT = 6.75; // 店の正面の x
 const KERB = 4.0;
+const CROSSING = 15.2; // ふみきりの線路の真ん中 (props_town.py の TR と同じ)
 const RIVER = { p: 15, half: 7.6, edge: 5.42 }; // 川の真ん中・幅の半分・橋のふちの x
 const SHOPS = [3, 9, 15, 21, 27];
 const XS = [-60, -34, -20, -13, -9, -6.75, -5.45, -5.4, -4.14, -4.0, -3.98, -3.4, -2.4, -1.2, 0, 1.2, 2.4, 3.4, 3.98, 4.0, 4.14, 5.4, 5.45, 6.75, 9, 13, 20, 34, 60];
@@ -141,24 +142,21 @@ const VARIANTS = [
     b.put('t_nobori', 4.55, 23.8, { rot: 4 });
     b.put('t_crates', -5.8, 28.5, { rot: 90 });
   },
-  // 4 ふみきりと、小さな駅。のりばの電車は、みくちゃんが近づくと出発して、まがって道を横切る (下の RAILS)
+  // 4 ふみきりと、小さな駅。みくちゃんが近づくと、遮断機が下りて 3 両の電車が横切る (下の RAILS)
   (b) => {
-    street(b, { left: EMPTY, right: ['cafe', 'fish', null, null, null], pole: 't_pole2', leftLamp: 27.6 });
+    street(b, { left: ['flower', 'toy', null, null, null], right: ['cafe', 'fish', null, null, null], pole: 't_pole2', leftLamp: 27.6 });
     b.put('t_track', 0, 0, { y: 0.02, shadow: false });
-    b.put('t_platform', -10.75, 6.5, { rot: -90, y: 0.1, scale: 0.8 });
-    b.put('t_xgate', 0, 12.0, { y: 0.02, shadow: false });
-    b.put('t_signal', 5.5, 12.6, { y: 0.13, scale: 1.35 });
-    b.put('t_signal', -5.5, 20.2, { rot: 180, y: 0.13, scale: 1.35 });
+    b.put('t_platform', -19, CROSSING + 2.75, { rot: 180, y: 0.1, scale: 0.9 });
+    for (const n of ['xgate', 'signal', 'gatebox']) b.put(`t_${n}`, 0, CROSSING, { y: 0.06, shadow: false });
     row(b, [['eki', -1, 24.6, 7.8]]);
     // 架線の柱 (18.4 m) から通りの端までに、ひさしもふくめて 2 軒を収める
     row(b, [['bld1', 1, 21.3, 7.0], ['dango', 1, 27]], 0.86);
-    behind(b, [[1, -1, 6, 21], [3, -1, 17, 20], [4, 1, 4], [2, 1, 9.5, 24], [2, 1, 27]]);
+    behind(b, [[1, -1, 6, 21], [3, -1, 26, 22], [4, 1, 4], [2, 1, 7.5, 24], [2, 1, 27]]);
     towers(b, [[-1, 25, 30, 3], [1, 8, 44, 0, 0.8]]);
-    b.put('t_tree', -13.6, 17.6, { scale: 1.3, shadow: false });
-    b.put('t_mirror', 4.7, 19.2, { rot: -40 });
+    b.put('t_mirror', 4.7, 20.2, { rot: -40 });
     b.put('t_post', -5.0, 22.2, { rot: 90 });
     b.put('t_bike', -5.6, 26.4, { rot: 92 });
-    b.put('t_nobori', 4.55, 8.6, { rot: -4 });
+    b.put('t_nobori', 4.55, 6.2, { rot: -4 });
   },
   // 5 銭湯。からはふの玄関と 高いえんとつ
   (b) => {
@@ -359,10 +357,9 @@ const VARIANTS = [
 const ORDER = [15, 0, 4, 14, 1, 11, 12, 5, 13, 8, 3, 7, 15, 9, 2, 10, 14, 6, 12, 15, 1, 4, 13, 3, 0, 1, 2, 3, 0, 12];
 
 // 川を通る屋形船は、橋の下をくぐる。
-// ふみきりの電車は、時計ではなく みくちゃんとの距離で動かす (gap: ふみきりまで何 m で出発するか、pace: みくちゃんの何倍の速さか)。道をわたりきってから みくちゃんが来るので、ぶつからない
-const TRACK = [[-8, 0.4], [-8, 10], ...Array.from({ length: 12 }, (_, k) => { const a = (Math.PI / 24) * (k + 1); return [-1.5 - 6.5 * Math.cos(a), 10 + 6.5 * Math.sin(a)]; }), [92, 16.5]]; // 部品 t_track の線路のまん中
+// ふみきりの電車は、時計ではなく みくちゃんとの距離で動かす (world.js の crossing)。道をわたりきり、遮断機が上がってから みくちゃんが来るので、ぶつからない
 const RAILS = {
-  4: [{ train: 't_tram', path: TRACK, from: 5.8, gap: 71, pace: 0.75, scale: 0.9, y: 0.3, road: 0.05 }],
+  4: [{ train: 't_densha', crossing: CROSSING, cars: ['t_densha2', 't_densha'], scale: 0.95, y: 0.1 }],
   8: [
     { train: 't_boat', p: 18.2, y: -2.6, dir: 1, speed: 2.6, every: 71, at: 26 },
     { train: 't_boat', p: 12.4, y: -2.6, dir: -1, speed: 2.2, every: 84, at: 16 },

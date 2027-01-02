@@ -564,7 +564,7 @@ function prepare(world, boss = null) {
   return () => !left;
 }
 /** 読めなかった世界は、いつでも出せる五反田の景色で走る */
-const showWorld = (world, dusk) => view.setWorld(view.ready(world) ? world : WORLDS[0].id, true, dusk);
+const showWorld = (world, dusk, sight = null) => view.setWorld(view.ready(world) ? world : WORLDS[0].id, true, dusk, view.ready(world) ? sight : null);
 
 function startRun({ tutorial = !save.data.tutorialDone, startDist = 0, seed = Date.now(), stage = null } = {}) {
   sfx.start();
@@ -580,16 +580,17 @@ function startRun({ tutorial = !save.data.tutorialDone, startDist = 0, seed = Da
   const { world } = run.state;
   const dusk = Boolean(stage?.dusk);
   const boss = stage?.boss?.tricks ? stage.chapter : null;
+  const show = () => showWorld(world, dusk, stage?.sight && { variant: stage.sight.variant, ahead: stage.sight.at - run.state.dist });
   if (fromTitle) {
     // カメラが後ろへ回りこむ間に走りだす。ちがう世界にいたときは、布の裏で替える
     view.enter('run', { startDist });
-    if (view.worldId !== world || view.dusk !== dusk || (boss && !view.bossReady(boss))) wipe.start(world, () => showWorld(world, dusk), { until: prepare(world, boss) });
+    if (view.worldId !== world || view.dusk !== dusk || stage?.sight || (boss && !view.bossReady(boss))) wipe.start(world, show, { until: prepare(world, boss) });
   } else {
     view.enter('run', { cut: true, startDist });
     if (view.ready(world) && !(boss && !view.bossReady(boss))) {
       wipe.start(world, null, { covered: true });
-      showWorld(world, dusk);
-    } else wipe.start(world, () => showWorld(world, dusk), { covered: true, until: prepare(world, boss) });
+      show();
+    } else wipe.start(world, show, { covered: true, until: prepare(world, boss) });
   }
   view.miku.setMood('normal');
   showScreen('run', { slide: fromTitle });

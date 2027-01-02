@@ -62,62 +62,101 @@ function createTrains(scene) {
     const ease = (s) => (s >= slow ? speed * (s - slow / 2) : (speed * s * s) / (2 * slow));
     return from < 0 ? -ease(-from) : ease(Math.max(0, from - wait));
   };
-  /** 曲がった線路の、はじめから s m の所 */
-  const onPath = (path, s) => {
-    for (let k = 1; ; k++) {
-      const [a, b] = [path[k - 1], path[k]];
-      const long = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      if (s <= long || k === path.length - 1) return [a[0] + ((b[0] - a[0]) * s) / long, a[1] + ((b[1] - a[1]) * s) / long];
-      s -= long;
-    }
+  // ---- ふみきり。時計ではなく、線路まで あと何 m かで動かす ----
+  const CROSS = { ring: 66, shut: 54, nose: 37, pace: 2.2, rush: 5 }; // 鳴りはじめ・下りきる所・電車の先頭が道に着く所 (m)、みくちゃんの何倍の速さか、みくちゃんが止まっても進む速さ (m/秒)
+  const CAR = 11.05; // 1 両の長さ
+  const { smoothstep } = THREE.MathUtils;
+  const crossings = new Map(); // 線路 → { root, train, arms, blinks, was, left, go }
+  const crossingOf = (rail) => {
+    if (crossings.has(rail)) return crossings.get(rail);
+    const part = (geometry) => {
+      const mesh = new THREE.Mesh(geometry, materials().solid);
+      mesh.frustumCulled = false;
+      mesh.receiveShadow = true;
+      return mesh;
+    };
+    const names = [rail.train, ...rail.cars];
+    const train = part(singleGeometry(names.map((name, i) => [name, -(i + 0.5) * CAR, i > 0 && i === names.length - 1 ? Math.PI : 0]))); // 先頭の鼻先が x = 0。さいごの車は うしろ向き
+    train.scale.setScalar(rail.scale);
+    const arms = [-1, 1].map((s) => {
+      const arm = part(singleGeometry(s < 0 ? 't_arm_l' : 't_arm_r'));
+      arm.position.set(s * 4.78, 1.11, 0);
+      return arm;
+    });
+    const blinks = ['t_blink_a', 't_blink_b'].map((name) => part(singleGeometry(name)));
+    blinks.forEach((m) => { m.position.y = 0.06; });
+    const root = new THREE.Group();
+    root.add(train, ...arms, ...blinks);
+    scene.add(root);
+    const c = { root, train, arms, blinks, long: names.length * CAR * rail.scale, was: Infinity, left: Infinity, go: false };
+    crossings.set(rail, c);
+    return c;
   };
-  /** 道を横切る電車を置く。前と後ろの車輪を線路にのせて、向きを決める。left: 線路のある景色の はじまりまで あと何 m か */
-  const turn = new THREE.Matrix4();
-  const leaving = new Map(); // 線路 → { go: 出発したか, ran }。出発する所を通ったときに 1 回だけ決める。とちゅうから見えたとき・面を始め直したとき・線路の上に物があるときは、駅で待ったまま
-  const cross = (mesh, rail, left, free) => {
-    const { path, from, gap, pace, scale, y, road } = rail;
-    const ran = gap + left - path.at(-1)[1]; // 出発する所から、みくちゃんが走った道のり
-    const was = leaving.get(rail);
-    const go = ran > 0 && (was?.ran > 0 ? was.go && Math.abs(ran - was.ran) < 6 : ran < 3 && free(gap - ran));
-    leaving.set(rail, { go, ran });
-    const gone = go ? ran : 0;
-    const s = from + pace * (gone < 18 ? (gone * gone) / 36 : gone - 9); // ゆっくり動きだす
-    const [a, b] = [onPath(path, s - 3), onPath(path, s + 3)];
-    const x = (a[0] + b[0]) / 2;
-    const low = THREE.MathUtils.smoothstep(Math.abs(x), 4, 9); // 道の上では、線路が低い
-    mesh.matrix.makeScale(scale, scale, scale).premultiply(turn.makeRotationY(Math.atan2(b[1] - a[1], b[0] - a[0])));
-    mesh.matrix.setPosition(x, road + (y - road) * low, left - (a[1] + b[1]) / 2);
-    return x < 88;
+  /**
+   * ahead: 線路まで あと何 m か。鳴りはじめの所を通ったときに 1 回だけ、走らせるか決める。
+   * とちゅうから見えたとき・面を始め直したとき・線路の上に障害物があるときは、遮断機を上げたまま電車も来ない。
+   */
+  const cross = (rail, ahead, dt, clock, free) => {
+    const c = crossingOf(rail);
+    const steady = c.was - ahead > -0.5 && c.was - ahead < 6;
+    if (!steady) c.go = false;
+    if (steady && c.was > CROSS.ring && ahead <= CROSS.ring) {
+      c.go = free(ahead);
+      c.left = ahead;
+    }
+    c.was = ahead;
+    c.left = Math.min(ahead, c.left - CROSS.rush * dt); // ころんで止まっても、電車は走りぬける
+    const nose = CROSS.pace * (CROSS.nose - c.left) - 40 * smoothstep(c.left, CROSS.nose + 14, CROSS.ring);
+    const tail = nose - c.long;
+    const shut = c.go ? smoothstep(CROSS.ring - c.left, 1, CROSS.ring - CROSS.shut) * (1 - smoothstep(tail, 5, 16)) : 0;
+    c.root.position.z = -ahead;
+    c.train.visible = c.go && tail < REACH;
+    c.train.position.set(nose, rail.y, 0);
+    c.arms.forEach((arm, i) => { arm.rotation.z = (i ? -1 : 1) * 1.42 * (1 - shut); });
+    const ringing = c.go && tail < 12;
+    const beat = Math.floor(clock * 2.4) % 2;
+    c.blinks.forEach((m, i) => { m.visible = ringing && i === beat; });
+    c.root.visible = true;
   };
   return {
-    update(slots, dist, clock, free, cull) {
+    update(slots, dist, clock, free, cull, dt) {
       for (const mesh of cars.values()) mesh.visible = false;
+      const seen = new Set();
       for (const { index, plan, root } of slots) {
         if (!plan?.rails || !root.visible) continue;
         for (const rail of plan.rails) {
+          if (rail.crossing) {
+            const ahead = index * LENGTH + rail.crossing - dist;
+            if (seen.has(rail) || ahead < -20) continue; // 通りすぎた踏切より、つぎの踏切
+            seen.add(rail);
+            cross(rail, ahead, dt, clock, free);
+            continue;
+          }
           const mesh = carOf(rail);
           if (mesh.visible) continue;
           mesh.frustumCulled = cull;
-          if (rail.path) {
-            mesh.visible = cross(mesh, rail, dist - index * LENGTH, free);
-            mesh.matrixWorldNeedsUpdate = true;
-            continue;
-          }
           const x = along(rail, (clock + rail.at) % rail.every) ;
           mesh.visible = Math.abs(x) < REACH;
           mesh.matrix.makeTranslation(x * rail.dir, rail.y, dist - index * LENGTH - rail.p);
           mesh.matrixWorldNeedsUpdate = true;
         }
       }
+      for (const [rail, c] of crossings) {
+        if (seen.has(rail)) continue;
+        c.root.visible = false;
+        c.was = Infinity;
+      }
     },
-    dispose(rails = cars.keys()) {
+    dispose(rails = [...cars.keys(), ...crossings.keys()]) {
       for (const rail of rails) {
+        crossings.get(rail)?.root.children.forEach((m) => m.geometry.dispose());
+        crossings.get(rail)?.root.removeFromParent();
+        crossings.delete(rail);
         const mesh = cars.get(rail);
         if (!mesh) continue;
         mesh.removeFromParent();
         mesh.geometry.dispose();
         cars.delete(rail);
-        leaving.delete(rail);
       }
     },
   };
@@ -206,6 +245,7 @@ export function createWorld({ scene, renderer, camera, quality = 'high' }) {
   let dist = 0;
   let lastShown = -Infinity;
   let stageSun = null; // ムービーのカットが決めた太陽の向き
+  let skip = 0; // 景色の並び順を、いくつ先から始めるか
 
   const planAt = (index) => {
     let seg = segments[0];
@@ -214,7 +254,7 @@ export function createWorld({ scene, renderer, camera, quality = 'high' }) {
     if (index === seg.from) return gate;
     const { order } = LAYOUTS[seg.id];
     const n = (order ?? list).length;
-    const at = ((index % n) + n) % n;
+    const at = (((index + skip) % n) + n) % n;
     return list[order ? order[at] : at];
   };
 
@@ -369,12 +409,14 @@ export function createWorld({ scene, renderer, camera, quality = 'high' }) {
      * そうでなければ光と空が 2 秒で変わり、新しい景色は遠くから (境目の門と一緒に) やってくる。
      * at (道のり m) を渡すと、門をそこに置き、光は門の手前で変わり始める。
      * dusk: 夕暮れの光にする (2 周目)。
+     * sight: { variant, at }。道のり at m の所に、その景色が来るように並べる (instant のときだけ)。
      */
-    setWorld(id, { instant = false, at, dusk: late = false } = {}) {
+    setWorld(id, { instant = false, at, dusk: late = false, sight = null } = {}) {
       if (!LOOKS[id]) throw new Error(`知らない世界: ${id}`);
       if (!world.ready(id)) throw new Error(`まだ用意していない世界: ${id}`);
       if (instant) {
         segments = [{ from: -Infinity, id }];
+        skip = sight ? LAYOUTS[id].order.indexOf(sight.variant) - Math.floor(sight.at / LENGTH) : 0;
         slots.forEach((s) => { s.index = null; });
         lastShown = -Infinity;
         pending = null;
@@ -435,7 +477,7 @@ export function createWorld({ scene, renderer, camera, quality = 'high' }) {
         }
       }
       lastShown = first + slots.length - 1;
-      trains.update(slots, dist, clock, free, quality !== 'high');
+      trains.update(slots, dist, clock, free, quality !== 'high', dt);
       sea.visible = seaTo > seaFrom;
       mats.water.uniforms.uFrom.value = seaFrom <= first * LENGTH ? -1e6 : seaFrom;
       mats.water.uniforms.uTo.value = seaTo >= (lastShown + 1) * LENGTH ? 1e6 : seaTo;

@@ -373,7 +373,10 @@ export const hasSign = (geometry) => geometry.attributes.aSurf.array.some((v, i)
 /** 1 つの小物だけの形 (障害物・拾える物のまとめ描き用) */
 export function singleGeometry(name) {
   const b = new Builder(null, 1);
-  b.items.push({ prop: props.get(name), m: new THREE.Matrix4(), tint: null, detail: false });
+  // [名前, x, 向き] の一覧なら、つなげて 1 つにする (何両かの電車)
+  for (const [part, x, turn] of Array.isArray(name) ? name : [[name, 0, 0]]) {
+    b.items.push({ prop: props.get(part), m: new THREE.Matrix4().makeRotationY(turn).setPosition(x, 0, 0), tint: null, detail: false });
+  }
   return b.mergeItems('solid')[2];
 }
 

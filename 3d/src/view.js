@@ -1102,9 +1102,10 @@ export async function createView({ canvas, look, mode = 'auto', onProgress, onBo
     },
     /** いま夕暮れか (2 周目) */
     get dusk() { return world.dusk; },
-    setWorld(id, instant = false, dusk = false) {
+    /** sight: { variant, ahead }。ahead m 先に、その景色が来るようにする */
+    setWorld(id, instant = false, dusk = false, sight = null) {
       worldId = id;
-      if (instant) world.setWorld(id, { instant, dusk });
+      if (instant) world.setWorld(id, { instant, dusk, sight: sight && { variant: sight.variant, at: road + drift + sight.ahead } });
     },
     /** その世界を用意する (近づいたときだけ読む世界)。ready なら、いますぐ出せる */
     need: (id) => world.need(id),

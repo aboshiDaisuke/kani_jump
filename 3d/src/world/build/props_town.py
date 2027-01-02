@@ -1007,77 +1007,148 @@ for k in range(30):
 # --- 4 踏切と、小さな駅 --------------------------------------------------------------------
 # 道を横切る線路。道の上は、板とレールだけ (高さ 3 cm)
 
+# --- ふみきり。線路は道を まっすぐ横切る。TR = 線路の真ん中の道のり (layout/town.js の RAILS と同じ) ---
+TR = 15.2
+GATE = 2.75  # 線路の真ん中から 遮断機まで
+RUST, STEEL, MAST = ("plain", "#6b4a38", 0.8, 0.1), ("plain", "#c9c6c0", 0.25, 0.7), ("plain", "#6f8580", 0.5, 0.3)
+YEL, BLK = "#ffc414", "#17150f"
+
 p = Prop("t_track", ao=0, ground=False)
-TP = [Vector((-8, 0.4 + k * 1.2, 0)) for k in range(9)] + [Vector((-1.5 - 6.5 * math.cos(a), 10 + 6.5 * math.sin(a), 0)) for a in [PI / 2 * k / 12 for k in range(1, 13)]] + [Vector((x, 16.5, 0)) for x in (0, 2, 4.3, 5, 12, 24, 40, 56)]
-TN = []
-for k in range(len(TP)):
-    d = (TP[min(k + 1, len(TP) - 1)] - TP[max(k - 1, 0)]).normalized()
-    TN.append(Vector((-d.y, d.x, 0)))
+for s in (-1, 1):
+    p.add(shed(box(87, 3.5, 0.17), lambda n: n.z < -0.9).at(s * 48.4, TR, 0.02).mat("stonewall", (0.62, 0.56, 0.52), 1.0))
+    for o in (-1, 1):
+        p.add(shed(box(87, 0.2, 0.3), lambda n: n.z < -0.9).at(s * 48.4, TR + o * 1.85, 0.02).mat("concrete", (0.80, 0.78, 0.74), 0.9))
+        p.add(shed(box(87, 0.2, 0.05), lambda n: n.z < -0.9).at(s * 48.4, TR + o * 0.62, 0.25).mat(*RUST), shed(box(87, 0.08, 0.1), lambda n: n.z < -0.9).at(s * 48.4, TR + o * 0.62, 0.29).mat(*STEEL))
+    for k in range(34):  # まくら木
+        p.add(shed(box(0.24, 2.3, 0.09), lambda n: n.z < -0.9).at(s * (5.35 + k * 0.72), TR, 0.17).mat("planks", (0.52, 0.42, 0.34), 0.95))
+    for o in (-1, 1):  # 線路にそった さく
+        y = TR + o * 2.3
+        for k in range(12):
+            p.add(shed(box(0.1, 0.1, 1.05), lambda n: n.z < -0.9).at(s * (6.0 + k * 1.7), y, 0.1).mat("plain", "#f3f1e8", 0.5))
+        for z in (0.5, 0.98):
+            p.add(shed(box(18.8, 0.06, 0.1), lambda n: abs(n.x) > 0.9).at(s * 15.35, y, z).mat("plain", "#f3f1e8", 0.5))
+        for k in range(4):  # さくの はしの しましま
+            p.add(box(0.18, 0.18, 0.3).at(s * 5.7, y, 0.1 + k * 0.3).mat("plain", (BLK, YEL)[k % 2], 0.45))
+        for k in range(5):
+            p.cross("tuft", s * (6.9 + k * 3.1 + (o > 0) * 1.3), y - o * 0.25, 0.12, 0.7, 0.5, 2, k * 37, (1.1, 0.95, 0.5), 0.3)
+    for x in (10.5, 34):  # 架線の柱
+        p.add(cyl(0.13, 7.4, 8).at(s * x, TR + 2.05, 0).mat(*MAST), box(0.5, 0.5, 0.35).at(s * x, TR + 2.05, 0).mat(*CONC))
+        p.add(box(0.09, 2.5, 0.09).at(s * x, TR + 0.95, 6.8).mat(*MAST), tube([(s * x, TR + 2.0, 6.0), (s * x, TR + 0.2, 6.75)], 0.035, 4).mat(*MAST))
+        p.add(*[cyl(0.09, 0.05, 8).at(s * x, TR, 6.56 + j * 0.08).mat("plain", "#f4efe2", 0.3) for j in range(3)])
+# 道の上: ゴムの板を しきつめた わたり板。レールの みぞだけ ほそく あく
+p.add(box(9.7, 3.3, 0.012).at(0, TR, 0).mat("plain", "#191a1c", 0.9))
+for k in range(8):
+    x = -4.2 + k * 1.2
+    for y, w in ((0, 1.04), (-1.12, 0.82), (1.12, 0.82)):
+        p.add(shed(box(1.16, w, 0.02), lambda n: n.z < 0.9).at(x, TR + y, 0.012).mat("plain", ("#54575a", "#4b4e51")[(k + (y != 0)) % 2], 0.85))
+for o in (-1, 1):
+    p.add(shed(box(9.7, 0.07, 0.03), lambda n: n.z < 0.9).at(0, TR + o * 0.62, 0.005).mat(*STEEL))
+    p.add(shed(box(9.7, 0.2, 0.02), lambda n: n.z < 0.9).at(0, TR + o * 1.66, 0.012).mat("plain", "#e9b92a", 0.7))
+    p.add(shed(box(7.3, 0.42, 0.012), lambda n: n.z < 0.9).at(0, TR + o * 3.75, 0.006).mat("plain", "#f4f2ea", 0.7))  # とまれの線
+    for s in (-1, 1):
+        p.add(shed(box(0.14, 3.3, 0.02), lambda n: n.z < 0.9).at(s * 4.3, TR, 0.03).mat("plain", "#f4f2ea", 0.7))
+p.add(tube([(-90, TR, 6.12), (90, TR, 6.12)], 0.022, 3, False).mat("plain", "#2a2d30", 0.6))
+MS = [-90, -70, -52, -34, -23, -10.5, -5, 0, 5, 10.5, 23, 34, 52, 70, 90]
+sag = lambda x: 6.42 + 0.34 * min(1, abs(min((abs(abs(x) - m) for m in (10.5, 34)), default=0) - 11) / 11) if abs(x) > 10.5 else 6.42 + 0.34 * (abs(x) / 10.5) ** 2
+p.add(tube([(x, TR, sag(x)) for x in MS], 0.022, 3, False).mat("plain", "#2a2d30", 0.6))
+for x in (-20, -15, -7.5, -3.7, 0, 3.7, 7.5, 15, 20):
+    p.add(box(0.025, 0.025, sag(x) - 6.12).at(x, TR, 6.12).mat("plain", "#2a2d30", 0.6))
+p.add(box(1.2, 0.7, 1.6, 0.04).at(-6.7, TR + 3.2, 0.1).mat("plain", "#b9c2c2", 0.45, 0.3), box(0.5, 0.03, 1.2).at(-6.95, TR + 2.84, 0.3).mat("plain", "#9aa5a6", 0.45, 0.3), box(0.5, 0.03, 1.2).at(-6.43, TR + 2.84, 0.3).mat("plain", "#9aa5a6", 0.45, 0.3))
+
+# ランプ。[x, 線路からの y, 高さ, 大きさ]。2 つで 1 組。光る面は t_blink_a・t_blink_b が かわりばんこに出る (world.js)
+LAMPS = [(s * 2.55, -3.28, 5.72, 0.30) for s in (-1, 1)] + [(s * 5.0, -3.28, 3.0, 0.24) for s in (-1, 1)] + [(s * 5.0, 3.0, 3.0, 0.24) for s in (-1, 1)]
 
 
-def ribbon(a, b, z, keep, zr=None):
-    """線路にそった帯。a・b は横のずれ、zr は道の上での高さ"""
-    vs, fs = [], []
-    for k in range(len(TP) - 1):
-        if not keep(TP[k], TP[k + 1]):
-            continue
-        h = [zr if zr is not None and abs(q.x) < 4.5 else z for q in (TP[k], TP[k + 1])]
-        n = len(vs)
-        vs += [TP[k] + TN[k] * a + Vector((0, 0, h[0])), TP[k + 1] + TN[k + 1] * a + Vector((0, 0, h[1])), TP[k + 1] + TN[k + 1] * b + Vector((0, 0, h[1])), TP[k] + TN[k] * b + Vector((0, 0, h[0]))]
-        fs.append((n, n + 1, n + 2, n + 3))
-    return fit_normals(Part(vs, fs), (0, 0, 1))
+def lamps(p, at, dy=0.0):
+    """黒い板と ひさしのついた、消えた赤ランプの組"""
+    x, y, z, r = at
+    p.add(box(r * 5.0, 0.1, r * 2.7, r * 0.3).at(x, y + dy + 0.07, z - r * 1.35).mat("plain", "#1d1f22", 0.5))
+    for a in (-1, 1):
+        c = x + a * r * 1.25
+        p.add(cyl(r * 1.06, 0.06, 18).rx(90).at(c, y + dy + 0.03, z).mat("plain", "#0c0d0f", 0.6), cyl(r * 0.86, 0.05, 16).rx(90).at(c, y + dy - 0.01, z).mat("plain", "#7c1a12", 0.2))
+        n = 8
+        hood = [Vector((c + math.cos(PI * k / n) * r * 1.06, y + dy, z + math.sin(PI * k / n) * r * 1.06)) for k in range(n + 1)]
+        vs = [q for v in hood for q in (v, v + Vector((0, -r * 1.1, 0.02)))]
+        fs = [(2 * k, 2 * k + 1, 2 * k + 3, 2 * k + 2) for k in range(n)]
+        p.add(Part(vs + [v.copy() for v in vs], fs + [tuple(len(vs) + i for i in f[::-1]) for f in fs]).mat("plain", "#1d1f22", 0.5))
 
 
-side = lambda a, b: max(abs(a.x), abs(b.x)) > 5.2
-p.add(ribbon(-1.9, 1.9, 0.16, side).mat("stonewall", (0.66, 0.60, 0.55), 1.0))
-p.add(ribbon(-1.75, 1.75, 0.012, lambda a, b: min(abs(a.x), abs(b.x)) < 4.6).mat("concrete", (0.80, 0.78, 0.76), 0.9))
-for o in (-0.62, 0.62):
-    p.add(ribbon(o - 0.07, o + 0.07, 0.30, lambda a, b: True, 0.03).mat("plain", "#5a5048", 0.45, 0.2))
-for k in range(20):
-    x = 5.8 + k * 1.1
-    p.add(shed(box(0.3, 2.4, 0.08), lambda n: n.z < -0.9).at(x, 16.5, 0.17).mat("planks", (0.5, 0.42, 0.36), 0.95))
-for k in range(12):
-    p.add(shed(box(2.4, 0.3, 0.08), lambda n: n.z < -0.9).at(-8, 0.7 + k * 0.9, 0.17).mat("planks", (0.5, 0.42, 0.36), 0.95))
-p.add(box(2.4, 0.4, 1.0).at(-8, 0.25, 0.1).mat("plain", "#e8b41e", 0.5))  # 車どめ
-for y in (13.0, 19.0):  # 黄色と黒の、とまれの帯
-    for k in range(14):
-        p.add(shed(box(0.6, 0.5, 0.012), lambda n: n.z < 0.9).at(-3.9 + k * 0.6, y, 0.004).mat("plain", ("#ffc414", "#1b1914")[k % 2], 0.7))
-for x in (10, 26):  # 架線の柱
-    p.add(box(0.2, 0.2, 6.0).at(x, 18.4, 0).mat("plain", "#7c8a8a", 0.6, 0.3), box(0.12, 2.4, 0.12).at(x, 17.2, 5.7).mat("plain", "#7c8a8a", 0.6, 0.3))
-p.add(tube([TP[k] + Vector((0, 0, 5.75)) for k in (0, 8, 11, 14, 17, 20, 24, 27)], 0.025, 3, False).mat("plain", "#2a2d30", 0.6))
+def crossbuck(p, x, y, z, l, w):
+    """黄色と黒の、ばってんの しるし"""
+    for a in (-1, 1):
+        n = 5
+        for j in range(n):
+            d = l / n
+            p.add(shed(box(d, 0.05, w), lambda m: m.y > 0.9).at((j - (n - 1) / 2) * d, 0, -w / 2).ry(a * 36).at(x, y - 0.03 * a, z).mat("plain", (YEL, BLK)[j % 2], 0.35, 0, 0.06))
 
-# 道をまたぐ、大きな ふみきりの しるし。下は 4.65 m あく
+
+def mast(p, x, y, top):
+    p.add(cyl(0.34, 0.34, 12).at(x, y, 0).mat(*CONC))
+    n = round((top - 0.34) / 0.62)
+    for k in range(n):
+        p.add(shed(cyl(0.11, (top - 0.34) / n, 12), lambda m: abs(m.z) > 0.9 and k < n - 1).at(x, y, 0.34 + k * (top - 0.34) / n).mat("plain", (BLK, YEL)[k % 2], 0.4))
+
+
+# 手前がわ: 道をまたぐ 警報機。下は 5.3 m あく。スマホの縦の画面では カメラが高さ 4.9 m を通る。原点は 線路の真ん中
 p = Prop("t_xgate", ao=0.5, ground=False)
 for s in (-1, 1):
-    for k in range(9):
-        p.add(shed(cyl(0.16, 0.66, 9), lambda n: abs(n.z) > 0.9).at(s * 5.0, 0, 0.3 + k * 0.66).mat("plain", ("#17150f", "#ffc414")[k % 2], 0.45))
-    p.add(box(0.8, 0.8, 0.32).at(s * 5.0, 0, 0).mat(*CONC))
-    p.add(box(0.3, 0.34, 0.5).at(s * 5.0, 0, 5.98).mat("plain", "#ffc414", 0.45))
-    x = s * 2.9
-    p.add(box(1.9, 0.16, 0.62, 0.04).at(x, -0.16, 4.7).mat("plain", "#1c1e22", 0.5))
-    for a in (-1, 1):
-        p.add(cyl(0.27, 0.1, 14).rx(90).at(x + a * 0.55, -0.2, 5.01).mat("plain", "#0d0e10", 0.5), cyl(0.2, 0.05, 12).rx(90).at(x + a * 0.55, -0.3, 5.01).mat("plain", "#ff3a22", 0.3, 0, 0.8 if a > 0 else 0.3))
-    for a in (-1, 1):
-        for j in range(5):
-            p.add(shed(box(0.42, 0.08, 0.26), lambda n: n.y > 0.9).at((j - 2) * 0.42, 0, -0.13).ry(a * 38).at(x, -0.1 - 0.05 * a, 6.55).mat("plain", ("#ffc414", "#17150f")[j % 2], 0.4))
-for k in range(16):
-    p.add(shed(box(0.62, 0.22, 0.34), lambda n: abs(n.x) > 0.9).at(-4.65 + k * 0.62, 0, 5.42).mat("plain", ("#ffc414", "#17150f")[k % 2], 0.45))
-p.add(box(3.5, 0.14, 0.95, 0.03).at(0, -0.14, 5.9).mat("plain", "#ffd23a", 0.45, 0, 0.12))
-word(p, "ふみきり", 0.66, (0, -0.24, 6.04), "#17150f", 0.0)
+    mast(p, s * 5.0, -3.05, 7.2)
+    crossbuck(p, s * 5.0, -3.24, 3.95, 1.5, 0.27)
+    crossbuck(p, s * 2.55, -3.34, 7.05, 2.1, 0.36)
+    p.add(cyl(0.2, 0.3, 12, 0.05).at(s * 5.0, -3.05, 7.2).mat("plain", "#8d9698", 0.35, 0.5))  # かねの スピーカー
+    p.add(box(0.26, 0.18, 0.36, 0.03).at(s * 5.0, -3.22, 1.3).mat("plain", "#e23a26", 0.4), cyl(0.07, 0.04, 10).rx(90).at(s * 5.0, -3.31, 1.5).mat("plain", "#fff4d8", 0.4))  # 非常ボタン
+for z in (6.15, 6.75):
+    p.add(tube([(-5.0, -3.05, z), (5.0, -3.05, z)], 0.075, 8).mat("plain", YEL, 0.4))
+for k in range(12):
+    a, b = -4.8 + k * 0.8, -4.0 + k * 0.8
+    p.add(tube([(a, -3.05, 6.17 if k % 2 else 6.73), (b, -3.05, 6.73 if k % 2 else 6.17)], 0.035, 5, False).mat("plain", BLK, 0.45))
+p.add(box(2.5, 0.16, 0.85, 0.06).at(0, -3.24, 6.6).mat("plain", "#fff3c4", 0.4, 0, 0.12), box(2.62, 0.1, 0.97, 0.06).at(0, -3.19, 6.54).mat("plain", BLK, 0.45))
+word(p, "ふみきり", 0.56, (0, -3.35, 6.78), "#20242a", 0.0)
+p.add(box(2.3, 0.2, 0.72, 0.05).at(0, -3.22, 5.68).mat("plain", "#101215", 0.5))  # 電車の来る向き
+ARROW = [(-0.75, -0.09), (0.25, -0.09), (0.25, -0.26), (0.8, 0), (0.25, 0.26), (0.25, 0.09), (-0.75, 0.09)]
+p.add(upright(ARROW, 0.02).at(0, -3.34, 6.04).mat("plain", "#3a1512", 0.5))
+for q in LAMPS[:4]:
+    lamps(p, q)
 
-# 警報機と、上がっている遮断機。正面 (-Y) が、走ってくる みくちゃんの方
-p = Prop("t_signal", ao=0.7)
-p.add(box(0.6, 0.6, 0.3).mat(*CONC))
-for k in range(8):
-    p.add(shed(cyl(0.085, 0.5, 8), lambda n: abs(n.z) > 0.9).at(0, 0, 0.3 + k * 0.5).mat("plain", ("#17150f", "#ffc414")[k % 2], 0.4))
-p.add(plate("crossbuck", 1.15, 1.15).at(0, -0.12, 3.1).mat("plain", (1, 1, 1), 0.4, 0, 0.2), box(1.5, 0.14, 0.5, 0.03).at(0, -0.06, 2.45).mat("plain", "#23262b", 0.5))
+# 向こうがわの 警報機 2 本
+p = Prop("t_signal", ao=0.6, ground=False)
 for s in (-1, 1):
-    p.add(cyl(0.21, 0.08, 14).rx(90).at(s * 0.46, -0.14, 2.7).mat("plain", "#0d0e10", 0.5), cyl(0.15, 0.05, 12).rx(90).at(s * 0.46, -0.21, 2.7).mat("plain", "#b8281c", 0.3, 0, 0.35))
-p.add(box(0.5, 0.5, 1.15, 0.04).at(0.75, 0, 0).mat("plain", "#f4b81d", 0.45))
-for k in range(9):  # 上がった しましまの棒
-    p.add(box(0.09, 0.09, 0.58).at(0, 0, k * 0.58).ry(4).at(0.75, 0, 1.0).mat("plain", ("#ffc414", "#17150f")[k % 2], 0.4))
+    mast(p, s * 5.0, 3.2, 4.5)
+    crossbuck(p, s * 5.0, 3.02, 3.95, 1.5, 0.27)
+for q in LAMPS[4:]:
+    lamps(p, q)
 
-# のりば (線路の向きに長い) と、とまっている 1 両の電車
+# 遮断機の 箱 4 つ
+p = Prop("t_gatebox", ao=0.6, ground=False)
+for s in (-1, 1):
+    for o in (-1, 1):
+        x, y = s * 5.05, o * GATE
+        p.add(box(0.72, 0.62, 0.2).at(x, y, 0).mat(*CONC), box(0.52, 0.44, 0.98, 0.05).at(x, y, 0.2).mat("plain", "#f4b81d", 0.4), box(0.58, 0.5, 0.07, 0.02).at(x, y, 1.18).mat("plain", "#2b2d30", 0.5))
+        for k in range(3):
+            p.add(box(0.53, 0.45, 0.1).at(x, y, 0.3 + k * 0.24).mat("plain", BLK, 0.45))
+        p.add(cyl(0.14, 0.72, 12).rx(90).at(s * 4.78, y + 0.36, 1.05).mat("plain", "#4a4f54", 0.4, 0.5))
+
+# さお。下りた形で、原点は じく (x = ±4.78、高さ 1.05)。手前と向こうの 2 本が いっしょに動く
+for s, n in ((-1, "t_arm_l"), (1, "t_arm_r")):
+    p = Prop(n, ao=0, ground=False)
+    for o in (-1, 1):
+        y = o * (GATE + 0.3)
+        for k in range(8):
+            w = 0.15 - k * 0.007
+            p.add(box(0.545, 0.07, w).at(-s * (0.27 + k * 0.545), y, -w / 2).mat("plain", (YEL, BLK)[k % 2], 0.35, 0, 0.05))
+        for k in (2, 4, 6):
+            p.add(cyl(0.085, 0.1, 10).rx(90).at(-s * (0.27 + k * 0.545), y + 0.05, 0).mat("plain", "#ff3a22", 0.3, 0, 0.45))
+        p.add(cyl(0.07, 0.14, 8).at(-s * 4.3, y, 0.04).mat("plain", "#ff3a22", 0.3, 0, 0.8))
+        p.add(box(0.75, 0.09, 0.12).at(s * 0.4, y, -0.06).mat("plain", "#4a4f54", 0.4, 0.4), box(0.3, 0.16, 0.42, 0.03).at(s * 0.72, y, -0.21).mat("plain", "#33373b", 0.5, 0.3))
+
+for a, n in ((-1, "t_blink_a"), (1, "t_blink_b")):
+    p = Prop(n, ao=0, ground=False)
+    for x, y, z, r in LAMPS:
+        c = x + a * r * 1.25
+        p.add(shed(cyl(r * 0.9, 0.05, 16), lambda m: m.z < -0.9).rx(90).at(c, y - 0.03, z).mat("plain", "#ff2a14", 0.3, 0, 1.0), shed(cyl(r * 0.42, 0.03, 12), lambda m: m.z < -0.9).rx(90).at(c, y - 0.07, z).mat("plain", "#ffb49a", 0.3, 0, 1.0))
+    p.add(upright(ARROW, 0.03).at(0, -3.36, 6.04).mat("plain", "#ff6a1e", 0.4, 0, 1.0))
+
+# のりば (線路の向きに長い)
 p = Prop("t_platform", ao=1.2, fine=0)
 p.add(box(15, 2.6, 0.85).at(0, 0, 0).mat("concrete", (0.84, 0.82, 0.78), 0.9), box(15, 0.3, 0.03).at(0, 1.0, 0.85).mat("plain", "#f2c12c", 0.7))
 for k in range(4):
@@ -1092,25 +1163,71 @@ word(p, "けいとまち", 0.5, (5.2, -0.98, 2.24), "#2a2f36", 0.0)
 for s in (-1, 1):
     p.add(box(0.1, 0.1, 1.9).at(5.2 + s * 1.1, -0.85, 0.85).mat("plain", "#3f6a58", 0.5))
 
-p = Prop("t_tram", ao=0.8)
-L = 11.0
-p.add(box(L, 2.3, 1.2, 0.12).at(0, 0, 0.62).mat("plain", "#e2562e", 0.3), box(L, 2.3, 1.35, 0.12).at(0, 0, 1.76).mat("plain", "#fff1d4", 0.35), box(L + 0.1, 2.2, 0.26, 0.1).at(0, 0, 3.05).mat("plain", "#b8c0c0", 0.5, 0.2), box(L - 1.2, 1.8, 0.5).at(0, 0, 0.18).mat("plain", "#2c3034", 0.8))
-for s in (-1, 1):
-    p.add(box(L - 0.3, 0.03, 0.12).at(0, s * 1.16, 1.66).mat("plain", "#ffd24a", 0.4))
-    for k in range(7):
-        if k in (1, 5):
-            p.add(box(0.95, 0.03, 2.0).at(-4.2 + k * 1.4, s * 1.165, 0.85).mat("plain", "#f5c9a8", 0.4), box(0.6, 0.03, 0.85).at(-4.2 + k * 1.4, s * 1.18, 1.85).mat("plain", "#33454f", 0.1))
-        else:
-            p.add(box(1.15, 0.03, 0.85).at(-4.2 + k * 1.4, s * 1.165, 1.95).mat("plain", "#ffe6b4", 0.15, 0, 0.45))
-    x = s * (L / 2 + 0.005)
-    for y in (-0.7, 0, 0.7):
-        p.add(box(0.04, 0.62, 0.85).at(x, y, 1.92).mat("plain", "#33454f", 0.08))
-    p.add(box(0.05, 0.9, 0.24).at(x, 0, 2.84).mat("plain", "#22262a", 0.4), cyl(0.2, 0.09, 12).ry(90).at(x - 0.045 + s * 0.02, 0, 1.36).mat("plain", "#fff4cc", 0.2, 0, 0.9), box(0.12, 1.7, 0.26).at(x, 0, 0.5).mat("plain", "#5a6468", 0.5, 0.3))
-    for y in (-0.8, 0.8):
-        p.add(box(0.06, 0.26, 0.12).at(x, y, 1.2).mat("plain", "#ff3a24", 0.3, 0, 0.6))
-    for k in (-3.4, -2.2, 2.2, 3.4):
-        p.add(cyl(0.34, 0.12, 10).rx(90).at(k, s * 0.7 + 0.06, 0.34).mat("plain", "#4a5054", 0.5, 0.4))
-p.add(tube([(-0.9, 0, 3.3), (0.4, 0, 4.4), (-0.5, 0, 5.55)], 0.04, 4).mat("plain", "#4a5054", 0.5, 0.4), box(0.1, 1.5, 0.06).at(-0.5, 0, 5.52).mat("plain", "#4a5054", 0.5, 0.4), box(2.0, 1.4, 0.3, 0.05).at(2.8, 0, 3.3).mat("plain", "#c8cece", 0.5, 0.2))
+word(p, "けいとまち", 0.5, (5.2, -0.82, 2.24), "#2a2f36", 0.0, 180)
+p.add(box(2.6, 0.03, 0.16).at(5.2, -0.83, 2.0).mat("plain", "#e2562e", 0.5))
+
+# 3 両の電車。前は +X。t_densha = はしの車、t_densha2 = まんなかの車
+CAR = 11.0
+ORANGE, CREAM = ("plain", "#e2562e", 0.28), ("plain", "#fff1d4", 0.32)
+
+
+def coach(name, head):
+    p = Prop(name, ao=0.7)
+    nose = 0.9 if head else 0.0
+    x0, x1 = -CAR / 2 + 0.14, CAR / 2 - 0.14 - nose
+    long, mid = x1 - x0, (x0 + x1) / 2
+    side = lambda poly, m: p.add(upright(poly, long, 0.0).rz(90).at(mid, 0, 0).mat(*m))
+    side([(-1.2, 0.72), (1.2, 0.72), (1.27, 0.95), (1.27, 1.8), (-1.27, 1.8), (-1.27, 0.95)], ORANGE)
+    side([(-1.27, 1.8), (1.27, 1.8), (1.22, 3.05), (1.05, 3.3), (-1.05, 3.3), (-1.22, 3.05)], CREAM)
+    side([(-1.08, 3.28), (1.08, 3.28), (0.8, 3.48), (0.35, 3.56), (-0.35, 3.56), (-0.8, 3.48)], ("plain", "#aeb7b8", 0.5, 0.2))
+    for s in (-1, 1):
+        p.add(box(long, 0.03, 0.12).at(mid, s * 1.28, 1.74).mat("plain", "#ffd24a", 0.4), box(long, 0.03, 0.07).at(mid, s * 1.25, 0.92).mat("plain", "#fff1d4", 0.4), box(long, 0.05, 0.05).at(mid, s * 1.17, 3.12).mat("plain", "#c9543a", 0.4))
+        doors = (-3.9, 0.0, 3.3) if head else (-3.9, 0.0, 3.9)
+        for d in doors:
+            p.add(box(1.34, 0.03, 2.16).at(d, s * 1.265, 0.84).mat("plain", "#d9cfb8", 0.4), *[box(0.6, 0.04, 2.08).at(d + a * 0.315, s * 1.27, 0.87).mat("plain", "#f7c9a2", 0.35) for a in (-1, 1)])
+            p.add(*[box(0.4, 0.04, 0.95).at(d + a * 0.315, s * 1.285, 1.8).mat("plain", "#3a4d58", 0.08) for a in (-1, 1)])
+        for a, b in zip(doors, doors[1:]):
+            c, w = (a + b) / 2, (b - a - 1.34 - 0.5) / 2
+            for k in (-1, 1):
+                x = c + k * (w / 2 + 0.07)
+                p.add(box(w + 0.1, 0.03, 1.0).at(x, s * 1.25, 1.94).mat("plain", "#c8cccb", 0.3, 0.5), box(w, 0.04, 0.9).at(x, s * 1.26, 1.99).mat("plain", "#ffe2a6", 0.12, 0, 0.42), box(w, 0.05, 0.05).at(x, s * 1.26, 2.5).mat("plain", "#c8cccb", 0.3, 0.5))
+        for c in (-3.5, 3.5):  # 台車と車輪
+            p.add(box(2.3, 0.12, 0.26).at(c, s * 0.92, 0.36).mat("plain", "#4b5257", 0.5, 0.3), *[cyl(0.16, 0.12, 8).at(c + a * 0.32, s * 0.95, 0.4).mat("plain", "#6a7379", 0.4, 0.4) for a in (-1, 1)])
+            p.add(*[cyl(0.37, 0.12, 14).rx(90).at(c + a * 0.78, s * 0.72 + 0.06, 0.42).mat("plain", "#59605f", 0.35, 0.6) for a in (-1, 1)])
+        p.add(box(1.5, 0.5, 0.42, 0.03).at(-1.1, s * 0.85, 0.32).mat("plain", "#5b6468", 0.5, 0.2), box(1.1, 0.5, 0.36, 0.03).at(0.7, s * 0.85, 0.38).mat("plain", "#6d767a", 0.5, 0.2))
+    p.add(box(CAR - 1.4, 1.5, 0.4).at(0, 0, 0.4).mat("plain", "#33383b", 0.7))
+    p.add(box(2.3, 1.5, 0.34, 0.08).at(-2.2, 0, 3.48).mat("plain", "#d5dad8", 0.45, 0.1), box(2.3, 1.5, 0.34, 0.08).at(1.9, 0, 3.48).mat("plain", "#d5dad8", 0.45, 0.1))
+    for e in ((-1,) if head else (-1, 1)):  # つなぎ目の ほろ
+        for k in range(3):
+            p.add(box(0.05, 1.5 - (k % 2) * 0.12, 2.3 - (k % 2) * 0.1).at(e * (CAR / 2 - 0.1 + k * 0.05), 0, 0.85).mat("plain", "#3b3f42", 0.8))
+    if head:
+        plan = lambda r, w, b: [(0, -w), (r * 0.45, -w * 0.97), (r * 0.8, -w * 0.78), (r, -w * 0.4), (r, w * 0.4), (r * 0.8, w * 0.78), (r * 0.45, w * 0.97), (0, w)]
+        front = lambda z, h, r, w, m: p.add(slab(plan(r, w, 0), h).at(x1, 0, z).mat(*m))
+        front(0.72, 1.08, nose, 1.27, ORANGE)
+        front(1.8, 0.16, nose, 1.265, CREAM)
+        front(1.96, 0.98, nose - 0.06, 1.22, ("plain", "#22323c", 0.06))
+        front(2.94, 0.36, nose - 0.02, 1.2, CREAM)
+        front(3.28, 0.2, nose - 0.2, 0.95, ("plain", "#aeb7b8", 0.5, 0.2))
+        front(1.7, 0.1, nose + 0.02, 1.285, ("plain", "#ffd24a", 0.4))
+        front(0.4, 0.34, nose - 0.1, 1.05, ("plain", "#4b5257", 0.5, 0.2))
+        f = x1 + nose
+        for y in (-0.5, 0.5):  # 窓の柱
+            p.add(box(0.07, 0.09, 1.0).at(f - 0.05, y, 1.95).mat(*CREAM))
+        for s in (-1, 1):
+            p.add(cyl(0.2, 0.08, 16).ry(90).at(f - 0.1, s * 0.66, 1.36).mat("plain", "#d8dcda", 0.25, 0.6), cyl(0.15, 0.09, 14).ry(90).at(f - 0.07, s * 0.66, 1.36).mat("plain", "#fff6d4", 0.2, 0, 1.0))
+            p.add(box(0.06, 0.2, 0.1).at(f - 0.04, s * 0.3, 1.31).mat("plain", "#ff3a24", 0.3, 0, 0.5))
+        p.add(box(0.08, 1.1, 0.28, 0.02).at(f - 0.03, 0, 2.98).mat("plain", "#1b1e21", 0.4))
+        word(p, "けいとまち", 0.2, (f + 0.02, 0, 3.04), "#ffc24a", 0.9, 90)
+        p.add(box(0.5, 0.26, 0.22, 0.04).at(f + 0.05, 0, 0.55).mat("plain", "#33383b", 0.5, 0.4))
+    else:
+        for y in (-0.5, 0.5):  # パンタグラフ
+            p.add(tube([(-0.2, y, 3.6), (0.85, y, 4.85), (-0.1, y, 6.18)], 0.035, 5).mat("plain", "#5a6266", 0.4, 0.5))
+        p.add(box(0.14, 1.7, 0.06).at(-0.1, 0, 6.2).mat("plain", "#3b4246", 0.4, 0.5), box(1.3, 1.3, 0.1).at(0.1, 0, 3.56).mat("plain", "#5a6266", 0.5, 0.4), tube([(0.85, -0.5, 4.85), (0.85, 0.5, 4.85)], 0.03, 5).mat("plain", "#5a6266", 0.4, 0.5))
+    return p
+
+
+coach("t_densha", True)
+coach("t_densha2", False)
 
 p = Prop("t_eki", ao=1.6)  # 木の駅舎
 p.add(box(7.4, 4.6, 3.3).at(0, 2.3, 0).mat("planks", (0.96, 0.90, 0.78), 0.85), box(7.5, 4.7, 1.0).at(0, 2.3, 0).mat(*WOOD))

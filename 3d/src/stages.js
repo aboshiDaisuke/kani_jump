@@ -153,10 +153,11 @@ function bossOf(chapter, full) {
 
 // 1 章 5 面、ボスは 1 体につき 1 回。街の順は CHAPTERS と同じ。
 // 左から、記録の id、街とおつかいの id、コースの id と変える所。
+// sight: 道のり at m の所に、その景色を置く (variant は layout の番号)。1-3 は、障害物のない所に ふみきりが来て、かならず電車が走る。
 // 記録は街に付ける。途中の記録からでも、前に倒したボスに戻らない。コースは面の番号に付け、先の面ほど長く速くする。
 export const GROUPS = ['gotanda', 'home'];
 const JOURNEY = [
-  ['g1-1', 'g1-1', 'g1-1'], ['g1-2', '1-1', 'g1-2'], ['g1-3', '2-1', 'g1-3'], ['g1-5', 'k1-1', 'g1-4'],
+  ['g1-1', 'g1-1', 'g1-1'], ['g1-2', '1-1', 'g1-2'], ['g1-3', '2-1', 'g1-3', { sight: { variant: 4, at: 165 } }], ['g1-5', 'k1-1', 'g1-4'],
   // 50 面から短くしても、1-5 から 2-1 でいきなり速くならないようにする。
   // 10 面でも全ミッションの目標に届く並びにする。
   ['g1-4', '3-1', 'g1-5', { t: 0.12, length: 360, deck: 'tier', seed: 367 }],
@@ -167,14 +168,14 @@ const JOURNEY = [
   ['h1-5', 'h1-5', 'h1-5', { seed: 37 }],
 ];
 
-function makeStage({ id, t, length, deck, tier, focus, seed, targets }, visit, index) {
+function makeStage({ id, t, length, deck, tier, focus, seed, targets, sight = null }, visit, index) {
   const group = GROUPS[Math.floor(index / STAGES_PER_WORLD)];
   const { chapter, world, name, dusk = false } = ALL.find((s) => s.id === visit);
   const startSpeed = mix(9.5, 17, t);
   return {
     index, id, group, visit, chapter, world,
     label: `${Math.floor(index / STAGES_PER_WORLD) + 1}-${(index % STAGES_PER_WORLD) + 1}`, // 画面に出す番号
-    name, length, dusk, seed,
+    name, length, dusk, seed, sight,
     boss: bossOf(chapter, index % STAGES_PER_WORLD === STAGES_PER_WORLD - 1), // length m 走ると出てくる
     stars: [{ text: 'ボスに かつ', stat: null, goal: 1, icon: 'home' }, ...targets.map(target)],
     // config.js の DIFFICULTIES の 1 行と同じ形
